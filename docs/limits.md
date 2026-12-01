@@ -27,11 +27,21 @@ This page collects every known limit of bb Dashboards and every part that has no
 - Refreshing a dashboard while no one has it open. Nothing runs on a schedule in the background.
 - Browser sign-in (OAuth) for the plugin's own MCP connections, the older SSE transport, and servers that get their headers from a helper command.
 - Using the agent's own MCP connectors. bb gives plugins no access to them, so the plugin keeps its own connections.
-- Clicking a row of a library table or a bar of a library chart. OpenUI's dashboard library does not report those clicks, so drill-down goes through the plugin's RecordList and Drawer (see [components.md](components.md)).
+- Clicking a row of a library table or a bar of a library chart. OpenUI's dashboard library does not report those clicks, so drill-down goes through the plugin's RecordList or Board and a Drawer (see [components.md](components.md)).
 - Restoring an old version from the agent. Old versions are viewed and restored in the panel; the agent's tools read only the latest version.
 - Finding a dashboard by title. The agent's tools take a dashboard's id, which is in the card block and in every message the panel sends; there is no agent tool that lists dashboards.
 - Editing a connection. Remove it and add it again.
 - Running scripts for a thread whose environment is on another machine.
+
+## Extra components
+
+- CalendarHeatmap shows only the last 53 weeks of its range. Radar takes 3 to 10 axes and draws up to 4 series. WordCloud shows the 60 heaviest words. Gauge uses at most two thresholds.
+- The extras format numbers with their own copy of the library's `Format` presets, because the library does not export its formatter, so a value can read slightly differently from the same value in a library chart.
+- Countdown ticks every second, also while the panel is hidden. Log jumps to its newest line whenever lines arrive, even when you have scrolled up.
+- Rings nests up to 4 rings, Bump up to 10 series, Streamgraph 8, Ridgeline 12, Waffle 8 parts, Rose 3 to 24 wedges, Podium 10 places, and People's stack shows 6 avatars. Network lays out up to 60 nodes and 200 links. Sunburst, CirclePack and Tree need unique labels; a loop in the parents draws nothing.
+- People, Podium, Quote and Timeline show initials only, never photos, because nothing loads from outside.
+- Motion: LiquidGauge's wave runs three times (under 5 seconds) when it appears and again on hover. Numbers count up once, in under a second, when they first show, and change at once after that. Cards enter one after another when a view mounts. Entrances end 1.5 seconds after a dashboard opens: the library remounts every card's content whenever a query reloads, so content that appears after that (a refresh, another tab) shows at once instead of animating again. All of it is off under the system's reduced-motion setting.
+- Bento has 4 columns, 2 on a narrow panel. Its rows are at least 150 px and grow to fit their content.
 
 ## Validation (the save check)
 

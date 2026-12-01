@@ -1,7 +1,8 @@
 ## What you get
 
 - Ask an agent in any thread for a dashboard, report, tracker or small tool you want to keep. It writes the dashboard in OpenUI Lang with OpenUI's dashboard components, the plugin checks and saves it, and the reply shows a card that opens it in its own side-panel tab.
-- 62 components: OpenUI's 45 dashboard components (KPIs, time series, bars, donuts, tables, funnels, maps and more) plus tabs, record lists with a details drawer, search, toggles, sliders, notes and a sandboxed HTML frame.
+- 100 components: OpenUI's 45 dashboard components (KPIs, time series, bars, donuts, tables, funnels, maps and more) plus tabs, record lists with a details drawer, search, toggles, sliders, notes, a sandboxed HTML frame, gauges, radar charts, calendar heatmaps, word clouds, trees, timelines, steps, kanban boards, Gantt charts, countdowns, world clocks, logs, folds, spark cards, activity rings, liquid gauges, bullet charts, sunbursts, circle packing, chord diagrams, bump charts, streamgraphs, ridgelines, rose and waffle charts, candlesticks, network graphs, people, podiums, calendars, hero banners, quotes, icon tiles and bento layouts.
+- Looks: five card styles (glass, gradient, tint, edge, glow) and four one-word theme presets (control room, pastel, editorial, terminal).
 - Filters, tabs, search and drill-down respond with no model call. Your choices are remembered in your browser.
 - Live data from a JSON or CSV file in the thread's folder, the branch's commits, changed files and pull request, a read-only tool of an MCP server you add, or a script you approve. These refresh without the agent; data only the agent can reach is refreshed by asking it.
 - Change a dashboard by asking again, or click Edit, point at a part and say what should change. Every save is a new version; the newest 100 stay viewable, and an old one can be restored.

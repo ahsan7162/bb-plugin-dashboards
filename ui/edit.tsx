@@ -100,8 +100,8 @@ export const editable: typeof library = {
   components: Object.fromEntries(Object.entries(library.components).map(([name, c]) => [name, { ...c, component: marked(name, c.component as (p: ComponentRenderProps) => ReactNode) }])),
 };
 
-/** Wrappers the user does not see as a thing of their own: the root, a Row of cards, a Tab (Tabs draws it), a Record (RecordList draws it). */
-const UNSEEN = new Set(["Dashboard", "Row", "Tab", "Record"]);
+/** Wrappers the user does not see as a thing of their own: the root, a Row or Bento of cards, a Tab (Tabs draws it), a Record (RecordList or Board draws it). */
+const UNSEEN = new Set(["Dashboard", "Row", "Bento", "Tab", "Record"]);
 const selectable = (part: Part) => !UNSEEN.has(part.type) && part.fragment !== null;
 
 /** The part's top-level host elements, through the Fragment's observeUsing (it calls observe on each). */

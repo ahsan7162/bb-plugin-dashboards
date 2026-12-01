@@ -12,10 +12,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createLibrary, type Library } from "@openuidev/react-lang";
 import { ThemeProvider, componentGroups, examples, promptOptions } from "@openuidev/dashboard-library";
 // With their extension: `npm run generate` runs this file in plain Node, which needs one.
-import { FONTS } from "../shared.ts";
+import { CARD_LOOKS, FONTS, PRESET_NAMES } from "../shared.ts";
 import { MAX_AGENT_BYTES, MAX_MCP_ARGS, MAX_SCRIPT_CODE, MAX_SCRIPT_OUTPUT, MAX_SOURCES, MIN_REFRESH_SECONDS, RUNNERS, SCRIPT_MIN_REFRESH_SECONDS, SCRIPT_TIMEOUT_MS } from "../server/sources.ts";
 
 const CORE = ["Dashboard", "Section", "Row", "Card"];
+
+/** What stands for the plugin's own components in the core guide's Section and Card unions. */
+export const OWN_PLACEHOLDER = "a plugin component whose topic puts it here";
 
 /** The skill's folder and frontmatter name; bb's configure selects it by this name. */
 export const SKILL_NAME = "dashboards";
@@ -188,6 +191,131 @@ Where they go: Tabs only in a Section's rows. RecordList, Badge and LinkOut only
 
 Drill-down: RecordList writes the picked Record's id to $selected, the Drawer reads $selected, and its values are looked up from the rows with the filter builtins: picked = @First(@Filter(rows, "id", "==", $selected)), then picked.owner. Declare $selected = null. A SearchBox narrows a list the same way: @Filter(rows, "title", "contains", $q) (case-sensitive; an empty $q keeps every row), or pass $q as a Table's search.`;
 
+// The plugin's other charts, trackers and time components, and one invented release tracker using most of them.
+const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log", "Collapsible"];
+const EXTRAS_EXAMPLE = `root = Dashboard([lead, plan, health, notes])
+$picked = null
+lead = Section("", [Row([Card("Release 2.4", [Steps(["Build", "Test", "Beta", "Store review", "Launch"], ["done", "done", "active", "todo", "todo"], ["12 min", "418 passed", "1,240 testers", null, null])], "two-thirds"), Card("Launch", [Countdown("Store launch", "2027-03-02T09:00:00Z", "Launched")], "third")])])
+plan = Section("Plan", [Row([Card("Roadmap", [Gantt(tasks.name, tasks.start, tasks.end, tasks.team)], "full")]), Row([Card("Work", [Board(@Each(work, "w", Record(w.id, w.title, w.status, w.owner, w.age)), $picked, ["To do", "Doing", "Done"], {"Doing": "info", "Done": "good"})], "full")]), details])
+health = Section("Health", [Row([Card("Crash-free sessions", [Gauge("Crash-free", 99.2, 95, 100, "percent", [98, 99.5])], "third"), Card("Beta ratings", [Radar(["Speed", "Design", "Stability", "Battery", "Search"], [Series("2.3", [3.4, 3.9, 4.1, 3.2, 3]), Series("2.4 beta", [4.2, 4, 3.8, 3.6, 4.1])], "number", 5)], "third"), Card("Commits per day", [CalendarHeatmap(days.date, days.commits, "number")], "third")]), Row([Card("What testers mention", [WordCloud(["search", "faster", "battery", "dark mode", "crash", "widgets"], [42, 35, 18, 15, 9, 7])], "half"), Card("Team", [Clock(["Europe/Lisbon", "Asia/Singapore", "America/Toronto"])], "half")])])
+notes = Section("Notes", [Collapsible("Beta log", [Row([Card("Events", [Timeline(events.when, events.title, events.detail, events.tone)], "half"), Card("Build log", [Log(logs.text, logs.level, logs.time)], "half")])], false)])
+details = Drawer(item.id + " · " + item.title, $picked, [KeyValues([KeyValue("Owner", item.owner), KeyValue("Status", item.status), KeyValue("Open for", item.age)])])
+item = @First(@Filter(work, "id", "==", $picked))
+tasks = [{name: "Design", start: "2027-01-04", end: "2027-01-22", team: "Design"}, {name: "Build", start: "2027-01-18", end: "2027-02-12", team: "Engineering"}, {name: "Beta", start: "2027-02-08", end: "2027-02-24", team: "QA"}, {name: "Store launch", start: "2027-03-02", end: "2027-03-02", team: "Marketing"}]
+work = [{id: "H-31", title: "Offline search", status: "Doing", owner: "Ines", age: "4d"}, {id: "H-34", title: "Widget sizes", status: "To do", owner: "Ravi", age: "1d"}, {id: "H-29", title: "Dark mode icons", status: "Done", owner: "Mei", age: "6d"}]
+days = [{date: "2027-01-04", commits: 6}, {date: "2027-01-05", commits: 9}, {date: "2027-01-07", commits: 4}, {date: "2027-01-11", commits: 12}, {date: "2027-01-12", commits: 7}, {date: "2027-01-18", commits: 15}, {date: "2027-01-19", commits: 11}, {date: "2027-01-25", commits: 3}]
+events = [{when: "Feb 8, 09:00", title: "Beta opened", detail: "1,240 testers invited.", tone: "info"}, {when: "Feb 11, 16:40", title: "Crash on older phones", detail: "Fixed in build b3.", tone: "bad"}, {when: "Feb 14, 10:15", title: "Build b4 out to testers", tone: "good"}]
+logs = [{time: "10:14:02", level: "info", text: "Uploading build b4"}, {time: "10:14:40", level: "warn", text: "Two strings have no translation"}, {time: "10:15:03", level: "info", text: "Build b4 ready for testers"}]`;
+
+const EXTRAS_TEXT = (sig: Sig) => `## Extras: dials, trackers, time and folds
+
+These components are this plugin's own. All but Collapsible go in a Card's or Drawer's content, like the library's charts; Collapsible goes in a Section's or Tab's rows.
+- Gauge: one value on a dial with good, warning and bad zones (utilisation, an SLO, a score). For progress to a target use Goal; for a number with its change, Kpi.
+- Radar: a few items compared across 3 to 10 measures on one scale (vendor scores, team health).
+- CalendarHeatmap: a value per day over weeks or months (commits, orders, incidents). For weekday by hour use Heatmap.
+- WordCloud: the words that come up most, sized by count.
+- Tree: a hierarchy that folds open (org chart, budget, file tree), with optional values. For sizes alone use Treemap.
+- Timeline: dated events in order (incidents, releases, a changelog).
+- Steps: ordered stages and where each stands (a release, a pipeline, an onboarding).
+- Board: Records in kanban columns by status. Picking one writes its id to a $variable, as RecordList does, for a Drawer (topic views).
+- Gantt: tasks as bars from start to end date, with milestones and today marked (a roadmap, a project plan).
+- Countdown: time left until a moment, ticking (a launch, a deadline).
+- Clock: the time now in several time zones (a team or customers spread across them).
+- Log: log lines with their levels, keeping to the newest; narrow it with a SearchBox.
+- Collapsible: a fold for detail most readers skip. It holds what a Section holds.
+CalendarHeatmap and Gantt take dates as "YYYY-MM-DD", Countdown an ISO date-time; Timeline and Log show their times as written.
+
+${sig(EXTRAS)}
+
+Example with invented data:
+${EXTRAS_EXAMPLE}`;
+
+// The stat cards, more charts and people packs: one topic each, with when to pick which and an invented example.
+type Pack = { topic: string; title: string; summary: string; names: string[]; where: string; advice: string[]; example: string };
+const STATS_EXAMPLE = `root = Dashboard([lead, targets])
+lead = Section("", [Tiles(["Members", "Bookings", "Revenue", "Classes"], [2184, 1840, 48210, 236], ["users", "calendar", "dollar", "activity"], "compact", [2090, 1610, 43900, 241]), Row([Card("Revenue this month", [SparkCard("Revenue", 48210, [31200, 33800, 36100, 35400, 39900, 43900, 48210], "currency", 43900)], "half"), Card("Today's goals", [Rings(["Classes", "Check-ins", "Sign-ups"], [18, 342, 9], [20, 400, 12], "number")], "half")]), Row([Card("Lockers", [LiquidGauge("Locker storage used", 72, 100, "percent", "warning")], "third"), Card("Since opening", [Counter("Visits", 128400, "compact", "Across 3 studios")], "third"), Card("Week on week", [Compare("Bookings", 1840, 1610, "number", "up", "This week", "Last week")], "third")])])
+targets = Section("Targets", [Row([Card("This quarter", [Bullet(["Revenue (k)", "Memberships", "Classes run"], [131, 410, 236], [150, 400, 260], "number", [60, 90, 110])], "two-thirds"), Card("Booking API quota", [Meter("Calls today", 7400, 10000, "number", 10, "down"), Icon("zap", "Resets at midnight", "info")], "third")])])`;
+const CHARTS_EXAMPLE = `root = Dashboard([mix, time, systems])
+mix = Section("Where visits come from", [Row([Card("Sources", [Sunburst(src.name, src.parent, src.visits, "compact")], "half"), Card("Sales by category", [CirclePack(cats.name, cats.parent, cats.sales, "currency-compact")], "half")]), Row([Card("Device share", [Waffle(["Mobile", "Desktop", "Tablet"], [6200, 3100, 700], "number", "user")], "half"), Card("Orders by weekday", [Rose(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [120, 98, 130, 142, 180, 260, 210], "number")], "half")])])
+time = Section("Over time", [Row([Card("Traffic mix", [Streamgraph(weeks, [Series("Search", [420, 460, 510, 480, 530, 600, 640, 610]), Series("Social", [180, 220, 260, 340, 300, 280, 310, 360]), Series("Email", [90, 110, 95, 130, 160, 120, 140, 150]), Series("Direct", [260, 250, 270, 290, 280, 300, 320, 330])], "compact")], "full")]), Row([Card("Store ranking by sales", [Bump(["W1", "W2", "W3", "W4", "W5"], [Series("Harbour St", [52, 48, 61, 58, 66]), Series("Mill Rd", [47, 55, 50, 62, 59]), Series("Old Town", [60, 51, 49, 47, 52]), Series("Station", [41, 44, 57, 53, 48])])], "half"), Card("Checkout time by day", [Ridgeline(["0", "100", "200", "300", "400", "500 ms"], [Series("Mon", [2, 14, 30, 12, 4, 1]), Series("Tue", [1, 10, 34, 16, 5, 2]), Series("Wed", [3, 18, 26, 10, 3, 1]), Series("Thu", [1, 8, 22, 24, 9, 3])])], "half")])])
+systems = Section("Systems", [Row([Card("Team handoffs", [Chord(["Sales", "Sales", "Support", "Support", "Product"], ["Support", "Product", "Product", "Sales", "Support"], [120, 45, 80, 30, 25], "number")], "half"), Card("Service map", [Network(["web", "web", "api", "api", "api", "worker"], ["api", "auth", "db", "queue", "auth", "db"], [120, 40, 300, 80, 60, 90], ["edge", "edge", "core", "core", "core", "jobs"])], "half")]), Row([Card("Share price", [Candlestick(days.day, days.open, days.high, days.low, days.close, "currency-precise")], "full")])])
+weeks = ["Jan 6", "Jan 13", "Jan 20", "Jan 27", "Feb 3", "Feb 10", "Feb 17", "Feb 24"]
+src = [{name: "Search", parent: null, visits: 0}, {name: "Social", parent: null, visits: 0}, {name: "Direct", parent: null, visits: 2100}, {name: "Organic", parent: "Search", visits: 3400}, {name: "Ads", parent: "Search", visits: 1500}, {name: "Video", parent: "Social", visits: 900}, {name: "Forums", parent: "Social", visits: 600}]
+cats = [{name: "Bikes", parent: null, sales: 0}, {name: "Parts", parent: null, sales: 0}, {name: "Road", parent: "Bikes", sales: 42000}, {name: "City", parent: "Bikes", sales: 31000}, {name: "Cargo", parent: "Bikes", sales: 12000}, {name: "Tyres", parent: "Parts", sales: 18000}, {name: "Lights", parent: "Parts", sales: 9000}, {name: "Locks", parent: "Parts", sales: 7000}]
+days = [{day: "Mon", open: 41.2, high: 42.9, low: 40.8, close: 42.5}, {day: "Tue", open: 42.5, high: 43.1, low: 41.6, close: 41.9}, {day: "Wed", open: 41.9, high: 44.2, low: 41.7, close: 43.8}, {day: "Thu", open: 43.8, high: 44.0, low: 42.2, close: 42.6}, {day: "Fri", open: 42.6, high: 45.3, low: 42.4, close: 45.0}]`;
+const PEOPLE_EXAMPLE = `root = Dashboard([top, team])
+top = Section("", [Hero("Spring sales push", "Six weeks · all regions", "On track", "good", "trophy"), Tiles(["Deals won", "Pipeline", "Win rate"], [86, 1240000, 31], ["trophy", "wallet", "percent"], "compact", [71, 1100000, 28])])
+team = Section("Team", [Row([Card("Leaders", [Podium(reps.name, reps.deals, "number")], "half"), Card("This week", [People(["Ines Duarte", "Ravi Shah", "Mei Lin", "Tomás Ruiz"], ["Lead", "Deals desk", "Solutions", "Support"], ["good", "good", "warning", null])], "half")]), Row([Card("Recent activity", [Timeline(["10:42", "09:15", "Yesterday"], ["closed Harbor Foods", "booked a demo with Lakeside", "moved Northwind to proposal"], [null, null, "Proposal due Friday"], ["good", "info", null], ["Ines Duarte", "Ravi Shah", "Mei Lin"])], "half"), Card("Calendar", [Agenda(["2027-04-06", "2027-04-14", "2027-04-14", "2027-04-29"], ["Kick-off", "Pricing review", "Demo day", "Push ends"], ["info", "warning", "good", "bad"], "2027-04")], "half")]), Row([Card("What customers say", [Quote("Setup took ten minutes and support answered in two.", "Priya N.", "Survey, March")], "full")])])
+reps = [{name: "Ines Duarte", deals: 21}, {name: "Ravi Shah", deals: 18}, {name: "Mei Lin", deals: 16}, {name: "Tomás Ruiz", deals: 12}, {name: "Ada Okafor", deals: 9}]`;
+
+const PACKS: Pack[] = [
+  {
+    topic: "stat-cards",
+    title: "Stat cards: big numbers, rings, tanks and meters",
+    summary: "big numbers, rings and meters",
+    names: ["SparkCard", "Rings", "LiquidGauge", "Bullet", "Counter", "Compare", "Meter", "Icon"],
+    where: "All go in a Card's or Drawer's content.",
+    advice: [
+      "SparkCard: one headline number over an area chart of its recent values, with its change. The showpiece version of a Kpi with a Trend.",
+      "Rings: progress toward up to 4 targets as nested rings; one ring shows its percent in the middle. For one target with pace use Goal.",
+      "LiquidGauge: how full something is (storage, capacity, a budget spent), as a round tank whose wave rolls for a few seconds, then settles.",
+      "Bullet: several measures against their targets in little space, each on its own scale with poor, fair and good bands.",
+      "Counter: one big number for a hero card. Compare: this period against the last as two bars and the change.",
+      "Meter: a segmented bar like a battery, for a quota or a health score.",
+      "Icon: a built-in icon in a tinted circle with a label. Tiles, Hero and Waffle take the same icon names.",
+      "Numbers in SparkCard, Counter, Compare and Tiles count up once when they appear; the motion turns off for people who reduce motion.",
+    ],
+    example: STATS_EXAMPLE,
+  },
+  {
+    topic: "more-charts",
+    title: "More charts: hierarchies, flows, ranks and shapes over time",
+    summary: "hierarchies, flows, ranks and shapes",
+    names: ["Sunburst", "CirclePack", "Chord", "Bump", "Streamgraph", "Ridgeline", "Rose", "Waffle", "Candlestick", "Network"],
+    where: "All go in a Card's or Drawer's content, like the library's charts.",
+    advice: [
+      "Sunburst and CirclePack: a hierarchy sized by value, as rings or nested bubbles. They take labels, parents and values like Tree; give leaves their values (a parent's size is the sum of its leaves). For a flat list of sizes use Treemap.",
+      "Chord: amounts moving between the same groups both ways (handoffs between teams). For stages that run one way use Flow.",
+      "Bump: who ranks where each period, from scores. Streamgraph: how a mix changes over time, as shape. Ridgeline: many distributions or daily profiles stacked to compare their shape.",
+      "Rose: a value per slot of a cycle (hour, weekday, month). Waffle: shares out of 100, optionally as icons.",
+      "Candlestick: open, high, low and close per period. Network: things and the links between them, such as services.",
+      "Pick these when the shape is the message; when exact values matter, a library chart or a Table reads better.",
+    ],
+    example: CHARTS_EXAMPLE,
+  },
+  {
+    topic: "people",
+    title: "People and content: avatars, podiums, calendars, banners and tiles",
+    summary: "people, banners and tiles",
+    names: ["People", "Podium", "Agenda", "Hero", "Quote", "Tiles"],
+    where: "People, Podium and Agenda go in a Card's or Drawer's content. Tiles and Quote go there or straight in a Section's, Tab's or Collapsible's rows. Hero goes only in those rows, at the top.",
+    advice: [
+      "People: owners, a team or who is on call, as initials avatars (never photos) with an optional status dot; layout stack for a compact group.",
+      "Podium: the top three of a ranking with medals, the next places below. For a longer ranking with bars use Leaderboard.",
+      "Agenda: one month with the days that have events marked and listed. For a plan with durations use Gantt; for a sequence of what happened, Timeline (give it people for an activity feed).",
+      "Hero: a report's title banner with a status. Quote: one highlighted quote. Tiles: a row of KPIs with icons and changes; for plain KPIs use Kpis.",
+    ],
+    example: PEOPLE_EXAMPLE,
+  },
+];
+const LAYOUT_EXAMPLE = `root = Dashboard([overview])
+overview = Section("", [Hero("Harbor app", "Week 9 · all platforms", "Healthy", "good", "rocket"), Bento([Card("Active users", [SparkCard("Weekly active", 48210, [39100, 40200, 41800, 43900, 45200, 48210], "compact", 45200)], null, null, null, "gradient"), Card("Crash-free", [LiquidGauge("Sessions without a crash", 99.2, 100, "percent", "good")], null, null, null, "glow"), Card("Today", [Rings(["Installs", "Reviews"], [820, 41], [1000, 50], "number")]), Card("Ratings", [Counter("Average rating", 4.7, {type: "number", decimals: 1, suffix: " / 5"})], null, null, null, "tint"), Card("Releases", [Timeline(["Mon", "Wed", "Fri"], ["2.4.0 to beta", "2.4.1 hotfix", "2.4.2 to the stores"], null, ["info", "warning", "good"])], null, null, null, "edge")], ["2x2", "1x2", "1x1", "1x1", "4x1"])])`;
+PACKS.push({
+  topic: "layout",
+  title: "Layout and looks: Bento, card looks and presets",
+  summary: "cards of mixed sizes, and Card's look",
+  names: ["Bento", "Card"],
+  where: "Bento goes straight in a Section's, Tab's or Collapsible's rows and holds Cards only.",
+  advice: [
+    'Bento: cards of mixed sizes packed on a 4-column grid, for an overview that reads like a landing page. Each span is "columns x rows"; give the most important card the biggest. Use Rows for everything else.',
+    'Card\'s last argument, look, sets a card apart: "glass" (frosted), "gradient" (a soft wash of the accent), "tint" (the accent\'s tint), "edge" (an accent bar on the left) or "glow" (an accent ring that glows). Keep it for the one or two cards that matter most.',
+    "theme.look gives every card a look, and theme.preset restyles the whole dashboard in one word: control-room (dark navy, neon, glowing cards), pastel (soft colours, round, tinted cards), editorial (paper, serif, accent edges) or terminal (green on black, monospace). Topic themes.",
+    "Cards enter one after another when the dashboard opens; under reduced motion they appear at once.",
+  ],
+  example: LAYOUT_EXAMPLE,
+});
+const pack = (p: Pack, sig: Sig) => `## ${p.title}\n\nThese components are this plugin's own. ${p.where}\n${p.advice.map((a) => `- ${a}`).join("\n")}\n\n${sig(p.names)}\n\nExample with invented data:\n${p.example}`;
+
 // Frame: free HTML for what no component draws, and one invented example that reads its data.
 const FRAME_EXAMPLE = `root = Dashboard([main])
 main = Section("Floor", [Row([Card("Tables now", [Frame("Floor plan", "<div id='plan'></div><style>span{display:inline-block;margin:4px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;color:var(--ink)}.busy{background:var(--accent);color:var(--surface)}</style><script>function draw(d){document.getElementById('plan').innerHTML=d.map(function(t){return '<span class='+(t.busy?'busy':'free')+'>'+t.name+'</span>'}).join('')}if(window.frameData)draw(window.frameData);addEventListener('framedata',function(e){draw(e.detail)})</script>", tables, 120)], "full")])])
@@ -273,7 +401,8 @@ const themes = (tokens: string[]) => `## Themes
 
 dashboard_save's theme gives a dashboard its own look: {light: {token: value, ...}, dark: {token: value, ...}, font: "serif"}. Every part is optional. light applies to both modes when dark is left out. font is sans (system sans-serif), serif or mono (monospace); left out, bb's own font. Left out of a save, the current theme is kept; null follows bb's theme again. Without a theme a dashboard follows bb's colours.
 A value is a CSS colour, length or shadow of at most 120 characters: letters, digits, spaces and #%(),./- only, no url(). A name that is not a token is refused.
-Example: {light: {accent: "#1f6f43", series1: "#2a9d8f", radius: "6px"}, dark: {accent: "#5fd39a"}, font: "serif"}
+preset is a whole look in one word: ${PRESET_NAMES.join(", ")}; the theme's own light, dark, font and look go over it. look gives every card one of ${CARD_LOOKS.join(", ")}; a Card's own look argument goes over it (topic layout).
+Example: {light: {accent: "#1f6f43", series1: "#2a9d8f", radius: "6px"}, dark: {accent: "#5fd39a"}, font: "serif"}, or just {preset: "editorial"}
 Most looks need only accent, series1 to series8 (chart colours), page, surface, ink and radius.
 The ${tokens.length} tokens: ${tokens.join(", ")}.`;
 
@@ -317,22 +446,33 @@ export function generate(library: Library): { server: string; skill: string } {
     "## Component Signatures\n\nArguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming.\nProps marked `$binding<type>` accept a `$variable` reference for two-way binding.\n\n### Structure",
     "## Layout components\n\nArguments marked ? are optional.",
   );
+  // The plugin's own components are named once, in the topic list; in Section's and Card's unions they
+  // stand behind one placeholder, so the always-loaded guide does not grow with each one. The save check
+  // names every allowed component when one is misplaced.
+  const stockNames = new Set(componentGroups.flatMap((g) => g.components));
+  const own = new Set(Object.keys(library.components).filter((name) => !stockNames.has(name)));
+  const layoutGuide = layout.replace(/\(([A-Z]\w*(?: \| [A-Z]\w*)+)\)\[\]/g, (union, members: string) => {
+    const kept = members.split(" | ").filter((m) => !own.has(m));
+    return kept.length === members.split(" | ").length ? union : `(${kept.join(" | ")} | ${OWN_PLACEHOLDER})[]`;
+  });
   const placed = rules();
   const bullets = (list: string[] = []) => list.map((rule) => `- ${rule}`).join("\n");
   const more = [
     ...groups.map((g) => `- ${topicOf(g)}: ${g.components.join(", ")}`),
-    `- views: ${VIEWS.join(", ")}: this plugin's own, for tabs, drill-down, search and notes.`,
+    `- views: ${VIEWS.join(", ")}: tabs, drill-down, search and notes.`,
+    `- extras: ${EXTRAS.join(", ")}: dials, trackers, plans, logs and folds.`,
+    ...PACKS.map((p) => `- ${p.topic}: ${p.names.join(", ")}: ${p.summary}.`),
     "- frame: Frame, your own HTML, CSS and JS for what no component can draw.",
     "- live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.",
     "- mcp: sources from MCP connections the user added.",
     "- scripts: script sources, which only the user can approve.",
-    "- themes: a dashboard's own colours, radius, spacing and font (dashboard_save's theme).",
+    "- themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).",
     "- guide: this text.",
   ];
   const guide = [
     PREAMBLE,
     SYNTAX,
-    layout,
+    layoutGuide,
     BUILTINS,
     `## Rules\n\n${bullets(placed.guide)}`,
     SAFE,
@@ -343,7 +483,7 @@ export function generate(library: Library): { server: string; skill: string } {
   ].join("\n\n");
 
   // Every static example shown, by topic: the filters, composition and comparison groups (the shop and the
-  // two static stock examples), views, the core guide and frame. EXAMPLES keeps that order.
+  // two static stock examples), views, the core guide, frame and extras. EXAMPLES keeps that order.
   const groupExamples: Record<string, string> = { filters: SHOP, composition: examples[1]!, comparison: examples[2]! };
   const groupTopic = (g: (typeof groups)[number]) => {
     const topic = topicOf(g);
@@ -355,6 +495,8 @@ export function generate(library: Library): { server: string; skill: string } {
     guide,
     ...Object.fromEntries(groups.map(groupTopic)),
     views: `${OWN}\n\n${sig(VIEWS)}\n\nExample with invented data:\n${TICKETS}`,
+    extras: EXTRAS_TEXT(sig),
+    ...Object.fromEntries(PACKS.map((p) => [p.topic, pack(p, sig)])),
     frame: frame(sig),
     "live-data": live(sig),
     mcp: MCP,
@@ -376,8 +518,8 @@ export function generate(library: Library): { server: string; skill: string } {
     `export const GUIDE = ${JSON.stringify(guide)};`,
     "/** The detail topics dashboard_get serves by name, guide included; the guide names every one. */",
     `export const TOPICS: Record<string, string> = { guide: GUIDE, ...${JSON.stringify({ ...topics, guide: undefined }, null, 2)} };`,
-    "/** Every static example the guide and its topics show: filters, composition, comparison, views, the guide, frame. */",
-    `export const EXAMPLES: string[] = ${JSON.stringify([SHOP, examples[1]!, examples[2]!, TICKETS, CORE_EXAMPLE, FRAME_EXAMPLE], null, 2)};`,
+    "/** Every static example the guide and its topics show: filters, composition, comparison, views, the guide, frame, extras, stat-cards, more-charts, people, layout. */",
+    `export const EXAMPLES: string[] = ${JSON.stringify([SHOP, examples[1]!, examples[2]!, TICKETS, CORE_EXAMPLE, FRAME_EXAMPLE, EXTRAS_EXAMPLE, ...PACKS.map((p) => p.example)], null, 2)};`,
     "/** The live-data topic's example; it declares one source, orders. */",
     `export const LIVE_EXAMPLE = ${JSON.stringify(LIVE_EXAMPLE)};`,
     "/** The scripts topic's example: the source it declares and its program. */",

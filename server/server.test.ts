@@ -96,8 +96,12 @@ describe.each(builds)("%s", (_, load) => {
     await refused({ light: { page: "url(https://example.com/x.png)" } }, /theme.light.page: .*no url\(\)/);
     await refused({ light: { notAToken: "#fff" } }, /Unrecognized key: "notAToken"/);
     await refused({ font: "Comic Sans MS, cursive" }, /theme.font: .*"sans"\|"serif"\|"mono"/);
+    await refused({ preset: "vaporwave" }, /theme.preset: .*"control-room"\|"pastel"\|"editorial"\|"terminal"/);
+    await refused({ look: "sparkly" }, /theme.look: .*"glass"/);
     expect(db().prepare("SELECT COUNT(*) AS n FROM versions").get()).toEqual({ n: 3 }); // nothing stored by the refusals
     expect(await read()).toBeNull();
+    await save({ id, program: PROGRAM, theme: { preset: "editorial", look: "glow", light: { accent: "#123456" } } });
+    expect(await read()).toEqual({ preset: "editorial", look: "glow", light: { accent: "#123456" } });
   });
 
   test("a wrong shape anywhere is refused with every problem, before the program is looked at", async () => {

@@ -50,7 +50,7 @@ RPC functions (17): `read`, `list`, `delete`, `restore`, `source_run`, `scripts`
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |
 | `ui/live.tsx` | Live data: one function per declared source, the pause while the tab is hidden, and the re-run hook. |
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
-| `ui/components/` | The plugin's 17 components and their styles. |
+| `ui/components/` | The plugin's 55 components, its Card with a look, and their styles. |
 | `ui/gallery.tsx` | The Dashboards page and its Connections section switch. |
 | `ui/connections.tsx` | The Connections section. |
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |

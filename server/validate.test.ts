@@ -165,18 +165,24 @@ describe("lang-core assumptions", () => {
 });
 
 describe("the plugin's own components", () => {
-  // Every new component in a slot that allows it: Card.content, Drawer.content, Section.rows, Tab.rows.
-  const EVERY = `root = Dashboard([main])
+  // Every new component in a slot that allows it: Card.content, Drawer.content, Section.rows, Tab.rows, Collapsible.rows.
+  const EVERY = `root = Dashboard([main, top])
 $tab = "Overview"
 $q = ""
 $on = false
 $top = 5
 $sel = ""
-main = Section("Ops", [Tabs([Tab("Overview", [Row([card]), Callout("Numbers are invented.", "info"), Markdown("**Read me**"), SearchBox($q, "Search"), Toggle($on, "Only failing"), Slider($top, "Top", 1, 10), Empty("Nothing here", "No data yet"), Frame("Chart", "<p class='x'>hi</p>", {a: 1}), AskAgent("Explain", "Why?"), side]), Tab("Other", [Row([Card("Second", [Badge("Live", "good")])])])], $tab), side2])
+main = Section("Ops", [Tabs([Tab("Overview", [Row([card]), Callout("Numbers are invented.", "info"), Markdown("**Read me**"), SearchBox($q, "Search"), Toggle($on, "Only failing"), Slider($top, "Top", 1, 10), Empty("Nothing here", "No data yet"), Frame("Chart", "<p class='x'>hi</p>", {a: 1}), AskAgent("Explain", "Why?"), side]), Tab("Other", [Row([Card("Second", [Badge("Live", "good")])]), Collapsible("In a tab", [Markdown("x")])])], $tab), side2, fold, drawer2])
 card = Card("Items", [RecordList([Record("A-1", "First", "Open", "Kim", "2d", "https://example.com/A-1"), Record(2, "Second")], $sel, {"Open": "warning"}), Badge("New"), LinkOut("Home", "https://example.com"), drawer, SearchBox($q), Toggle($on, "On"), Slider($top, "Top", 1, 9, 2), Markdown("x"), Callout("y"), Empty("z"), Frame("f", "<b>f</b>"), AskAgent("a", "b")], "full")
 drawer = Drawer("Details", $sel, [KeyValues([KeyValue("Owner", "Kim")]), RecordList([Record("B", "b")]), Badge("x"), LinkOut("y", "http://example.com/y"), SearchBox($q), Toggle($on, "t"), Slider($top, "s", 0, 1), Markdown("m"), Callout("c", "error", "Title"), Empty("e"), Frame("f", ""), AskAgent("a", "b")])
 side = Drawer("In a tab", $sel, [Markdown("details")])
-side2 = Drawer("In a section", $sel, [Markdown("details")])`;
+side2 = Drawer("In a section", $sel, [Markdown("details")])
+fold = Collapsible("More", [Row([extras]), Callout("Folded"), Drawer("In a fold", $sel, [Markdown("d")])], false)
+extras = Card("Extras", [Gauge("CPU", 72, 0, 100, "percent", [60, 85], "down"), Radar(["a", "b", "c"], [Series("s", [1, 2, 3])]), CalendarHeatmap(["2026-01-05"], [3]), WordCloud(["w"], [1]), Tree(["Top", "Child"], [null, "Top"], [2, 1]), Timeline(["Mon"], ["Shipped"], ["v2"], ["good"]), Steps(["Build", "Ship"], ["done", null]), Board([Record("C-1", "Card", "Doing", null, null, "https://example.com/C-1")], $sel, ["To do", "Doing"]), Gantt(["Plan"], ["2026-01-05"], ["2026-01-09"]), Countdown("Launch", "2027-01-01T00:00:00Z"), Clock(["Europe/Paris"]), Log(["started"], ["info"], ["10:00"])], "full")
+drawer2 = Drawer("Extras in a drawer", $sel, [Gauge("g", 1, 0, 2), Steps(["a"], ["active"]), Timeline(["t"], ["e"]), Board([Record("D", "d")]), Log(["l"]), SparkCard("s", 1, [1, 2]), Sunburst(["a"], [null], [1]), People(["Kim"]), Tiles(["t"], [1]), Quote("q")])
+packs = Card("Packs", [Icon("rocket", "Launch", "info"), SparkCard("Revenue", 3, [1, 2, 3], "currency", 2, "up"), Rings(["Move"], [3], [5]), LiquidGauge("Disk", 40, 100, "percent", "warning"), Bullet(["a"], [3], [4], "number", [60, 90]), Counter("Visits", 9, "compact", "all"), Compare("Orders", 5, 4, "number", "up", "Now", "Then"), Meter("Quota", 3, 10, "number", 8, "down"), Sunburst(["A", "B"], [null, "A"], [0, 2]), CirclePack(["A", "B"], [null, "A"], [0, 2]), Chord(["a"], ["b"], [1]), Bump(["1", "2"], [Series("x", [1, 2]), Series("y", [2, 1])], true), Streamgraph(["1", "2"], [Series("x", [1, 2])]), Ridgeline(["1", "2"], [Series("x", [1, 2])]), Rose(["a", "b", "c"], [1, 2, 3]), Waffle(["a", "b"], [1, 1], "number", "user"), Candlestick(["d"], [1], [2], [0.5], [1.5]), Network(["a"], ["b"], [1], ["g"]), People(["Kim Lee"], ["Lead"], ["good"], "stack"), Podium(["a", "b"], [2, 1], "number", false), Agenda(["2026-01-05"], ["Ship"], ["good"], "2026-01"), Tiles(["t"], [1, "ok"], ["star", null], "number", [1], "up"), Quote("q", "Kim", "Survey")], "full")
+top = Section("Top", [Hero("Report", "Q1", "On track", "good", "trophy"), Tiles(["t"], [1]), Quote("q"), Row([packs]), Collapsible("Fold", [Hero("In a fold"), Tiles(["t"], [1]), Quote("q"), bento]), bento, Tabs([Tab("Bento", [bento])])])
+bento = Bento([Card("Big", [Stat(1)], null, null, null, "glow"), Card("Small", [Counter("c", 1)], "half", "sub", null, "glass"), Card("Plain", [Stat(2)])], ["2x2", "1x1", null])`;
 
   it("passes with each of them in every slot it is allowed in", () => ok(EVERY));
 
@@ -191,6 +197,16 @@ side2 = Drawer("In a section", $sel, [Markdown("details")])`;
     ["a Drawer in a Drawer", `root = Dashboard([Section("x", [Drawer("a", $s, [Drawer("b", $s, [])])])])`, "Drawer cannot go in Drawer.content"],
     ["a Row in a Drawer", `root = Dashboard([Section("x", [Drawer("a", $s, [Row([Card("c", [])])])])])`, "Row cannot go in Drawer.content"],
     ["Tabs in a Tab", `root = Dashboard([Section("x", [Tabs([Tab("a", [Tabs([Tab("b", [])])])])])])`, "Tabs cannot go in Tab.rows"],
+    ["a Gauge straight in a Section", `root = Dashboard([Section("x", [Gauge("g", 1, 0, 2)])])`, "Gauge cannot go in Section.rows"],
+    ["a Card look that is not one", `root = Dashboard([Section("x", [Row([Card("c", [Stat(1)], null, null, null, "sparkly")])])])`, 'look'],
+    ["a Stat straight in a Bento", `root = Dashboard([Section("x", [Bento([Stat(1)])])])`, "Stat cannot go in Bento.cards; it takes Card"],
+    ["a Bento in a Card", `root = Dashboard([Section("x", [Row([Card("c", [Bento([])])])])])`, "Bento cannot go in Card.content"],
+    ["a Hero in a Card", `root = Dashboard([Section("x", [Row([Card("c", [Hero("h")])])])])`, "Hero cannot go in Card.content"],
+    ["an unknown icon", `root = Dashboard([Section("x", [Row([Card("c", [Icon("unicorn")])])])])`, 'expects one of ["activity", "alert",'],
+    ["a SparkCard straight in a Section", `root = Dashboard([Section("x", [SparkCard("s", 1, [1])])])`, "SparkCard cannot go in Section.rows"],
+    ["a Collapsible in a Card", `root = Dashboard([Section("x", [Row([Card("c", [Collapsible("f", [])])])])])`, "Collapsible cannot go in Card.content"],
+    ["a Collapsible in a Collapsible", `root = Dashboard([Section("x", [Collapsible("a", [Collapsible("b", [])])])])`, "Collapsible cannot go in Collapsible.rows"],
+    ["a Badge in a Board, through @Each", `root = Dashboard([Section("x", [Row([Card("c", [Board(@Each(["a"], "n", Badge(n)))])])])])`, "Badge cannot go in Board.records; it takes Record"],
     ["a Badge in a RecordList, through @Each", `root = Dashboard([Section("x", [Row([Card("c", [RecordList(@Each(["a"], "n", Badge(n)))])])])])`, "Badge cannot go in RecordList.records; it takes Record"],
   ])("refuses %s", (_, program, message) => {
     expect(refused(program)).toContain(message);

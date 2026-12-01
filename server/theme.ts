@@ -2,7 +2,7 @@
 // cannot load anything (no url()), because the panel will put them into CSS variables. The font is a
 // generic family the panel applies itself (the library has no font token).
 import { z } from "zod";
-import { FONTS, type FontChoice } from "../shared";
+import { CARD_LOOKS, FONTS, PRESET_NAMES, type FontChoice } from "../shared";
 import { THEME_TOKENS } from "./generated";
 
 const cssValue = z
@@ -18,6 +18,8 @@ export const themeSchema = z
       .enum(Object.keys(FONTS) as [FontChoice, ...FontChoice[]])
       .optional()
       .describe("sans (system sans-serif), serif or mono (monospace); left out, bb's own font"),
+    preset: z.enum(PRESET_NAMES).optional().describe(`A whole look in one word: ${PRESET_NAMES.join(", ")}; light, dark, font and look go over it`),
+    look: z.enum(CARD_LOOKS).optional().describe(`Every card's look: ${CARD_LOOKS.join(", ")}; a Card's own look goes over it`),
   })
   .strict();
 

@@ -104,7 +104,7 @@ Some bb plugins let an agent draw charts and tables inline in a reply. The `dash
 
 ## Components
 
-62 components: the 45 of OpenUI's dashboard library, and 17 of the plugin's own. Full signatures are in [docs/components.md](docs/components.md).
+100 components: the 45 of OpenUI's dashboard library (its Card gains an optional `look`), and 55 of the plugin's own. Full signatures are in [docs/components.md](docs/components.md). Any dashboard can also take one of four one-word presets (control room, pastel, editorial, terminal) and five card looks (glass, gradient, tint, edge, glow); see [docs/themes-and-colours.md](docs/themes-and-colours.md).
 
 | Group | Component | What it does |
 | --- | --- | --- |
@@ -170,6 +170,44 @@ Some bb plugins let an agent draw charts and tables inline in a reply. The `dash
 | Plugin: free content | Frame | Free HTML, CSS and JS in a sandbox with no network. |
 | Plugin: live data | Freshness | When a source last answered and how it refreshes. |
 | Plugin: live data | RefreshButton | Refreshes every source, or one, now. |
+| Plugin: extras | Gauge | One value on a dial with good, warning and bad zones. |
+| Plugin: extras | Radar | Several items compared across 3 to 10 measures. |
+| Plugin: extras | CalendarHeatmap | A value per day on a calendar of weeks. |
+| Plugin: extras | WordCloud | Words sized by how often they come up. |
+| Plugin: extras | Tree | A hierarchy that folds open, with optional values. |
+| Plugin: extras | Timeline | Dated events down a line, each with a tone. |
+| Plugin: extras | Steps | Ordered stages: done, active, failed or to do. |
+| Plugin: extras | Board | Records in kanban columns by status; picking one writes its id to a `$variable`. |
+| Plugin: extras | Gantt | Tasks as bars from start to end date, with milestones and today. |
+| Plugin: extras | Countdown | Time left until a moment, ticking. |
+| Plugin: extras | Clock | The time now in several time zones. |
+| Plugin: extras | Log | Log lines coloured by level, keeping to the newest. |
+| Plugin: extras | Collapsible | A fold in a Section for detail most readers skip. |
+| Plugin: stat cards | SparkCard | A headline number over an area chart of its recent values, with its change. |
+| Plugin: stat cards | Rings | Progress toward up to 4 targets as nested rings, or one ring with its percent. |
+| Plugin: stat cards | LiquidGauge | How full something is, as a round tank whose wave rolls for a few seconds. |
+| Plugin: stat cards | Bullet | Measures against targets, each row on its own scale with poor, fair and good bands. |
+| Plugin: stat cards | Counter | One big number that counts up, with a caption. |
+| Plugin: stat cards | Compare | This period against the last: the number, its change and a bar for each. |
+| Plugin: stat cards | Meter | A segmented bar that fills like a battery. |
+| Plugin: stat cards | Icon | A built-in icon in a tinted circle, with a label. |
+| Plugin: more charts | Sunburst | A hierarchy as rings around the total. |
+| Plugin: more charts | CirclePack | A hierarchy as nested bubbles sized by value. |
+| Plugin: more charts | Chord | Amounts moving between groups, as ribbons around a circle. |
+| Plugin: more charts | Bump | Ranks over time as lines that cross when places change. |
+| Plugin: more charts | Streamgraph | How a mix changes over time, as flowing layers. |
+| Plugin: more charts | Ridgeline | Many distributions or profiles stacked as overlapping ridges. |
+| Plugin: more charts | Rose | A polar area chart for cycles such as hours or weekdays. |
+| Plugin: more charts | Waffle | Shares as 100 squares, or as icons (a pictogram). |
+| Plugin: more charts | Candlestick | Open, high, low and close per period. |
+| Plugin: more charts | Network | Things and the links between them, laid out by force. |
+| Plugin: people | People | Initials avatars with name, role and a status dot, as cards or a stack. |
+| Plugin: people | Podium | The top three on a podium with medals, then the next places. |
+| Plugin: people | Agenda | A month calendar with event days marked and that month's events listed. |
+| Plugin: people | Hero | A report's title banner with a status pill and an icon. |
+| Plugin: people | Quote | A large highlighted quote with its author. |
+| Plugin: people | Tiles | A strip of KPI tiles with icons and changes. |
+| Plugin: layout | Bento | Cards of mixed sizes packed on a 4-column grid. |
 
 ## Use cases
 

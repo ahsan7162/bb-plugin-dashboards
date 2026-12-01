@@ -22,7 +22,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider, type ThemeProviderProps } from "@openuidev/dashboard-library";
-import { DASHBOARD_DATA, DASHBOARD_SAVED, FONTS, dashboardIdFrom } from "../shared";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, FONTS, PRESETS, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
@@ -279,6 +279,8 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
   const newest = versions[0]?.version ?? dashboard.version;
   const shown = dashboard.version === (pinned?.version ?? newest); // false for a moment after switching
   const theme = dashboard.theme;
+  const preset = theme?.preset ? PRESETS[theme.preset] : undefined; // under the theme's own tokens, font and look
+  const font = theme?.font ?? preset?.font;
   const look = colours.look ?? colorMode;
   // bb's variables hold bb's own mode, here and in the library's popovers (portals, outside this tree):
   // a look against bb's mode takes the library's colours for that mode instead, and bb's radius.
@@ -376,7 +378,7 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
   };
 
   return (
-    <div ref={viewRoot} style={{ fontFamily: theme?.font ? FONTS[theme.font] : "var(--font-sans)" }} onKeyDown={onKeyDown}>
+    <div ref={viewRoot} style={{ fontFamily: font ? FONTS[font] : "var(--font-sans)" }} onKeyDown={onKeyDown}>
       <header className="flex flex-wrap items-center gap-2 pb-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <h2 className="text-base font-medium text-foreground">{dashboard.title}</h2>
@@ -476,10 +478,14 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
         // the same toolProvider, so nothing restarts and no data is fetched again.
         <ThemeProvider
           mode={look}
-          lightTheme={{ ...base, ...theme?.light, ...viewerTokens(colours, "light") }}
-          darkTheme={{ ...base, ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
+          lightTheme={{ ...base, ...preset?.light, ...theme?.light, ...viewerTokens(colours, "light") }}
+          darkTheme={{ ...base, ...(preset?.dark ?? preset?.light), ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
         >
-          <div className={`relative${colours.look ? " rounded-md p-2" : ""}`} style={colours.look && { background: "var(--openui-dashboard-page)" }}>
+          <div
+            className={`relative${colours.look || preset ? " rounded-md p-2" : ""}`}
+            style={(colours.look || preset) && { background: "var(--openui-dashboard-page)" }}
+            data-bbd-look={theme?.look ?? preset?.look}
+          >
             {/* Edit mode toggles attributes here and adds the layer beside it: the Renderer is not remounted. */}
             <div ref={content} inert={editing} data-editing={editing ? "" : undefined}>
               <PartsContext.Provider value={parts}>

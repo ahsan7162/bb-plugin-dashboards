@@ -20,9 +20,9 @@ To change a dashboard, get its program with dashboard_get and its id, then save 
 
 Arguments marked ? are optional.
 Dashboard(children: (FilterBar | Section)[]) — The root.
-Section(title: string, rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton)[], description?: string) — A titled group of Kpis strips and Rows of Cards. Pass "" as title for the lead KPI section.
+Section(title: string, rows: (Kpis | Row | a plugin component whose topic puts it here)[], description?: string) — A titled group of Kpis strips and Rows of Cards. Pass "" as title for the lead KPI section.
 Row(items: Card[], height?: 240 | 320 | 400 | 480 | 560 | 640) — Cards side by side on a 12-column grid; their widths add up to a full row. Every card in a row is the same height, one of 240, 320, 400, 480, 560 or 640 px, and its chart stretches to fill it. Leave height out and the row picks one from its content: 400 for charts, 560 for tables, GeoMap and Flow, 480 for PointMap and Cohorts, 320 for summaries (Stat, KeyValues, SegmentedBar).
-Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[]) — content stacks top to bottom, usually [Stat?, one visual]. Default width "half". title says what is plotted; subtitle gives units, period or source ("Weekly · USD"). controls are this card's own switches, shown in its header: a ChipFilter or SelectFilter for what the card is broken down by or which metric it plots, e.g. Card("Top sources", [Leaderboard(...)], "half", "Visitors", [ChipFilter($sourceBy, [{value: "channel", label: "Channel"}, {value: "domain", label: "Domain"}])]).
+Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | a plugin component whose topic puts it here)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow") — content stacks top to bottom, usually [Stat?, one visual]. Default width "half". title says what is plotted; subtitle gives units, period or source ("Weekly · USD"). controls are this card's own switches, shown in its header: a ChipFilter or SelectFilter for what the card is broken down by or which metric it plots, e.g. Card("Top sources", [Leaderboard(...)], "half", "Visitors", [ChipFilter($sourceBy, [{value: "channel", label: "Channel"}, {value: "domain", label: "Domain"}])]). look styles this card (topic layout).
 Shared argument types: Format = "number" | "compact" | "currency" | "currency-compact" | "currency-precise" | "percent" | "ratio" | "multiplier" | "duration" | "ms" | "days", or {type, currency?, decimals?, prefix?, suffix?} to override, e.g. {type: "number", suffix: " seats"}. Width = "quarter" | "third" | "half" | "two-thirds" | "three-quarters" | "full". GoodWhen = "up" | "down" | "neutral": which direction of change is good news.
 Numbers are raw with a Format; never formatted strings like "$1.2K" or "12%". percent values are already percentages (18.4 = 18.4%); ratio is for fractions; duration is seconds, ms milliseconds, days days. A Kpi's text value is for words (a plan, a status, a version), never a number.
 To skip an optional argument before one you need, pass null: Kpi("Signups", 2227, "number", null, null, "New accounts").
@@ -84,10 +84,15 @@ Get a signature before you use a component beyond these four: dashboard_get with
 - flow: Funnel, Flow
 - relationships: Scatter, Heatmap, Cohorts
 - maps: GeoMap, PointMap
-- views: Tabs, Tab, RecordList, Record, Drawer, SearchBox, Toggle, Slider, Badge, LinkOut, Markdown, Callout, Empty, AskAgent: this plugin's own, for tabs, drill-down, search and notes.
+- views: Tabs, Tab, RecordList, Record, Drawer, SearchBox, Toggle, Slider, Badge, LinkOut, Markdown, Callout, Empty, AskAgent: tabs, drill-down, search and notes.
+- extras: Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Timeline, Steps, Board, Gantt, Countdown, Clock, Log, Collapsible: dials, trackers, plans, logs and folds.
+- stat-cards: SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon: big numbers, rings and meters.
+- more-charts: Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network: hierarchies, flows, ranks and shapes.
+- people: People, Podium, Agenda, Hero, Quote, Tiles: people, banners and tiles.
+- layout: Bento, Card: cards of mixed sizes, and Card's look.
 - frame: Frame, your own HTML, CSS and JS for what no component can draw.
 - live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.
 - mcp: sources from MCP connections the user added.
 - scripts: script sources, which only the user can approve.
-- themes: a dashboard's own colours, radius, spacing and font (dashboard_save's theme).
+- themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).
 - guide: this text.

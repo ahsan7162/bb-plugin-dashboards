@@ -16,7 +16,7 @@ export function updatedAgo(at: number, now: number): string {
 }
 
 /** Re-renders every `ms`, so a relative time moves on without fetching anything. */
-function useTick(ms: number) {
+export function useTick(ms: number) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const timer = setInterval(tick, ms);

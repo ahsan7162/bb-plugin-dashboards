@@ -1,10 +1,10 @@
-// Tabs, Tab and Drawer: which part of the dashboard is shown. Tab holds what a Section holds; Drawer
-// holds what a Card holds, so either keeps the library's layout rules inside it.
+// Tabs, Tab, Collapsible and Drawer: which part of the dashboard is shown. Tab holds what a Section holds; Drawer
+// holds what a Card holds, so either keeps the library's layout rules inside it; Collapsible holds what a Section holds.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { defineComponent, reactive } from "@openuidev/react-lang";
 import { library as dashboard } from "@openuidev/dashboard-library";
 import { z } from "zod/v4";
-import { isSet, list, text, useBound } from "./bound";
+import { isSet, list, reducedMotion, text, useBound } from "./bound";
 
 // The library's own unions; ui/library.tsx adds the new components to these slots as well.
 const sectionRows = dashboard.components.Section!.props.shape.rows;
@@ -75,6 +75,24 @@ export const Tabs = defineComponent({
   },
 });
 
+export const Collapsible = defineComponent({
+  name: "Collapsible",
+  props: z.object({ title: z.string(), rows: sectionRows, open: z.boolean().optional() }),
+  description:
+    'A titled part of a Section that folds away, for detail most readers skip: Collapsible("Raw numbers", [Row([Card(...)])], false). rows holds what a Section holds; open (default true) is how it starts.',
+  component: ({ props, renderNode }) => (
+    <details className="bbd-fold" open={props.open !== false}>
+      <summary className="bbd-fold-head">
+        <span className="bbd-fold-chevron" aria-hidden="true">
+          ›
+        </span>
+        {text(props.title)}
+      </summary>
+      <div className="bbd-fold-body">{renderNode(props.rows)}</div>
+    </details>
+  ),
+});
+
 /** Where the active tab's underline goes: its left edge and width in px, measured after layout. */
 function useIndicator(buttons: { current: (HTMLButtonElement | null)[] }, active: number, labels: string) {
   const [at, setAt] = useState<{ x: number; width: number } | null>(null);
@@ -141,7 +159,6 @@ export const Drawer = defineComponent({
   },
 });
 
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Whether a just-closed Drawer is still playing its exit animation. Set in the same render that

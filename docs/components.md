@@ -1,6 +1,6 @@
 # Components
 
-A dashboard is one [OpenUI Lang](https://www.openui.com) program whose root is `Dashboard`. It can use 62 components: the 45 of OpenUI's dashboard component library (`@openuidev/dashboard-library`, MIT), with their props unchanged, and 17 that this plugin adds for tabs, drill-down, search, notes, free-form content and live data. This page lists every one with its signature, as the agent sees it, and a one-line purpose. Signatures here are copied from the plugin's generated file (`server/generated.ts`), which is built from the merged library by `npm run generate`.
+A dashboard is one [OpenUI Lang](https://www.openui.com) program whose root is `Dashboard`. It can use 100 components: the 45 of OpenUI's dashboard component library (`@openuidev/dashboard-library`, MIT), with their props unchanged except Card's added `look`, and 55 that this plugin adds for tabs, drill-down, search, notes, free-form content, live data, extra charts, trackers, time, stat cards, people and layout. This page lists every one with its signature, as the agent sees it, and a one-line purpose. Signatures here are copied from the plugin's generated file (`server/generated.ts`), which is built from the merged library by `npm run generate`.
 
 <!-- SCREENSHOT components-dark.png (the picture is ready at screenshots/components-dark.png): a support queue dashboard, dark mode: Tabs (Open, Solved), a warning Callout, an AskAgent button, a SearchBox, a Toggle, a RecordList with status Badges and one record picked, and that record's details Drawer with key-values, Markdown notes and a LinkOut. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![A support queue dashboard with tabs, a warning callout, an AskAgent button, search, a toggle, a record list with status badges and the details drawer of the picked record](screenshots/components-dark.png) and, if you want it, this caption on its own line: *The plugin's own components: tabs, a callout, AskAgent, search, a toggle, a record list and the drawer for the picked record.* -->
 
@@ -13,7 +13,7 @@ How to read a signature:
   - `Width` = `"quarter" | "third" | "half" | "two-thirds" | "three-quarters" | "full"`.
   - `GoodWhen` = `"up" | "down" | "neutral"`: which direction of change is good news.
 
-Where things go: `Dashboard` holds an optional `FilterBar` first, then `Section`s. A `Section` holds `Kpis` strips, `Row`s and the plugin's full-width components. A `Row` holds `Card`s only. Every chart, map, `Table`, `Stat`, `Goal` and `KeyValues` goes inside a `Card`. The save check refuses a component placed anywhere its parent does not allow (see [agents.md](agents.md#the-save-check)).
+Where things go: `Dashboard` holds an optional `FilterBar` first, then `Section`s. A `Section` holds `Kpis` strips, `Row`s, `Bento`s and the plugin's full-width components. A `Row` or `Bento` holds `Card`s only. Every chart, map, `Table`, `Stat`, `Goal` and `KeyValues` goes inside a `Card`. The save check refuses a component placed anywhere its parent does not allow (see [agents.md](agents.md#the-save-check)).
 
 ## OpenUI's dashboard library (45)
 
@@ -28,9 +28,9 @@ Where things go: `Dashboard` holds an optional `FilterBar` first, then `Section`
 
 ```text
 Dashboard(children: (FilterBar | Section)[])
-Section(title: string, rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton)[], description?: string)
+Section(title: string, rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento)[], description?: string)
 Row(items: Card[], height?: 240 | 320 | 400 | 480 | 560 | 640)
-Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[])
+Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
 ```
 
 ### Filters
@@ -187,9 +187,9 @@ GeoMap(region: "world" | "us", labels: string[], values: number[], format?: Form
 PointMap(region: "world" | "us", labels: string[], lats: number[], lons: number[], values: number[], format?: Format, previous?: number[], goodWhen?: GoodWhen, groups?: string[], valueLabel?: string)
 ```
 
-## The plugin's own components (17)
+## The plugin's own components (55)
 
-These were written for this plugin and joined to the library with its `extend` function (`ui/library.tsx`). All of them only display data or change what is shown; none can write anywhere. They have short animations (about 120 to 180 ms, never looping) that turn off under the system's reduced-motion setting.
+These were written for this plugin and joined to the library with its `extend` function (`ui/library.tsx`). The first 17 are below; the rest have their own sections: [extras](#extras-charts-trackers-time-and-folds), [stat cards](#stat-cards-big-numbers-rings-tanks-and-meters), [more charts](#more-charts-hierarchies-flows-ranks-and-shapes), [people and content](#people-and-content) and [layout](#layout-bento-card-looks-and-presets). All of them only display data or change what is shown; none can write anywhere. Their animations are short (about 120 to 700 ms) and play once, except LiquidGauge's wave, which runs for under 5 seconds when it appears and again on hover. All motion turns off under the system's reduced-motion setting.
 
 | Component | Purpose |
 | --- | --- |
@@ -213,8 +213,8 @@ These were written for this plugin and joined to the library with its `extend` f
 
 ```text
 Tabs(tabs: Tab[], value?: $binding<string>)
-Tab(label: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton)[])
-Drawer(title: string, value: $binding<string | number | boolean>, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut)[])
+Tab(label: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento)[])
+Drawer(title: string, value: $binding<string | number | boolean>, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[])
 RecordList(records: Record[], selected?: $binding<string | number>, tones?: Record<string, "neutral" | "good" | "bad" | "warning" | "info">)
 Record(id: string | number, title: string, status?: string, owner?: string, age?: string, link?: string)
 SearchBox(value: $binding<string>, placeholder?: string)
@@ -231,7 +231,7 @@ Freshness(source: string)
 RefreshButton(label?: string, source?: string)
 ```
 
-Where they go: `Tabs` only in a Section's rows. `Drawer` in a Card's content or in a Section's or Tab's rows. `RecordList`, `Badge` and `LinkOut` only in a Card's or Drawer's content. `Tab` only inside Tabs, `Record` only inside a RecordList. The rest go in a Card's or Drawer's content, or straight into a Section's or Tab's rows, where they take the full width. Nothing new goes into a Row.
+Where they go: `Tabs` only in a Section's rows. `Drawer` in a Card's content or in a Section's or Tab's rows. `RecordList`, `Badge` and `LinkOut` only in a Card's or Drawer's content. `Tab` only inside Tabs, `Record` only inside a RecordList or a Board. The rest go in a Card's or Drawer's content, or straight into a Section's, Tab's or Collapsible's rows, where they take the full width. Nothing new goes into a Row.
 
 ### Tabs and Tab
 
@@ -260,6 +260,152 @@ Display only. LinkOut and a Record's link open only `http` and `https` addresses
 ### Freshness and RefreshButton
 
 `Freshness("orders")` shows "Updated 2 minutes ago · refreshes itself", or "refresh asks the agent" for an agent source, or why a script source is not running. `RefreshButton()` re-runs every source; `RefreshButton("Refresh incidents", "incidents")` only one. Both learn the times and kinds from the panel, not from the program, so a program cannot make them claim anything. See [data-sources.md](data-sources.md#refresh-freshness-and-the-refresh-button).
+
+## Extras: charts, trackers, time and folds
+
+Thirteen more of the plugin's own, for what dashboards, trackers and status pages often need and the library does not draw. Like the rest, they only show data or change what is shown. The agent finds them in the `extras` topic.
+
+| Component | Purpose |
+| --- | --- |
+| Gauge | One value on a dial with good, warning and bad zones. |
+| Radar | Several items compared across 3 to 10 measures. |
+| CalendarHeatmap | A value per day on a calendar of weeks. |
+| WordCloud | Words sized by how often they come up. |
+| Tree | A hierarchy that folds open, with optional values. |
+| Timeline | Dated events down a line, each with a tone. |
+| Steps | Ordered stages: done, active, failed or to do. |
+| Board | Records in kanban columns by status; picking one writes its id to a `$variable`. |
+| Gantt | Tasks as bars from start to end date, with milestones and today. |
+| Countdown | Time left until a moment, ticking. |
+| Clock | The time now in several time zones. |
+| Log | Log lines coloured by level, keeping to the newest. |
+| Collapsible | A fold in a Section for detail most readers skip. |
+
+```text
+Gauge(label: string, value?: number, min: number, max: number, format?: Format, thresholds?: number[], goodWhen?: GoodWhen)
+Radar(axes: string[], series: Series[], format?: Format, max?: number)
+CalendarHeatmap(dates: string[], values: number[], format?: Format)
+WordCloud(words: string[], weights: number[], format?: Format)
+Tree(labels: string[], parents: (string | null)[], values?: number[], format?: Format)
+Timeline(dates: string[], titles: string[], details?: string[], tones?: ("neutral" | "good" | "bad" | "warning" | "info" | null)[], people?: string[])
+Steps(labels: string[], states: ("done" | "active" | "failed" | "todo" | null)[], notes?: string[])
+Board(records: Record[], selected?: $binding<string | number>, columns?: string[], tones?: Record<string, "neutral" | "good" | "bad" | "warning" | "info">)
+Gantt(labels: string[], starts: string[], ends: string[], groups?: string[])
+Countdown(label: string, to: string, done?: string)
+Clock(zones: string[], labels?: string[])
+Log(lines: string[], levels?: string[], times?: string[])
+Collapsible(title: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Tiles | Quote | Hero | Bento)[], open?: boolean)
+```
+
+Where they go: all but Collapsible only in a Card's or Drawer's content, like the library's charts. Collapsible goes in a Section's or Tab's rows and holds what a Section holds, but not another Collapsible or Tabs.
+
+- Dates: CalendarHeatmap and Gantt take `"YYYY-MM-DD"`, Countdown an ISO date or date-time (a bare date is midnight UTC). Timeline and Log show their times as written.
+- `format` is the library's `Format`. These components format numbers with their own copy of its presets, because the library does not export its formatter, so an edge case can read slightly differently (for example, the library's `"<0.1%"` for tiny shares).
+- Board takes the same `Record`s as RecordList and writes the picked id the same way, so the [drill-down pattern](#the-drill-down-pattern) works with it unchanged. Its `columns` set the order and show empty columns.
+- Gauge's one or two `thresholds` split the dial into zones. `goodWhen` orders them (`"up"`, the default: high is good; `"down"` for CPU, latency or errors). The value takes its zone's colour.
+- CalendarHeatmap shows the last 53 weeks of its range, Radar up to 4 series, WordCloud the 60 heaviest words. Countdown ticks every second; Clock and Gantt's today line every 15 and 60 seconds.
+- Each has a text alternative: a chart's `aria-label` sums it up, Steps says each state in words, and a Log is a scrolling box the keyboard can reach.
+
+## Stat cards: big numbers, rings, tanks and meters
+
+The agent finds these in the `stat-cards` topic.
+
+| Component | Purpose |
+| --- | --- |
+| SparkCard | A headline number over an area chart of its recent values, with its change. |
+| Rings | Progress toward up to 4 targets as nested rings, or one ring with its percent. |
+| LiquidGauge | How full something is, as a round tank whose wave rolls for a few seconds. |
+| Bullet | Measures against targets, each row on its own scale with poor, fair and good bands. |
+| Counter | One big number that counts up, with a caption. |
+| Compare | This period against the last: the number, its change and a bar for each. |
+| Meter | A segmented bar that fills like a battery. |
+| Icon | A built-in icon in a tinted circle, with a label. |
+
+```text
+SparkCard(label: string, value?: number, values: number[], format?: Format, previous?: number, goodWhen?: GoodWhen)
+Rings(labels: string[], values: number[], targets: number[], format?: Format)
+LiquidGauge(label: string, value?: number, max?: number, format?: Format, tone?: "neutral" | "good" | "bad" | "warning" | "info")
+Bullet(labels: string[], values: number[], targets: number[], format?: Format, bands?: number[])
+Counter(label: string, value?: number, format?: Format, caption?: string)
+Compare(label: string, current?: number, previous?: number, format?: Format, goodWhen?: GoodWhen, currentLabel?: string, previousLabel?: string)
+Meter(label: string, value?: number, max: number, format?: Format, segments?: number, goodWhen?: GoodWhen)
+Icon(name: "activity" | "alert" | "bell" | "branch" | "bug" | "building" | "calendar" | "cart" | "chart" | "check" | "clock" | "cloud" | "code" | "coffee" | "cpu" | "crown" | "database" | "dollar" | "down" | "eye" | "flame" | "gift" | "globe" | "heart" | "info" | "layers" | "leaf" | "lock" | "mail" | "medal" | "message" | "package" | "percent" | "phone" | "pin" | "rocket" | "server" | "shield" | "smile" | "sparkles" | "star" | "target" | "timer" | "trophy" | "truck" | "up" | "user" | "users" | "wallet" | "wifi" | "x" | "zap", label?: string, tone?: "neutral" | "good" | "bad" | "warning" | "info")
+```
+
+Where they go: all in a Card's or Drawer's content. Numbers in SparkCard, Counter, Compare and Tiles count up once, in under a second, the first time they show, and change at once after that, so a live refresh never re-counts; screen readers get the final value straight away. Icon names are a fixed list (the save check names them all when one is wrong): activity, alert, bell, branch, bug, building, calendar, cart, chart, check, clock, cloud, code, coffee, cpu, crown, database, dollar, down, eye, flame, gift, globe, heart, info, layers, leaf, lock, mail, medal, message, package, percent, phone, pin, rocket, server, shield, smile, sparkles, star, target, timer, trophy, truck, up, user, users, wallet, wifi, x, zap. Tiles, Hero and Waffle take the same names.
+
+## More charts: hierarchies, flows, ranks and shapes
+
+The agent finds these in the `more-charts` topic.
+
+| Component | Purpose |
+| --- | --- |
+| Sunburst | A hierarchy as rings around the total. |
+| CirclePack | A hierarchy as nested bubbles sized by value. |
+| Chord | Amounts moving between groups, as ribbons around a circle. |
+| Bump | Ranks over time as lines that cross when places change. |
+| Streamgraph | How a mix changes over time, as flowing layers. |
+| Ridgeline | Many distributions or profiles stacked as overlapping ridges. |
+| Rose | A polar area chart for cycles such as hours or weekdays. |
+| Waffle | Shares as 100 squares, or as icons (a pictogram). |
+| Candlestick | Open, high, low and close per period. |
+| Network | Things and the links between them, laid out by force. |
+
+```text
+Sunburst(labels: string[], parents: (string | null)[], values: number[], format?: Format)
+CirclePack(labels: string[], parents: (string | null)[], values: number[], format?: Format)
+Chord(from: string[], to: string[], values: number[], format?: Format)
+Bump(labels: string[], series: Series[], lowerIsBetter?: boolean)
+Streamgraph(labels: string[], series: Series[], format?: Format)
+Ridgeline(labels: string[], series: Series[])
+Rose(labels: string[], values: number[], format?: Format)
+Waffle(labels: string[], values: number[], format?: Format, icon?: "activity" | "alert" | "bell" | "branch" | "bug" | "building" | "calendar" | "cart" | "chart" | "check" | "clock" | "cloud" | "code" | "coffee" | "cpu" | "crown" | "database" | "dollar" | "down" | "eye" | "flame" | "gift" | "globe" | "heart" | "info" | "layers" | "leaf" | "lock" | "mail" | "medal" | "message" | "package" | "percent" | "phone" | "pin" | "rocket" | "server" | "shield" | "smile" | "sparkles" | "star" | "target" | "timer" | "trophy" | "truck" | "up" | "user" | "users" | "wallet" | "wifi" | "x" | "zap")
+Candlestick(labels: string[], opens: number[], highs: number[], lows: number[], closes: number[], format?: Format)
+Network(from: string[], to: string[], values?: number[], groups?: string[])
+```
+
+Where they go: all in a Card's or Drawer's content, like the library's charts. Sunburst and CirclePack take labels, parents and values like Tree; a parent's size is the sum of its leaves. Network's layout is worked out from the data alone, so the same data always draws the same picture. The wide ones (Bump, Streamgraph, Ridgeline, Candlestick, Network) measure their card and draw at 1:1, so their text stays small on a wide card.
+
+## People and content
+
+The agent finds these in the `people` topic.
+
+| Component | Purpose |
+| --- | --- |
+| People | Initials avatars with name, role and a status dot, as cards or a stack. |
+| Podium | The top three on a podium with medals, then the next places. |
+| Agenda | A month calendar with event days marked and that month's events listed. |
+| Hero | A report's title banner with a status pill and an icon. |
+| Quote | A large highlighted quote with its author. |
+| Tiles | A strip of KPI tiles with icons and changes. |
+
+```text
+People(names: string[], roles?: string[], tones?: ("neutral" | "good" | "bad" | "warning" | "info" | null)[], layout?: "cards" | "stack")
+Podium(labels: string[], values: number[], format?: Format, lowerIsBetter?: boolean)
+Agenda(dates: string[], titles: string[], tones?: ("neutral" | "good" | "bad" | "warning" | "info" | null)[], month?: string)
+Hero(title: string, subtitle?: string, status?: string, tone?: "neutral" | "good" | "bad" | "warning" | "info", icon?: "activity" | "alert" | "bell" | "branch" | "bug" | "building" | "calendar" | "cart" | "chart" | "check" | "clock" | "cloud" | "code" | "coffee" | "cpu" | "crown" | "database" | "dollar" | "down" | "eye" | "flame" | "gift" | "globe" | "heart" | "info" | "layers" | "leaf" | "lock" | "mail" | "medal" | "message" | "package" | "percent" | "phone" | "pin" | "rocket" | "server" | "shield" | "smile" | "sparkles" | "star" | "target" | "timer" | "trophy" | "truck" | "up" | "user" | "users" | "wallet" | "wifi" | "x" | "zap")
+Quote(text: string, author?: string, source?: string)
+Tiles(labels: string[], values: (number | string | null)[], icons?: ("activity" | "alert" | "bell" | "branch" | "bug" | "building" | "calendar" | "cart" | "chart" | "check" | "clock" | "cloud" | "code" | "coffee" | "cpu" | "crown" | "database" | "dollar" | "down" | "eye" | "flame" | "gift" | "globe" | "heart" | "info" | "layers" | "leaf" | "lock" | "mail" | "medal" | "message" | "package" | "percent" | "phone" | "pin" | "rocket" | "server" | "shield" | "smile" | "sparkles" | "star" | "target" | "timer" | "trophy" | "truck" | "up" | "user" | "users" | "wallet" | "wifi" | "x" | "zap" | null)[], format?: Format, previous?: number[], goodWhen?: GoodWhen)
+```
+
+Where they go: People, Podium and Agenda in a Card's or Drawer's content; Tiles and Quote there or straight in a Section's, Tab's or Collapsible's rows; Hero only in those rows. Avatars are initials, never photos. Timeline's last argument, `people`, turns it into an activity feed with an avatar per event.
+
+## Layout: Bento, card looks and presets
+
+The agent finds these in the `layout` topic.
+
+| Component | Purpose |
+| --- | --- |
+| Bento | Cards of mixed sizes packed on a 4-column grid. |
+
+```text
+Bento(cards: Card[], spans?: string[])
+Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
+```
+
+Bento goes straight in a Section's, Tab's or Collapsible's rows and holds Cards only. Each span is `"columns x rows"` (`"2x2"`, `"1x1"` by default); rows are at least 150 px and grow to fit; gaps fill in; on a narrow panel it falls to 2 columns.
+
+Card takes one more argument than the library's, `look`: `"glass"` (frosted), `"gradient"` (a soft wash of the accent), `"tint"`, `"edge"` (an accent bar on the left) or `"glow"` (an accent ring that glows). The theme's `look` gives every card one, and its `preset` restyles the whole dashboard in one word (see [themes-and-colours.md](themes-and-colours.md#layer-2-the-dashboards-own-theme)). Cards enter one after another when a view mounts.
 
 ## The drill-down pattern
 

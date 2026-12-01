@@ -137,7 +137,12 @@ describe("panel", () => {
     [2, ["Revenue by channel", "Average order"]],
     [3, ["Where tickets come from", "Priya", "Slowest queues"]],
     [5, ["Revenue by week", "Market stall", "Orders by channel"]],
-  ])("renders guide example %i (static data: the shop, the stock examples, the core guide's) through the shipped library", async (n, texts) => {
+    [7, ["Release 2.4", "Offline search", "Crash-free sessions", "Beta log"]],
+    [8, ["Revenue this month", "Locker storage used", "Calls today"]],
+    [9, ["Sources", "Traffic mix", "Service map", "Share price"]],
+    [10, ["Spring sales push", "Leaders", "April 2027", "What customers say"]],
+    [11, ["Harbor app", "Active users", "Crash-free", "Releases"]],
+  ])("renders guide example %i (static data: the shop, the stock examples, the core guide's, the extras') through the shipped library", async (n, texts) => {
     const { save, rpc } = await setup();
     const { id, error } = await save({ title: `Example ${n}`, program: EXAMPLES[n - 1] });
     expect(error).toBe(false);
@@ -151,13 +156,14 @@ describe("panel", () => {
   });
 });
 
+/** The view's font and the --openui-dashboard-* variables ThemeProvider put on its wrapper. */
+const looks = (slot: ReturnType<typeof renderSlot>) => {
+  const wrapper = slot.container.querySelector<HTMLElement>("[data-dashboard-mode]")!;
+  const token = (name: string) => wrapper.style.getPropertyValue(`--openui-dashboard-${name}`);
+  return { font: wrapper.closest<HTMLElement>("[style*='font-family']")!.style.fontFamily, token };
+};
+
 describe("theme", () => {
-  /** The view's font and the --openui-dashboard-* variables ThemeProvider put on its wrapper. */
-  const looks = (slot: ReturnType<typeof renderSlot>) => {
-    const wrapper = slot.container.querySelector<HTMLElement>("[data-dashboard-mode]")!;
-    const token = (name: string) => wrapper.style.getPropertyValue(`--openui-dashboard-${name}`);
-    return { font: wrapper.closest<HTMLElement>("[style*='font-family']")!.style.fontFamily, token };
-  };
 
   test("without a theme: bb's variables, the chart palette's first four on bb's hues, bb's font", async () => {
     const { save, rpc } = await setup();
@@ -199,6 +205,35 @@ describe("theme", () => {
     expect(looks(darkOwn).token("accent")).toBe("#0b3d2e");
     expect(looks(darkOwn).token("page")).toBe("var(--background)");
     expect(looks(darkOwn).font).toBe("ui-monospace, monospace");
+  });
+});
+
+describe("theme presets and card looks", () => {
+  test("a preset gives tokens, font and every card's look; the theme's own tokens and look go over it", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Paper", program: PROGRAM, theme: { preset: "editorial" } });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Today");
+    expect(looks(slot).font).toBe("ui-serif, serif");
+    expect(["page", "accent", "radius"].map(looks(slot).token)).toEqual(["#f6f1e7", "#b4432a", "3px"]);
+    expect(slot.container.querySelector("[data-bbd-look]")!.getAttribute("data-bbd-look")).toBe("edge");
+    slot.lifecycle.unmount();
+
+    await save({ id, theme: { preset: "editorial", look: "glow", light: { accent: "#1f6f43" }, font: "mono" } });
+    const own = renderSlot(tab, tabProps(id!), { rpc });
+    await own.findByText("Today");
+    expect(looks(own).token("accent")).toBe("#1f6f43");
+    expect(looks(own).token("page")).toBe("#f6f1e7"); // still the preset's
+    expect(looks(own).font).toBe("ui-monospace, monospace");
+    expect(own.container.querySelector("[data-bbd-look]")!.getAttribute("data-bbd-look")).toBe("glow");
+  });
+
+  test("a dark-only preset (control-room) applies its colours in light mode too", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Ops", program: PROGRAM, theme: { preset: "control-room" } });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Today");
+    expect(["page", "accent"].map(looks(slot).token)).toEqual(["#060a12", "#22d3ee"]);
   });
 });
 

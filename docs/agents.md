@@ -14,11 +14,11 @@ This page is for people who want to know exactly what bb Dashboards puts in fron
 
 ## The skill: `dashboards`
 
-The skill's body is the core authoring guide, about 10,500 characters. It holds:
+The skill's body is the core authoring guide, about 11,000 characters. It holds:
 
 - what a dashboard is, and how to save and change one;
 - OpenUI Lang in brief: statements, expressions, `$variables` and operators;
-- the four layout components (`Dashboard`, `Section`, `Row`, `Card`) and the shared argument types;
+- the four layout components (`Dashboard`, `Section`, `Row`, `Card`) and the shared argument types. In Section's and Card's lists of what they hold, the plugin's own components stand behind one placeholder ("a plugin component whose topic puts it here"), so the always-loaded guide does not grow with each new component. Each topic says where its components go, and the save check names every allowed component when one is misplaced;
 - the built-in functions (`@Count`, `@Filter`, `@Each` and the rest);
 - the rules every program needs;
 - "Read-only and safe": the dashboard only shows data, every source is read with its own `Query`, links open only `http` and `https`, no secret goes into a program, and the agent cannot add a connection or approve a script;
@@ -66,7 +66,7 @@ Each tool's description ends with: `Load the dashboards skill first (without ski
 
 | Topic | What it covers | Size |
 | --- | --- | --- |
-| `guide` | The core guide (the skill's body) | about 10,500 |
+| `guide` | The core guide (the skill's body) | about 11,000 |
 | `filters` | FilterBar and the six filters, when to use which | about 6,200 |
 | `metrics` | Kpis, Kpi, Trend, Progress, Split, States, Stat, KeyValues, KeyValue, Goal | about 3,200 |
 | `tables` | Table and Column | about 1,600 |
@@ -76,12 +76,17 @@ Each tool's description ends with: `Load the dashboards skill first (without ski
 | `flow` | Funnel, Flow | about 1,600 |
 | `relationships` | Scatter, Heatmap, Cohorts | about 2,500 |
 | `maps` | GeoMap, PointMap | about 1,300 |
-| `views` | The plugin's own components for tabs, drill-down, search and notes, with an example | about 8,400 |
+| `views` | The plugin's own components for tabs, drill-down, search and notes, with an example | about 8,800 |
+| `extras` | Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Timeline, Steps, Board, Gantt, Countdown, Clock, Log, Collapsible, with an example | about 9,600 |
+| `stat-cards` | SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon, with an example | about 5,600 |
+| `more-charts` | Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network, with an example | about 8,100 |
+| `people` | People, Podium, Agenda, Hero, Quote, Tiles, with an example | about 5,400 |
+| `layout` | Bento, Card's look and the theme presets, with an example | about 3,700 |
 | `frame` | Frame: free HTML, CSS and JS in a sandbox | about 1,800 |
 | `live-data` | Declaring sources, `Query`, Freshness and RefreshButton | about 4,600 |
 | `mcp` | Sources from the user's MCP connections | about 900 |
 | `scripts` | Script sources and why only the user approves them | about 3,000 |
-| `themes` | A dashboard's own colours, radius, spacing and font | about 1,600 |
+| `themes` | A dashboard's own colours, radius, spacing, font, card look and preset | about 1,900 |
 
 Every example in the guide and its topics uses invented shops, services and numbers.
 

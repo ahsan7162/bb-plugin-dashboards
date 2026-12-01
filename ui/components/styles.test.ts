@@ -22,8 +22,19 @@ test("every rule with an animation or transition targets an bbd- element or its 
 test("one shared set of timings: every duration is one of the --bbd- variables", () => {
   const durations = [...main.matchAll(/(?:animation|transition)\s*:([^;]+);/g)].flatMap(([, value]) => value!.match(/\b\d+m?s\b|var\(--[\w-]+\)/g) ?? []);
   expect(durations.length).toBeGreaterThan(20);
-  for (const d of durations) expect(["var(--bbd-enter)", "var(--bbd-exit)", "var(--bbd-quick)", "var(--bbd-ease-out)", "var(--bbd-ease-in)"]).toContain(d);
+  for (const d of durations) expect(["var(--bbd-enter)", "var(--bbd-exit)", "var(--bbd-quick)", "var(--bbd-ambient)", "var(--bbd-stagger)", "var(--bbd-ease-out)", "var(--bbd-ease-in)"]).toContain(d);
   expect(main).toMatch(/--bbd-enter: 1[2-9]\dms;\s*--bbd-exit: 1[0-9]\dms;\s*--bbd-quick: 1[0-9]\dms;/);
+});
+
+test("a looping animation settles: a whole number of runs of --bbd-ambient, 5 s at most in all (WCAG 2.2.2), never infinite", () => {
+  const ambient = Number(main.match(/--bbd-ambient: (\d+)ms;/)![1]);
+  expect(main).not.toMatch(/infinite/);
+  const loops = [...main.matchAll(/animation(?:-iteration-count)?\s*:[^;]*var\(--bbd-ambient\)[^;]*;/g)].map(([rule]) => rule);
+  expect(loops.length).toBeGreaterThan(0);
+  for (const rule of loops) {
+    const runs = Number(rule.match(/\s(\d+)(?:\s|;)/)?.[1] ?? 1);
+    expect(runs * ambient, rule).toBeLessThanOrEqual(5000);
+  }
 });
 
 test("shipped: dist/app.css has the components' classes and the reduced-motion block", () => {

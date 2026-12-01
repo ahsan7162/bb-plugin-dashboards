@@ -3,13 +3,14 @@
 // merged library that ships. Mounted with bb's renderSlot so the SDK's Markdown and UrlLink work.
 import { readFileSync } from "node:fs";
 import { act, fireEvent, waitFor } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider } from "@openuidev/dashboard-library";
 import { EXAMPLES } from "../../server/generated";
 import { library } from "../library";
 import { BOOT, FRAME_CSP, MESSAGE, RELAY, WRAPPER_CSP, innerDocument, wrapperDocument } from "./frame";
+import { hundredths, settle } from "./plots";
 
 function Harness({ program, onAction, mode }: { program: string; onAction?: (event: ActionEvent) => void; mode?: "light" | "dark" }) {
   return (
@@ -482,5 +483,411 @@ describe("card-fit (styles.css)", () => {
     expect((await card("Ours")).matches(selector)).toBe(true);
     expect((await card("Mixed")).matches(selector)).toBe(false);
     expect((await card("Bare")).matches(selector)).toBe(false);
+  });
+});
+
+/** `items` in one full-width Card, with the readout below. */
+const inCard = (state: string, items: string, readoutOf = `""`, data = "") => page(state, `Row([Card("Extras", [${items}], "full")])`, readoutOf, data);
+
+describe("Gauge", () => {
+  test("colours the value by its zone, ordered by goodWhen, and says value and scale", async () => {
+    const slot = show(inCard("", `Gauge("CPU", 72, 0, 100, "percent", [85, 60], "down"), Gauge("Score", 9, 0, 10, null, [5])`));
+    const cpu = await slot.findByRole("img", { name: "CPU: 72%, on a scale of 0% to 100%" });
+    expect(cpu.getAttribute("data-tone")).toBe("warning"); // 60–85 is the middle zone
+    expect(Array.from(cpu.querySelectorAll(".bbd-gauge-zone")).map((z) => z.getAttribute("data-tone"))).toEqual(["good", "warning", "bad"]);
+    expect(slot.getByRole("img", { name: /^Score: 9,/ }).getAttribute("data-tone")).toBe("good");
+  });
+
+  test("a missing value shows a dash and no value arc; without thresholds it takes the accent", async () => {
+    const slot = show(inCard("", `Gauge("Load", data.v, 0, 1)`, `""`, "data = {v: null}"));
+    const gauge = await slot.findByRole("img", { name: /^Load: —/ });
+    expect(gauge.getAttribute("data-tone")).toBe("accent");
+    expect(gauge.querySelector(".bbd-gauge-value")).toBeNull();
+  });
+});
+
+describe("Radar", () => {
+  test("draws one shape per series on shared spokes, with a legend and a text alternative", async () => {
+    const slot = show(inCard("", `Radar(["Speed", "Cost", "Docs"], [Series("Vendor A", [4, 2, 5]), Series("Vendor B", [3, 5, 1])], "number", 5)`));
+    const chart = await slot.findByRole("img", { name: "Vendor A: Speed 4, Cost 2, Docs 5; Vendor B: Speed 3, Cost 5, Docs 1" });
+    expect(chart.querySelectorAll(".bbd-radar-shape")).toHaveLength(2);
+    expect(slot.getByText("Vendor B").getAttribute("data-series")).toBe("2");
+  });
+
+  test("fewer than 3 axes says what it needs", async () => {
+    const slot = show(inCard("", `Radar(["a", "b"], [Series("s", [1, 2])])`));
+    expect(await slot.findByText("Needs at least 3 axes and one series.")).toBeTruthy();
+  });
+});
+
+describe("CalendarHeatmap", () => {
+  test("puts each day in its week from Monday, shades by value, and sums it up for screen readers", async () => {
+    const slot = show(inCard("", `CalendarHeatmap(["2026-01-05", "2026-01-07", "2026-01-07", "2026-01-14"], [3, 2, 4, 1], "number")`));
+    const grid = await slot.findByRole("img", { name: "Daily values from 2026-01-05 to 2026-01-14: 10 in all; the busiest day was 2026-01-07 with 6." });
+    expect(grid.querySelector('[title="2026-01-07: 6"]')!.getAttribute("data-level")).toBe("9");
+    expect(grid.querySelector('[title="2026-01-06: 0"]')!.getAttribute("data-level")).toBe("0");
+    expect(grid.querySelectorAll(".bbd-cal-month")).toHaveLength(2); // two weeks, Jan 5 (a Monday) to Jan 18
+    expect(grid.textContent).toBe("Jan");
+  });
+
+  test("a range over 53 weeks shows its end, and shades and sums only the days shown", async () => {
+    const slot = show(inCard("", `CalendarHeatmap(["2024-01-01", "2026-01-05", "2026-01-06"], [500, 4, 2])`));
+    const grid = await slot.findByRole("img", { name: /: 6 in all; the busiest day was 2026-01-05 with 4\.$/ });
+    expect(grid.querySelector('[title="2026-01-05: 4"]')!.getAttribute("data-level")).toBe("9");
+  });
+
+  test("no usable dates says so", async () => {
+    const slot = show(inCard("", `CalendarHeatmap(["soon"], [1])`));
+    expect(await slot.findByText("No days.")).toBeTruthy();
+  });
+});
+
+describe("WordCloud", () => {
+  test("sizes words by weight with the heaviest in the middle, and drops empty ones", async () => {
+    const slot = show(inCard("", `WordCloud(["slow", "crash", "login", "", "zero", "crash"], [5, 12, 10, 3, 0, 8])`));
+    const words = (await slot.findByRole("list", { name: "Words by weight" })).querySelectorAll("li");
+    expect(Array.from(words).map((w) => w.firstChild!.textContent)).toEqual(["login", "crash", "slow"]);
+    const size = (i: number) => parseFloat((words[i] as HTMLElement).style.fontSize);
+    expect(size(1)).toBeGreaterThan(size(0));
+    expect(size(0)).toBeGreaterThan(size(2));
+    expect(words[1]!.textContent).toBe("crash (20)");
+  });
+});
+
+describe("Tree", () => {
+  test("nests items under their parents, top level open, with values; a loop is not drawn twice", async () => {
+    const slot = show(inCard("", `Tree(["Company", "Sales", "EMEA", "Support", "A", "B"], [null, "Company", "Sales", "Company", "B", "A"], [120, 70, 30, 50, null, null], "currency")`));
+    const top = (await slot.findByText("Company")).closest("details")!;
+    expect(top.open).toBe(true);
+    const sales = slot.getByText("Sales").closest("details")!;
+    expect(sales.open).toBe(false);
+    expect(sales.contains(slot.getByText("EMEA"))).toBe(true);
+    expect(slot.getByText("$120")).toBeTruthy();
+    expect(slot.queryByText("A")).toBeNull(); // A and B are each other's parent: neither is reached
+  });
+});
+
+describe("Timeline", () => {
+  test("lists events with their time, detail and tone", async () => {
+    const slot = show(inCard("", `Timeline(["09:00", "09:40"], ["Alert fired", "Fixed"], ["Error rate 4%", null], ["bad", "good"])`));
+    const fired = (await slot.findByText("Alert fired")).closest("li")!;
+    expect(fired.getAttribute("data-tone")).toBe("bad");
+    expect(fired.textContent).toBe("09:00Alert firedError rate 4%");
+    expect(slot.getByText("Fixed").closest("li")!.querySelector(".bbd-timeline-detail")).toBeNull();
+  });
+});
+
+describe("Steps", () => {
+  test("marks each stage's state, the active one as the current step, and says the state in words", async () => {
+    const slot = show(inCard("", `Steps(["Build", "Test", "Ship", "Tell"], ["done", "failed", "active", null], ["4 min"])`));
+    const steps = (await slot.findByText("4 min")).closest("ol")!.querySelectorAll("li");
+    expect(Array.from(steps).map((s) => s.getAttribute("data-state"))).toEqual(["done", "failed", "active", "todo"]);
+    expect(steps[2]!.getAttribute("aria-current")).toBe("step");
+    expect(steps[0]!.textContent).toBe("✓Build: done4 min");
+    expect(steps[3]!.textContent).toBe("4Tell: not started");
+  });
+});
+
+describe("Board", () => {
+  const board = `Board([Record("C-1", "Fix login", "Doing", "Kim", "2d", "https://example.com/C-1"), Record(2, "Write docs", "To do"), Record("C-3", "Ship", "Done"), Record("C-4", "Untriaged")], $sel, ["To do", "Doing", "Review", "Done"], {"Done": "good"})`;
+
+  test("puts records in their status's column, in the given order with empty ones, then the rest", async () => {
+    const slot = show(inCard(`$sel = ""`, board));
+    await slot.findByText("Fix login");
+    const columns = slot.container.querySelectorAll(".bbd-board-column");
+    expect(Array.from(columns).map((c) => c.getAttribute("aria-label"))).toEqual(["To do, 1", "Doing, 1", "Review, 0", "Done, 1", "No status, 1"]);
+    expect(columns[3]!.querySelector(".bbd-board-head")!.getAttribute("data-tone")).toBe("good");
+    expect(slot.getByRole("link", { name: "Open Fix login" }).getAttribute("href")).toBe("https://example.com/C-1");
+  });
+
+  test("picking a card writes its id to the $variable, as the data has it; picking it again clears it", async () => {
+    const slot = show(inCard(`$sel = ""`, board, `"[" + $sel + "]"`));
+    const docs = await slot.findByRole("button", { name: /Write docs/ });
+    fireEvent.click(docs);
+    expect(readout(slot)).toBe("[2]");
+    expect(docs.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(docs);
+    expect(readout(slot)).toBe("[]");
+  });
+});
+
+describe("time-based components (Gantt, Countdown, Clock)", () => {
+  const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+  afterEach(() => vi.useRealTimers());
+
+  test("Gantt draws a bar per task and a diamond per milestone, coloured by group, with today marked", async () => {
+    at("2026-01-10T12:00:00Z");
+    const slot = show(inCard("", `Gantt(["Design", "Build", "Launch", "No dates"], ["2026-01-05", "2026-01-12", "2026-02-02", "later"], ["2026-01-16", "2026-01-30", "2026-02-02", ""], ["Design", "Eng", "Eng"])`));
+    await slot.findByText("Design", { selector: ".bbd-gantt-label" });
+    const bars = slot.container.querySelectorAll<HTMLElement>(".bbd-gantt-bar");
+    expect(bars).toHaveLength(2);
+    expect(bars[0]!.getAttribute("title")).toBe("Design: Jan 5 – Jan 16");
+    expect([bars[0]!.dataset.series, bars[1]!.dataset.series]).toEqual(["1", "2"]);
+    expect(bars[0]!.style.left).toBe("0%");
+    expect(slot.container.querySelector(".bbd-gantt-milestone")!.getAttribute("title")).toBe("Launch: Feb 2");
+    expect(slot.queryByText("No dates")).toBeNull();
+    expect(slot.container.querySelectorAll(".bbd-gantt-today").length).toBe(3); // one segment per row
+    expect(slot.getByText("Feb", { selector: ".bbd-gantt-axis span" })).toBeTruthy();
+  });
+
+  test("Countdown shows the time left, then the done text and how long ago", async () => {
+    at("2026-03-01T06:57:00Z");
+    const slot = show(inCard("", `Countdown("Launch", "2026-03-02T09:00:00Z", "Launched"), Countdown("Review", "2026-03-01T07:00:00Z"), Countdown("Old", "2026-02-28T06:57:00Z"), Countdown("Bad", "someday")`));
+    expect((await slot.findByRole("timer", { name: "Launch" })).textContent).toContain("1d 02h 03m");
+    expect(slot.getByRole("timer", { name: "Review" }).textContent).toContain("00h 03m 00s");
+    const old = slot.getByRole("timer", { name: "Old" });
+    expect(old.textContent).toContain("Passed");
+    expect(old.textContent).toContain("1d 00h 00m ago");
+    expect(slot.getByText("Bad: no date.")).toBeTruthy();
+  });
+
+  test("Clock shows each zone's time and weekday, dims night hours, and names an unknown zone", async () => {
+    at("2026-03-02T22:30:00Z"); // a Monday
+    const slot = show(inCard("", `Clock(["Asia/Tokyo", "America/New_York", "Mars/Olympus"], [null, "NYC"])`));
+    const tokyo = (await slot.findByText("Tokyo")).closest("li")!;
+    expect(tokyo.textContent).toMatch(/7:30/);
+    expect(tokyo.textContent).toContain("Tue");
+    expect(tokyo.hasAttribute("data-night")).toBe(false);
+    const nyc = slot.getByText("NYC").closest("li")!;
+    expect(nyc.textContent).toMatch(/5:30/);
+    expect(nyc.hasAttribute("data-night")).toBe(false);
+    expect(slot.getByText("Olympus").closest("li")!.textContent).toContain("Unknown time zone");
+  });
+});
+
+describe("Log", () => {
+  test("colours lines by level and keeps to the newest line", async () => {
+    const slot = show(inCard("", `Log(["starting", "disk at 91%", "write failed"], ["INFO", "warn", "Error"], ["10:00:01", null, "10:00:09"])`));
+    const log = await slot.findByRole("list", { name: "Log" });
+    expect(Array.from(log.querySelectorAll("li")).map((l) => l.getAttribute("data-tone"))).toEqual(["info", "warning", "bad"]);
+    expect(log.querySelectorAll("li")[2]!.textContent).toBe("10:00:09Errorwrite failed");
+    expect(log.tabIndex).toBe(0); // a scrolling box the keyboard can reach
+  });
+});
+
+describe("Collapsible", () => {
+  test("folds what a Section holds; open false starts it closed", async () => {
+    const slot = show(page("", `Collapsible("Raw numbers", [Row([Card("Inside", [Callout("Folded body")])])], false), Collapsible("Open one", [Callout("Shown body")])`));
+    const closed = (await slot.findByText("Raw numbers")).closest("details")!;
+    expect(closed.open).toBe(false);
+    expect(closed.textContent).toContain("Folded body"); // rendered, only hidden until opened
+    expect(slot.getByText("Open one").closest("details")!.open).toBe(true);
+  });
+});
+
+describe("stat cards", () => {
+  /** The number a sighted user sees (the counting one), not the screen-reader copy. */
+  const visible = (el: Element) => el.querySelector('[aria-hidden="true"]')!.textContent;
+
+  test("Counter counts up to its value, gives screen readers the final value at once, and never re-counts on a change", async () => {
+    const slot = show(inCard(`$on = false`, `Toggle($on, "More"), Counter("Visits", $on ? 2000 : 1000, "number", "All studios")`));
+    const counter = (await slot.findByText("All studios")).closest(".bbd-counter")!;
+    expect(counter.querySelector(".bbd-hidden")!.textContent).toBe("1,000");
+    await waitFor(() => expect(visible(counter)).toBe("1,000"), { timeout: 2000 });
+    fireEvent.click(slot.getByRole("switch", { name: "More" }));
+    await waitFor(() => expect(counter.querySelector(".bbd-hidden")!.textContent).toBe("2,000"));
+    expect(visible(counter)).toBe("2,000"); // straight to the new value
+  });
+
+  test("once the dashboard has settled, a number that mounts with its value (a refresh remounts content) shows it at once", async () => {
+    const slot = show(inCard(`$on = false`, `Toggle($on, "Show"), $on ? Counter("Late", 5000, "number") : Empty("Hidden")`));
+    await slot.findByText("Hidden");
+    await waitFor(() => expect(slot.container.querySelector("[data-bbd-settled]")).toBeTruthy(), { timeout: 2500 });
+    fireEvent.click(slot.getByRole("switch", { name: "Show" }));
+    expect(visible((await slot.findByText("Late")).closest(".bbd-counter")!)).toBe("5,000");
+  });
+
+  test("under reduced motion a number shows its value at once", async () => {
+    const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("reduce"), media: query }) as MediaQueryList);
+    try {
+      const slot = show(inCard("", `Counter("Visits", 1234, "number")`));
+      expect(visible((await slot.findByText("Visits")).closest(".bbd-counter")!)).toBe("1,234");
+    } finally {
+      reduce.mockRestore();
+    }
+  });
+
+  test("SparkCard draws its values under the number, with the change coloured by goodWhen", async () => {
+    const slot = show(inCard("", `SparkCard("Revenue", 110, [80, 95, 110], "currency", 100), SparkCard("Errors", 110, [1, 2], "number", 100, "down"), SparkCard("One", 5, [5])`));
+    const [revenue, errors, one] = Array.from((await slot.findByText("Revenue")).closest(".openui-dashboard-card-body")!.querySelectorAll(".bbd-spark"));
+    expect(revenue!.querySelector(".bbd-badge")!.textContent).toBe("+10.0%");
+    expect(revenue!.querySelector(".bbd-badge")!.getAttribute("data-tone")).toBe("good");
+    expect(errors!.querySelector(".bbd-badge")!.getAttribute("data-tone")).toBe("bad");
+    expect(revenue!.querySelector(".bbd-spark-area")!.getAttribute("d")).toMatch(/^M/);
+    expect(one!.querySelector("svg")).toBeNull(); // one point is no chart
+  });
+
+  test("Rings nest up to 4 rings with a legend; one ring shows its percent", async () => {
+    const slot = show(inCard("", `Rings(["Move", "Exercise"], [250, 30], [500, 30], "number"), Rings(["Quota"], [3, 9], [4])`));
+    const pair = await slot.findByRole("img", { name: "Move: 250 of 500 (50%); Exercise: 30 of 30 (100%)" });
+    expect(pair.querySelectorAll(".bbd-ring-value")).toHaveLength(2);
+    expect(slot.getByRole("img", { name: /^Quota:/ }).querySelector(".bbd-rings-number")!.textContent).toBe("75%");
+  });
+
+  test("LiquidGauge fills to its share and replays its wave on hover", async () => {
+    const slot = show(inCard("", `LiquidGauge("Storage", 72, 100, "percent", "warning")`));
+    const tank = await slot.findByRole("img", { name: "Storage: 72% of 100%" });
+    expect(tank.getAttribute("data-tone")).toBe("warning");
+    expect((tank.querySelector(".bbd-liquid-fill") as HTMLElement).style.transform).toBe("translateY(28%)");
+    const wave = tank.querySelector(".bbd-liquid-wave");
+    fireEvent.mouseEnter(tank);
+    expect(tank.querySelector(".bbd-liquid-wave")).not.toBe(wave); // a new element plays its animation again
+  });
+
+  test("Bullet puts each row on its own scale, with the target tick and bands from the target", async () => {
+    const slot = show(inCard("", `Bullet(["Revenue", "Profit"], [270, 22], [250, 26], "number", [50, 100])`));
+    const rows = (await slot.findByText("Revenue")).closest("ul")!.querySelectorAll("li");
+    const style = (row: Element, cls: string) => (row.querySelector(cls) as HTMLElement).style;
+    expect(style(rows[0]!, ".bbd-bullet-bar").width).toBe("95.24%"); // 270 of 283.5
+    expect(style(rows[1]!, ".bbd-bullet-target").left).toBe("95.24%"); // 26 of 27.3
+    expect(rows[0]!.querySelectorAll(".bbd-bullet-range")).toHaveLength(2);
+    expect(rows[1]!.textContent).toBe("Profit22 / 26");
+  });
+
+  test("Compare shows the change and a bar for each period; Meter fills its cells and says its value", async () => {
+    const slot = show(inCard("", `Compare("Orders", 120, 100, "number", "up", "This week"), Meter("Quota", 8, 10, "number", 5, "down")`));
+    const compare = (await slot.findByText("Orders")).closest(".bbd-compare")!;
+    expect(compare.querySelector(".bbd-badge")!.textContent).toBe("+20.0%");
+    expect(compare.textContent).toContain("This week");
+    expect(compare.textContent).toContain("Before");
+    const meter = slot.getByRole("meter", { name: "Quota" });
+    expect(meter.getAttribute("aria-valuetext")).toBe("8 of 10");
+    expect(meter.querySelectorAll(".bbd-meter-cell[data-on]")).toHaveLength(4);
+    expect(meter.getAttribute("data-tone")).toBe("bad"); // fuller is worse with goodWhen down
+  });
+
+  test("Icon draws a named icon with its label", async () => {
+    const slot = show(inCard("", `Icon("rocket", "Launch week", "info")`));
+    const icon = (await slot.findByText("Launch week")).closest(".bbd-icon")!;
+    expect(icon.getAttribute("data-tone")).toBe("info");
+    expect(icon.querySelector("svg")).toBeTruthy();
+  });
+});
+
+describe("more charts", () => {
+  test("Sunburst and CirclePack size a hierarchy by its leaves and sum it up; a loop draws nothing", async () => {
+    const tree = `["Web", "Search", "Social", "Ads", "Organic"], [null, "Web", "Web", "Search", "Search"], [0, 0, 300, 500, 200]`;
+    const slot = show(inCard("", `Sunburst(${tree}, "number"), CirclePack(${tree}), Sunburst(["A", "B"], ["B", "A"], [1, 1])`));
+    const [sun, packed] = await slot.findAllByRole("img", { name: "1,000 in all: Web 1,000" });
+    expect(sun!.querySelectorAll(".bbd-sun-slice")).toHaveLength(5);
+    expect(packed!.querySelectorAll(".bbd-pack-circle[data-leaf]")).toHaveLength(3);
+    expect(slot.getByText("No hierarchy to draw.")).toBeTruthy();
+  });
+
+  test("Chord draws a ribbon per flow and an arc per group", async () => {
+    const slot = show(inCard("", `Chord(["Sales", "Support", "Sales"], ["Support", "Product", "Sales"], [10, 5, 3])`));
+    const chart = await slot.findByRole("img", { name: "Sales to Support: 10; Support to Product: 5" }); // a flow to itself is dropped
+    expect(chart.querySelectorAll(".bbd-chord-ribbon")).toHaveLength(2);
+    expect(chart.querySelectorAll(".bbd-chord-group")).toHaveLength(3);
+  });
+
+  test("Bump ranks scores each period, highest first or, with lowerIsBetter, lowest", async () => {
+    const slot = show(inCard("", `Bump(["W1", "W2"], [Series("Ana", [5, 9]), Series("Ben", [7, 3])]), Bump(["W1", "W2"], [Series("Cy", [5, 9]), Series("Di", [7, 3])], true)`));
+    expect(await slot.findByRole("img", { name: "Ana: W1 #2, W2 #1; Ben: W1 #1, W2 #2" })).toBeTruthy();
+    expect(slot.getByRole("img", { name: "Cy: W1 #1, W2 #2; Di: W1 #2, W2 #1" })).toBeTruthy();
+  });
+
+  test("Streamgraph, Ridgeline and Rose draw a layer, ridge or wedge each", async () => {
+    const slot = show(inCard("", `Streamgraph(["a", "b", "c"], [Series("x", [1, 2, 3]), Series("y", [3, 2, 1])]), Ridgeline(["a", "b"], [Series("Mon", [1, 4]), Series("Tue", [2, 2]), Series("Wed", [0, 1])]), Rose(["N", "E", "S", "W"], [1, 4, 9, 16])`));
+    await slot.findByText("Mon");
+    const body = slot.container;
+    expect(body.querySelectorAll(".bbd-stream-layer")).toHaveLength(2);
+    expect(body.querySelectorAll(".bbd-ridge-area")).toHaveLength(3);
+    expect(body.querySelectorAll(".bbd-rose-wedge")).toHaveLength(4);
+  });
+
+  test("Waffle shares out exactly 100 cells by largest remainder, as squares or icons", async () => {
+    expect(hundredths([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(hundredths([0, 0])).toEqual([0, 0]);
+    const slot = show(inCard("", `Waffle(["Mobile", "Desktop"], [2, 1]), Waffle(["Yes", "No"], [7, 3], "number", "user")`));
+    const [squares, icons] = await slot.findAllByRole("img");
+    expect(squares!.getAttribute("aria-label")).toBe("Mobile 67%, Desktop 33%");
+    expect(squares!.querySelectorAll(".bbd-waffle-cell")).toHaveLength(100);
+    expect(icons!.querySelectorAll(".bbd-waffle-cell svg")).toHaveLength(100);
+  });
+
+  test("Candlestick colours rising candles good and falling ones bad, and skips incomplete ones", async () => {
+    const slot = show(inCard("", `Candlestick(["Mon", "Tue", "Wed"], [10, 12, null], [13, 12.5, 4], [9, 10, 3], [12, 10.5, 4], "number")`));
+    await slot.findByText("Mon");
+    const chart = slot.container.querySelector(".bbd-plot svg")!;
+    expect(chart.getAttribute("aria-label")).toBe("From 10 to 11; low 9, high 13"); // "number" rounds from 10 up
+    expect(Array.from(chart.querySelectorAll(".bbd-candle")).map((c) => c.getAttribute("data-tone"))).toEqual(["good", "bad"]);
+  });
+
+  test("Network lays the same data out the same way every time, and colours nodes by group", async () => {
+    expect(settle(4, [[0, 1], [1, 2], [2, 3]])).toEqual(settle(4, [[0, 1], [1, 2], [2, 3]]));
+    const slot = show(inCard("", `Network(["web", "api", "api"], ["api", "db", "queue"], [5, 10, 1], ["edge", "core", "core"])`));
+    const chart = await slot.findByRole("img", { name: "4 nodes, 3 links: web to api, api to db, api to queue" });
+    expect(chart.querySelectorAll(".bbd-net-node")).toHaveLength(4);
+    expect(chart.querySelector(".bbd-net-node")!.getAttribute("data-series")).toBe("1");
+    expect(slot.getByText("core")).toBeTruthy(); // the legend
+  });
+});
+
+describe("people and content", () => {
+  test("People shows initials avatars with name, role and status; stack overlaps 6 and counts the rest", async () => {
+    const slot = show(inCard("", `People(["Ines Duarte", "mei"], ["Lead"], ["good"]), People(["A B", "C D", "E F", "G H", "I J", "K L", "M N", "O P"], null, null, "stack")`));
+    const ines = (await slot.findByText("Ines Duarte")).closest("li")!;
+    expect(ines.querySelector(".bbd-avatar")!.firstChild!.textContent).toBe("ID");
+    expect(ines.querySelector(".bbd-avatar-status")!.getAttribute("data-tone")).toBe("good");
+    expect(slot.getByText("ME")).toBeTruthy();
+    const stack = slot.getByRole("list", { name: "A B, C D, E F, G H, I J, K L, M N, O P" });
+    expect(stack.querySelectorAll('[role="listitem"]')).toHaveLength(6);
+    expect(stack.textContent).toContain("+2");
+  });
+
+  test("Podium puts 2nd, 1st and 3rd on the stage and the rest below", async () => {
+    const slot = show(inCard("", `Podium(["Ana", "Ben", "Cy", "Di", "Ed"], [3, 9, 5, 1, 7], "number")`));
+    const stage = await slot.findByRole("list", { name: "Top three" });
+    expect(Array.from(stage.querySelectorAll(".bbd-podium-name")).map((n) => n.textContent)).toEqual(["Ed", "Ben", "Cy"]);
+    expect(Array.from(slot.container.querySelectorAll(".bbd-podium-restname")).map((n) => n.textContent)).toEqual(["Ana", "Di"]);
+  });
+
+  test("Agenda shows the given month from Monday, marks event days and lists that month's events", async () => {
+    const slot = show(inCard("", `Agenda(["2026-03-02", "2026-03-02", "2026-03-18", "2026-04-01"], ["Kick-off", "Review", "Launch", "Later"], ["info", "warning", "good", null], "2026-03")`));
+    const grid = await slot.findByRole("grid", { name: "March 2026" });
+    expect(grid.querySelectorAll(".bbd-agenda-day")).toHaveLength(31);
+    expect(grid.querySelector('[aria-label="2: Kick-off, Review"]')!.querySelectorAll(".bbd-agenda-dots > span")).toHaveLength(2);
+    expect(Array.from(slot.container.querySelectorAll(".bbd-agenda-list li")).map((l) => l.textContent)).toEqual(["Mar 2Kick-off", "Mar 2Review", "Mar 18Launch"]);
+  });
+
+  test("Hero, Quote and Tiles go straight in a Section; Tiles count up, show icons and changes, and keep text values", async () => {
+    const slot = show(page("", `Hero("Q3 review", "All regions", "On track", "good", "rocket"), Quote("Fast setup.", "Priya N.", "Survey"), Tiles(["Orders", "Plan"], [120, "Pro"], ["cart", null], "number", [100])`));
+    expect((await slot.findByText("Q3 review")).closest(".bbd-hero")!.querySelector(".bbd-badge")!.textContent).toBe("On track");
+    expect(slot.getByText("Fast setup.").tagName).toBe("BLOCKQUOTE");
+    const [orders, plan] = Array.from(slot.container.querySelectorAll(".bbd-tile"));
+    expect(orders!.querySelector("svg")).toBeTruthy();
+    expect(orders!.querySelector(".bbd-badge")!.textContent).toBe("+20.0%");
+    expect(plan!.querySelector(".bbd-tile-value")!.textContent).toBe("Pro");
+  });
+
+  test("Timeline with people is an activity feed: an avatar and the name per event", async () => {
+    const slot = show(inCard("", `Timeline(["10:42"], ["closed a deal"], null, ["good"], ["Ines Duarte"])`));
+    const event = (await slot.findByText("closed a deal")).closest("li")!;
+    expect(event.querySelector(".bbd-avatar")!.firstChild!.textContent).toBe("ID");
+    expect(event.querySelector(".bbd-timeline-title")!.textContent).toBe("Ines Duarte closed a deal");
+  });
+});
+
+describe("layout: Card looks and Bento", () => {
+  test("a Card's look is a hidden marker in its body, which the styles find; without one the card is the library's", async () => {
+    const slot = show(page("", `Row([Card("Plain", [Stat(1)]), Card("Glowing", [Stat(2)], "half", null, null, "glow")])`));
+    const glowing = await slot.findByRole("region", { name: "Glowing" });
+    const marker = glowing.querySelector(".openui-dashboard-card-body .bbd-look")!;
+    expect(marker.getAttribute("data-look")).toBe("glow");
+    expect((marker as HTMLElement).hidden).toBe(true);
+    expect(slot.getByRole("region", { name: "Plain" }).querySelector(".bbd-look")).toBeNull();
+  });
+
+  test("Bento puts each card in a cell spanning its columns and rows, with the row height its card sizes from", async () => {
+    const slot = show(page("", `Bento([Card("Big", [Stat(1)]), Card("Small", [Stat(2)]), Card("Odd", [Stat(3)])], ["2x2", "1x1", "9x9"])`));
+    await slot.findByRole("region", { name: "Big" });
+    const cells = Array.from(slot.container.querySelectorAll<HTMLElement>(".bbd-bento > .bbd-bento-cell"));
+    expect(cells.map((c) => [c.dataset.cols, c.style.gridRow, c.style.getPropertyValue("--openui-dashboard-row-h")])).toEqual([
+      ["2", "span 2", "312px"],
+      ["1", "span 1", "150px"],
+      ["1", "span 1", "150px"], // a span it cannot read is 1x1
+    ]);
+    expect(cells[0]!.classList.contains("openui-dashboard-cell")).toBe(true);
   });
 });

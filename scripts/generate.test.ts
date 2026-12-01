@@ -7,11 +7,23 @@ import { EXAMPLES, GUIDE, LIVE_EXAMPLE, SCHEMA, SCRIPT_EXAMPLE, SIGNATURES, SKIL
 import { MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS } from "../server/sources";
 import { library } from "../ui/library";
 import manifest from "../package.json";
-import { generate, SKILL_FILE } from "./generate";
+import { generate, OWN_PLACEHOLDER, SKILL_FILE } from "./generate";
 
 // The plugin's own components (PLAN section 5): the first release's and live data's (milestone 3).
 const OWN = ["Tabs", "Tab", "Drawer", "SearchBox", "Toggle", "Slider", "RecordList", "Record", "Badge", "LinkOut", "Markdown", "Callout", "Empty", "Frame", "AskAgent"];
 const LIVE = ["Freshness", "RefreshButton"];
+// Charts, trackers, time and folds (the extras topic).
+const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log", "Collapsible"];
+// The stat-cards, more-charts and people topics, with the index of each one's example in EXAMPLES.
+const PACKS = {
+  "stat-cards": { names: ["SparkCard", "Rings", "LiquidGauge", "Bullet", "Counter", "Compare", "Meter", "Icon"], example: 7 },
+  "more-charts": { names: ["Sunburst", "CirclePack", "Chord", "Bump", "Streamgraph", "Ridgeline", "Rose", "Waffle", "Candlestick", "Network"], example: 8 },
+  people: { names: ["People", "Podium", "Agenda", "Hero", "Quote", "Tiles"], example: 9 },
+  layout: { names: ["Bento", "Card"], example: 10 }, // Card is the library's, with the plugin's look
+};
+const PACKED = Object.values(PACKS)
+  .flatMap((p) => p.names)
+  .filter((n) => n !== "Card");
 
 describe("server/generated.ts", () => {
   it("matches what `npm run generate` writes now, and so does the skill", () => {
@@ -20,9 +32,10 @@ describe("server/generated.ts", () => {
     expect(readFileSync(SKILL_FILE, "utf8")).toBe(skill);
   });
 
-  it("covers the merged library: the 45 dashboard components plus the plugin's 17, root Dashboard, 88 theme tokens", () => {
+  it("covers the merged library: the 45 dashboard components plus the plugin's 55, root Dashboard, 88 theme tokens", () => {
     expect(Object.keys(dashboard.components)).toHaveLength(45);
-    expect(Object.keys(SIGNATURES).sort()).toEqual([...Object.keys(dashboard.components), ...OWN, ...LIVE].sort());
+    expect(Object.keys(SIGNATURES).sort()).toEqual([...Object.keys(dashboard.components), ...OWN, ...LIVE, ...EXTRAS, ...PACKED].sort());
+    for (const [name, line] of Object.entries(SIGNATURES)) expect(line.startsWith(`${name}(`), name).toBe(true); // no two share a props schema
     expect(Object.keys(SCHEMA.$defs!)).toEqual(expect.arrayContaining(Object.keys(SIGNATURES)));
     expect(SIGNATURES.Dashboard).toBe("Dashboard(children: (FilterBar | Section)[]) — The root.");
     expect(THEME_TOKENS).toHaveLength(88);
@@ -33,9 +46,17 @@ describe("server/generated.ts", () => {
     const rows = SIGNATURES.Section!.split(" — ")[0]!;
     const content = SIGNATURES.Card!.split(" — ")[0]!;
     expect(SIGNATURES.Row).toMatch(/^Row\(items: Card\[\]/);
-    expect(rows).toContain("rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton)[]");
-    expect(content).toContain("| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut)[]");
+    expect(rows).toContain("rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento)[]");
+    expect(content.split(" — ")[0]).toMatch(/, look\?: "glass" \| "gradient" \| "tint" \| "edge" \| "glow"\)$/);
+    expect(SIGNATURES.Bento).toMatch(/^Bento\(cards: Card\[\], spans\?: string\[\]\)/);
+    expect(content).toContain(
+      "| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[]",
+    );
     expect(SIGNATURES.Tab).toContain("rows: (Kpis | Row | Drawer |");
+    expect(SIGNATURES.Tab).toContain("| Collapsible | Tiles | Quote | Hero | Bento)[]");
+    expect(SIGNATURES.Collapsible).toContain("| Tiles | Quote | Hero | Bento)[]");
+    expect(SIGNATURES.Collapsible).toContain("rows: (Kpis | Row | Drawer |");
+    expect(SIGNATURES.Collapsible).not.toMatch(/rows: \([^)]*\b(Collapsible|Tabs)\b/);
     expect(SIGNATURES.Drawer).toContain("| KeyValues | SearchBox |");
     expect(SIGNATURES.Drawer).not.toMatch(/content: \([^)]*\bDrawer\b/);
   });
@@ -65,8 +86,8 @@ describe("the skill", () => {
 });
 
 describe("the authoring guide and its topics", () => {
-  it("keep the core guide under 10,500 characters and name every topic in it, so each can be asked for", () => {
-    expect(GUIDE.length).toBeLessThanOrEqual(10_500);
+  it("keep the core guide under 11,000 characters and name every topic in it, so each can be asked for", () => {
+    expect(GUIDE.length).toBeLessThanOrEqual(11_000);
     for (const topic of Object.keys(TOPICS)) expect(GUIDE).toContain(`\n- ${topic}: `);
     for (const [, topic] of ALL.matchAll(/\(topic ([a-z-]+)\)/g)) expect(Object.keys(TOPICS)).toContain(topic);
   });
@@ -86,7 +107,7 @@ describe("the authoring guide and its topics", () => {
     const before = GUIDE.slice(GUIDE.indexOf("## Before you save"));
     for (const rule of ["root = Dashboard(...) is the first statement", "each statement is on its own line", "Every name you use is defined, and every statement is reached from root", "Arguments are positional", "Strings use double quotes"]) expect(before).toContain(rule);
     expect(before.slice(0, before.indexOf("\n## ")).length).toBeLessThanOrEqual(600);
-    expect(GUIDE).not.toMatch(/stream/i);
+    expect(GUIDE).not.toMatch(/\bstream(ing|ed|s)?\b/i); // Streamgraph is a component name
   });
 
   it("say how a dashboard sits beside inline UI in the same reply, naming no other plugin", () => {
@@ -121,6 +142,12 @@ describe("the authoring guide and its topics", () => {
     expect(TOPICS.mcp).toContain('{name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}');
     expect(TOPICS.mcp).toContain("a Query's args may set only the names in overridable");
     expect(TOPICS.mcp).toContain("You cannot add or change a connection");
+  });
+
+  it("explain the theme's presets and card looks, with the layout topic", () => {
+    expect(TOPICS.themes).toContain("preset is a whole look in one word: control-room, pastel, editorial, terminal");
+    expect(TOPICS.themes).toContain("look gives every card one of glass, gradient, tint, edge, glow");
+    expect(TOPICS.layout).toContain("theme.preset restyles the whole dashboard in one word");
   });
 
   it("explain the theme: its shape, the value rule and all 88 token names", () => {
@@ -174,6 +201,30 @@ describe("the authoring guide and its topics", () => {
     for (const call of ["Tabs([", "Tab(", "RecordList(", "Record(", "Drawer(", "$selected"]) expect(example).toContain(call);
     for (const name of OWN.filter((n) => n !== "Frame")) expect(views).toContain(SIGNATURES[name]);
     expect(TOPICS.frame).toContain(SIGNATURES.Frame);
+  });
+
+  it("explain the extras: when to pick each, every signature, and an example using most of them", () => {
+    const extras = TOPICS.extras!;
+    for (const name of EXTRAS) expect(extras).toContain(SIGNATURES[name]);
+    for (const name of EXTRAS) expect(extras).toContain(`- ${name}: `);
+    const example = EXAMPLES[6]!;
+    expect(extras).toContain(example);
+    for (const name of EXTRAS.filter((n) => n !== "Tree")) expect(example).toContain(`${name}(`);
+  });
+
+  it.each(Object.entries(PACKS))("explain the %s topic: every signature, when to pick each, and an example using all of them", (topic, { names, example }) => {
+    const text = TOPICS[topic]!;
+    for (const name of names) expect(text).toContain(SIGNATURES[name]);
+    expect(text).toContain(EXAMPLES[example]);
+    for (const name of names) expect(EXAMPLES[example]).toContain(`${name}(`);
+  });
+
+  it("list only the library's members in the core guide's Section and Card unions, the plugin's own behind one placeholder", () => {
+    const line = (name: string) => GUIDE.split("\n").find((l) => l.startsWith(`${name}(`))!;
+    expect(line("Section")).toContain(`rows: (Kpis | Row | ${OWN_PLACEHOLDER})[]`);
+    expect(line("Card")).toContain(`| KeyValues | ${OWN_PLACEHOLDER})[]`);
+    expect(line("Card")).toContain("controls?: (ChipFilter | SelectFilter)[]");
+    for (const name of [...OWN, ...EXTRAS, ...PACKED]) expect(line("Card")).not.toMatch(new RegExp(`\\b${name}\\b`));
   });
 
   it("name every component in the core guide and how to get its signature", () => {

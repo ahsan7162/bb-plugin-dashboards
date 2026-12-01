@@ -56,6 +56,12 @@ The agent can save a theme with the dashboard (`dashboard_save`'s `theme`):
 - Keys must be OpenUI dashboard token names. There are 88: colours, chart palettes, sequential and diverging ramps, status colours, radii, spacing and shadows. Most looks need only `accent`, `series1` to `series8`, `page`, `surface`, `ink` and `radius`. A name that is not a token is refused.
 - A value is a CSS colour, length or shadow of at most 120 characters, made only of letters, digits, spaces and `#%(),./-`, with no `url(`. So a theme cannot load anything.
 - `font` is `sans` (`system-ui, sans-serif`), `serif` (`ui-serif, serif`) or `mono` (`ui-monospace, monospace`). These are generic families, so the browser never fetches a font. Left out, bb's own font.
+- `preset` restyles the whole dashboard in one word. The theme's own `light`, `dark`, `font` and `look` go over the preset's:
+  - `control-room`: dark navy with neon series colours and glowing cards, in light and dark mode alike;
+  - `pastel`: soft colours, round corners and tinted cards, with a light and a dark set;
+  - `editorial`: paper and ink, a serif font, square corners and cards with an accent edge, with a light and a dark set;
+  - `terminal`: green on black in a monospace font, square corners, in both modes.
+- `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-card-looks-and-presets)).
 - Left out of a later save, the current theme is kept. `null` returns the dashboard to bb's theme.
 - A theme change is saved as a new version, like any other change. The agent's guide for this is the `themes` topic (see [agents.md](agents.md)).
 
@@ -90,7 +96,7 @@ flowchart LR
   C --> D["What the panel draws"]
 ```
 
-For each mode, the panel starts from bb's mapping, lays the dashboard's own theme over it (its `dark` part, or its `light` part when there is no `dark`), then lays the viewer's choices over that. A later layer wins token by token: a dashboard theme that sets only `radius` still follows bb's colours, and a viewer accent changes only the tokens listed above.
+For each mode, the panel starts from bb's mapping, lays the theme's preset over it, then the dashboard's own theme (its `dark` part, or its `light` part when there is no `dark`), then lays the viewer's choices over that. A later layer wins token by token: a dashboard theme that sets only `radius` still follows bb's colours, and a viewer accent changes only the tokens listed above.
 
 A Frame's own HTML gets the result as `var(--ink)`, `var(--muted)`, `var(--accent)`, `var(--border)` and `var(--surface)`. When the colours or the mode change, the new values are sent into the frame without reloading it.
 

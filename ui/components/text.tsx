@@ -1,8 +1,9 @@
-// Display-only components: Badge, LinkOut, Markdown, Callout, Empty.
+// Display-only components: Badge, LinkOut, Markdown, Callout, Empty, Log.
 import { Markdown as BbMarkdown, UrlLink } from "@get-bb/plugin-sdk/app";
+import { useLayoutEffect, useRef } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
-import { text, tone, webUrl } from "./bound";
+import { list, text, tone, webUrl } from "./bound";
 
 export const Badge = defineComponent({
   name: "Badge",
@@ -77,4 +78,39 @@ export const Empty = defineComponent({
       {props.reason ? <p className="bbd-empty-reason">{text(props.reason)}</p> : null}
     </div>
   ),
+});
+
+/** A log level's tone: error words are bad, warnings warning, info info, the rest neutral. */
+const levelTone = (level: string) => (/^(err|fatal|crit|panic|alert|emerg)/i.test(level) ? "bad" : /^warn/i.test(level) ? "warning" : /^(info|notice)/i.test(level) ? "info" : "neutral");
+
+export const Log = defineComponent({
+  name: "Log",
+  props: z.object({ lines: z.array(z.string()), levels: z.array(z.string().nullable()).optional(), times: z.array(z.string().nullable()).optional() }),
+  description:
+    'Log lines in a monospace box that scrolls and keeps to the newest line: Log(logs.message, logs.level, logs.time). levels colour each line (error, warn, info, debug); times are display text. Filter it with a SearchBox: @Filter(rows, "message", "contains", $q).',
+  component: ({ props }) => {
+    const lines = list(props.lines);
+    const levels = list(props.levels);
+    const times = list(props.times);
+    const box = useRef<HTMLOListElement>(null);
+    // Follow the end, like tail -f, whenever lines arrive.
+    useLayoutEffect(() => {
+      if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    }, [lines.length]);
+    if (lines.length === 0) return <p className="bbd-records-none">No log lines.</p>;
+    return (
+      <ol ref={box} className="bbd-log bbd-enter" tabIndex={0} aria-label="Log">
+        {lines.map((line, i) => {
+          const level = text(levels[i]);
+          return (
+            <li key={i} className="bbd-log-line" data-tone={levelTone(level)}>
+              {times[i] ? <span className="bbd-log-time">{text(times[i])}</span> : null}
+              {level ? <span className="bbd-log-level">{level}</span> : null}
+              <span className="bbd-log-text">{text(line)}</span>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  },
 });
