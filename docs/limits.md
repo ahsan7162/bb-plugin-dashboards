@@ -8,6 +8,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 - Only the Claude Code provider was used. Other agent providers are untested, including whether their models write programs that pass the save check.
 - Installing from a git source or a marketplace is untested. That path installs dependencies with bb's own npm, with install scripts off and development dependencies left out, and relies on the repository's empty `katex` stand-in package (see [development.md](development.md)). An install into a clean bb profile has not been done either.
 - Restoring an old version and the refusal of a remote `http://` address when adding a connection were checked in the real app. Keeping the newest 100 versions, the `https` rule at import and at call time, refusing other plugins and stopping a run when its approval is withdrawn are covered by the test suite only.
+- Added after the last real-app check, and covered by the test suite only: `dashboard_list` and restoring by the agent (not tried with a real agent), editing a connection, the web API connection form and `api` sources, "What changed", Export, `history` sources and agent data per version, and file watching (the host entry ran in bb's in-process harness with a stand-in watcher, not in bb's daemon).
 - No capture of real network traffic was made. The claims about outside calls come from tests on the built bundles and a server test that saves and reads many dashboards with the network blocked (see [security-and-privacy.md](security-and-privacy.md)).
 
 ## Platforms
