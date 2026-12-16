@@ -405,6 +405,17 @@ describe("Dashboards page", () => {
     ]);
   });
 
+  test("past 200 origin threads, their titles are asked for in pages of 200, and every row keeps its link", async () => {
+    const { rpc } = await setup();
+    const dashboards = Array.from({ length: 201 }, (_, i) => ({ id: i.toString(16).padStart(12, "0"), title: `Board ${i}`, version: 1, versions: 1, updatedAt: 1_000_000 - i, threadId: `thread-${i}` }));
+    const list = async ({ threadIds }: { threadIds: string[] }) => threadIds.map((id) => ({ id, title: `Thread of ${id}` }));
+    const slot = renderSlot(page, { subPath: "" }, { rpc: { ...(rpc as object), list: async () => ({ dashboards }) } as never, sdk: { threads: { list: list as never } } });
+    const rows = await slot.findAllByRole("listitem");
+    expect(rows).toHaveLength(201);
+    expect(slot.inspection.sdkCalls.map((c) => (c.args[0] as { threadIds: string[] }).threadIds.length)).toEqual([200, 1]);
+    expect(within(rows[200]!).getByRole("button", { name: "Thread of thread-200" })).toBeTruthy();
+  });
+
   test("an origin thread that no longer exists has no link", async () => {
     const { save, rpc } = await setup();
     await save({ title: "Corner shop sales", program: PROGRAM });

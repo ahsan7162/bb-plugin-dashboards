@@ -114,7 +114,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## The Dashboards page
 
-- The page asks bb for the titles of at most 200 threads. Past 200, or when that lookup fails, rows show "its thread no longer exists" instead of a link.
+- The page asks bb for thread titles 200 at a time, all at once. When one of those lookups fails, its rows show "its thread no longer exists" instead of a link.
 
 ## Other
 

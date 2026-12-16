@@ -19,6 +19,7 @@ import { DashboardView, forgetDashboard, when } from "./panel";
 
 export const DASHBOARDS_PAGE = { id: "dashboards", title: "Dashboards", icon: "LayoutDashboard", path: "dashboards" } as const;
 export const CONNECTIONS = "connections";
+export const THREADS_PER_CALL = 200;
 
 type Summary = { id: string; title: string; versions: number; updatedAt: number; threadId: string | null };
 const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent";
@@ -41,10 +42,11 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
     const request = ++latest.current;
     try {
       const { dashboards } = await rpc.current.call("list", null);
-      // shortcut: bb answers at most 200 thread ids per call, and a failed lookup counts as none; past 200
-      // threads, or when the lookup fails, rows show no thread link. Page through the ids if that matters.
-      const ids = [...new Set(dashboards.flatMap((a) => (a.threadId ? [a.threadId] : [])))].slice(0, 200);
-      const found = ids.length === 0 ? [] : await sdk.threads.list({ threadIds: ids, includeHidden: true }).catch(() => []);
+      // bb answers at most THREADS_PER_CALL thread ids per call, so they go in pages; a failed page counts as
+      // none, and its rows show no thread link.
+      const ids = [...new Set(dashboards.flatMap((a) => (a.threadId ? [a.threadId] : [])))];
+      const pages = Array.from({ length: Math.ceil(ids.length / THREADS_PER_CALL) }, (_, i) => ids.slice(i * THREADS_PER_CALL, (i + 1) * THREADS_PER_CALL));
+      const found = (await Promise.all(pages.map((threadIds) => sdk.threads.list({ threadIds, includeHidden: true }).catch(() => [])))).flat();
       if (request !== latest.current) return;
       setDashboards(dashboards);
       setThreads(new Map(found.map((t) => [t.id, t.title ?? t.titleFallback ?? "Untitled thread"])));
