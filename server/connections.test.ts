@@ -479,13 +479,14 @@ describe("web API connections and api sources", () => {
     for (const path of ["/%2e%2e/admin", "/a/%2E%2E/%2e%2e/admin"]) expect(under("https://api.example.com/v1", path), path).toBeNull(); // above its path
     expect(under("https://api.example.com/v1", "//evil.example/x")!.href).toBe("https://api.example.com/v1//evil.example/x"); // under a path, the same host
     expect(under("https://api.example.com/v1/", "/issues")!.href).toBe("https://api.example.com/v1/issues");
-    expect(under("https://api.example.com/v1?key=a", "/issues")!.href).toBe("https://api.example.com/v1/issues?key=a");
     expect(under("https://api.example.com", "/issues")!.href).toBe("https://api.example.com/issues");
 
     const api = await shopApi();
     const refused = async (sources: unknown[], message: string) => expect((await api.save({ title: "x", program, sources })).text).toContain(message);
     await refused([{ ...source, path: "/../admin" }], "a path with no . or .. parts");
     await refused([{ ...source, path: "/issues?state=all" }], 'with no query (?) or # part');
+    await refused([{ ...source, path: "/a%2F..%2Fadmin" }], "a path with no encoded / or \\");
+    await refused([{ ...source, path: "/a%5c..%5cadmin" }], "a path with no encoded / or \\");
     await refused([{ ...source, connection: "nope" }], 'there is no connection named "nope"');
     await refused([{ name: "issues", kind: "mcp", connection: "shop-api", tool: "list" }], '"shop-api" is a web API: declare it with kind api and a path');
     expect(await api.rpc("connection_check", { id: api.connection })).toEqual({ ok: false, error: '"shop-api" is a web API, not an MCP server: an api source reads it.' });
@@ -501,6 +502,11 @@ describe("web API connections and api sources", () => {
     expect(list.text.indexOf("- shop-api")).toBeLessThan(list.text.indexOf("Sources a dashboard can declare")); // the user's connections come first
     for (const hidden of [TOKEN, KEY, "X-Shop-Key"]) expect(list.text).not.toContain(hidden);
     expect(await api.rpc("connection_add", { name: "remote-api", config: { kind: "api", url: "http://api.example.com/v1", secretHeaders: [] } })).toMatchObject({ ok: false, error: expect.stringContaining("must start with https://") });
+    // A key in the address would be shown to the agent: refused, for the token or a secret header instead.
+    const keyed = { ok: false, error: "A web API's address can have no ? or # part, because the agent sees it: give an API key as the token or a secret header." };
+    expect(await api.rpc("connection_add", { name: "keyed-api", config: { kind: "api", url: "https://api.example.com/v1?api_key=abc", secretHeaders: [] } })).toEqual(keyed);
+    expect(await api.rpc("connection_edit", { id: api.connection, config: { kind: "api", url: `${api.url}#key`, secretHeaders: [] } })).toEqual(keyed);
+    expect(await api.rpc("connection_edit", { id: api.connection, config: { kind: "http", url: api.url, secretHeaders: [] } })).toEqual({ ok: false, error: "A connection's kind cannot change: remove it and add it again." });
     await api.close();
   });
 });

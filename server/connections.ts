@@ -48,6 +48,11 @@ export function encryptedOrLocal(url: string): boolean {
   }
 }
 
+/** The agent sees a web API's address, so it holds no query string or # part, where a key would show; null when it is fine. */
+function plainAddress(config: Config): string | null {
+  return config.kind === "api" && /[?#]/.test(config.url) ? "A web API's address can have no ? or # part, because the agent sees it: give an API key as the token or a secret header." : null;
+}
+
 /** What a connection starts or reaches. Secret variables and headers are names here; their values are in the secure store. */
 export const configSchema = z.discriminatedUnion("kind", [
   z
@@ -61,7 +66,7 @@ export const configSchema = z.discriminatedUnion("kind", [
     .strict()
     .refine((c) => c.secretEnv.every((n) => !(n in c.env)), "a variable is either plain or secret, not both"),
   z.object({ kind: z.literal("http"), url: webAddress, secretHeaders: z.array(headerName).max(20).refine(unique, "each header once") }).strict(),
-  // A web API, not an MCP server: GET requests under url, never anywhere else.
+  // A web API, not an MCP server: GET requests under url, never anywhere else (keyless: see plainAddress).
   z.object({ kind: z.literal("api"), url: webAddress, secretHeaders: z.array(headerName).max(20).refine(unique, "each header once") }).strict(),
 ]);
 export type Config = z.infer<typeof configSchema>;
@@ -89,7 +94,6 @@ export function under(base: string, path: string): URL | null {
   const root = new URL(base);
   const prefix = root.pathname.endsWith("/") ? root.pathname : `${root.pathname}/`;
   const url = new URL(`${prefix.slice(0, -1)}${path}`, root.origin);
-  url.search = root.search;
   return url.origin === root.origin && (url.pathname === root.pathname || url.pathname.startsWith(prefix)) ? url : null;
 }
 
@@ -278,6 +282,8 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     /** Adds a connection; secrets given here go straight to the secure store. Its tools are confirmed separately. */
     async add(input: { name: string; config: Config; secrets?: Record<string, string> }): Promise<{ ok: true; id: string } | Failure> {
       if (byName(input.name) !== null) return fail(`A connection named "${input.name}" exists already.`);
+      const keyed = plainAddress(input.config);
+      if (keyed !== null) return fail(keyed);
       if (input.config.kind !== "stdio" && !encryptedOrLocal(input.config.url)) {
         return fail("The address must start with https://. Plain http:// is accepted only for this machine (localhost, 127.0.0.1 or [::1]): to another machine, the token would travel unencrypted.");
       }
@@ -313,6 +319,9 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     async edit(id: string, config: Config): Promise<{ ok: true; reconfirm: boolean } | Failure> {
       const c = get(id);
       if (c === null) return fail("There is no such connection.");
+      if (config.kind !== c.config.kind) return fail("A connection's kind cannot change: remove it and add it again.");
+      const keyed = plainAddress(config);
+      if (keyed !== null) return fail(keyed);
       if (config.kind !== "stdio" && !encryptedOrLocal(config.url)) {
         return fail("The address must start with https://. Plain http:// is accepted only for this machine (localhost, 127.0.0.1 or [::1]): to another machine, the token would travel unencrypted.");
       }
@@ -324,7 +333,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
         return fail(`${message(cause)} Nothing was changed.`);
       }
       const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
-      const reconfirm = config.kind !== c.config.kind || target(config) !== target(c.config);
+      const reconfirm = target(config) !== target(c.config);
       const tools = reconfirm ? null : c.tools === null ? null : JSON.stringify(c.tools);
       updateConfig.run(JSON.stringify(config), JSON.stringify(c.secretsSet.filter((slot) => kept.includes(slot))), tools, Date.now(), id);
       await close(id); // the next use starts with the new settings

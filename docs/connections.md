@@ -12,6 +12,8 @@ A dashboard can refresh data from an outside system with no model call when the 
 | Web server (streamable HTTP) | An `https` address (plain `http` only on this machine) | An optional token, sent as `Authorization: Bearer <token>`, and the names of secret headers, whose values are entered after adding |
 | Web API (GET requests for JSON) | An `https` address that the API's paths go under (plain `http` only on this machine), such as `https://api.example.com/v1` | The same as a web server |
 
+A web API's address may have no `?` or `#` part, because the agent sees the address (it writes paths under it): give an API key as the token or as a secret header instead. A path may hold no encoded `/` or `\` (`%2F`, `%5C`), so a server that decodes them cannot be led above the address.
+
 A web API is not an MCP server: it has no tools to list or confirm. A dashboard's `api` source makes GET requests for paths under its address, with its token and headers, and never anywhere else. GET is meant to read, but a badly built API could change something on a GET; add only APIs, and tokens, that you are content for a dashboard to read with.
 
 Rules the page and the server check:

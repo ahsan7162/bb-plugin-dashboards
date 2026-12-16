@@ -93,6 +93,7 @@ export const sourceSchema = z.discriminatedUnion("kind", [
         .max(MAX_API_PATH)
         .regex(/^\/[^?#\s]*$/, 'a path under the connection\'s address, starting with "/", with no query (?) or # part and no spaces')
         .refine((p) => !p.split("/").some((part) => /^(\.|%2e){1,2}$/i.test(part)), "a path with no . or .. parts")
+        .refine((p) => !/%(2f|5c)/i.test(p), "a path with no encoded / or \\ (%2F, %5C)")
         .describe('Added to the connection\'s address, e.g. "/repos/shop/issues"'),
       query: queryValues.optional().describe("Fixed query string values"),
       overridable: z.array(z.string().min(1).max(64)).max(20).optional().describe("Query string names a Query may set, over query"),
