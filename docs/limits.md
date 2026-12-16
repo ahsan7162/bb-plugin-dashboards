@@ -43,7 +43,6 @@ This page collects every known limit of bb Dashboards and every part that has no
 ## Validation (the save check)
 
 - OpenUI's parser accepts some malformed text without reporting it, such as a stray line or an extra closing bracket. The save check refuses everything the parser reports, but not what the parser silently accepts.
-- A component reached through a name inside a ternary or an `@Each` template is not checked for where it sits. Components written directly are checked.
 - An MCP server's read-only mark (`readOnlyHint`) is the server's own claim. The plugin cannot check what a tool really does.
 
 ## Data sources

@@ -104,7 +104,7 @@ Program (`server/validate.ts`):
 
 1. It parses with no errors, is not cut off, uses no undefined names, and every statement is reached from the root.
 2. The root statement is `root = Dashboard(...)`.
-3. Every component sits where its parent allows (OpenUI's parser does not check this, so the plugin does), including components written inside a ternary or an `@Each` template.
+3. Every component sits where its parent allows (OpenUI's parser does not check this, so the plugin does), including components written inside a ternary or an `@Each` template, directly or through a statement's name.
 4. A written-in link in `LinkOut` or a `Record` is `http` or `https`.
 5. It contains no `Mutation`, in any form. Dashboards are read-only.
 6. Every `Query` is a whole top-level statement, `name = Query("source", ...)`, naming a declared source.
@@ -119,7 +119,7 @@ Sources and data:
 
 Theme: only the 88 token names, values without `url(`, and one of three fonts (see [themes-and-colours.md](themes-and-colours.md)).
 
-Known gaps: OpenUI's parser accepts a little malformed text without reporting it (a stray line, an extra closing bracket), and a component reached through a name inside a ternary or `@Each` is not checked for where it sits. The real-app checks recorded during development (Claude Code provider) report agents' builds passing on their first save; this was not measured systematically.
+Known gap: OpenUI's parser accepts a little malformed text without reporting it (a stray line, an extra closing bracket). The real-app checks recorded during development (Claude Code provider) report agents' builds passing on their first save; this was not measured systematically.
 
 ## Working alongside inline-reply UI plugins
 

@@ -71,10 +71,9 @@ function isWebUrl(value: string): boolean {
 /**
  * Components outside the slots their parent's schema allows (the parser does not check this), and
  * written-in links that are not http or https. Parsed elements are walked, and so are components
- * written inside a ternary or @Each in a slot, which the parser leaves as AST nodes ({k: "Comp"}).
- * A component in a data prop is reported too.
- * shortcut: a name reference inside a ternary or @Each ({k: "Ref"}) is not followed, because its
- * statement is not in the parse result; such a child's slot is not checked.
+ * written inside a ternary or @Each in a slot, which the parser leaves as AST nodes ({k: "Comp"}); a
+ * named statement used there is written out in place as such a node, so it is checked too
+ * (validate.test.ts pins this). A component in a data prop is reported too.
  */
 function misplaced(result: ParseResult): string[] {
   const found: string[] = [];

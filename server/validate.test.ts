@@ -83,6 +83,9 @@ describe("validateProgram refuses", () => {
     ["straight in its parent", `root = Dashboard([Section("x", [Row([Bars(["a"], [Series("s", [1])])])])])`, "Bars cannot go in Row.items; it takes Card"],
     ["in a ternary", `root = Dashboard([s])\n$on = true\ns = Section("x", [Row([$on ? Bars(["a"], [Series("s", [1])]) : Card("c", [])])])`, "Bars cannot go in Row.items"],
     ["in @Each", `root = Dashboard([s])\ns = Section("x", [Row(@Each(["a"], "n", Bars([n], [Series("s", [1])])))])`, "Bars cannot go in Row.items"],
+    // The parser writes a named statement out in place, in a ternary and in @Each too, so its slot is checked.
+    ["named, in a ternary", `root = Dashboard([s])\n$on = true\ns = Section("x", [$on ? k : b])\nk = Kpis([Kpi("n", 1, "number")])\nb = Bars(["a"], [Series("s", [1])])`, "Bars cannot go in Section.rows"],
+    ["named, in @Each", `root = Dashboard([s])\ns = Section("x", [Row(@Each(["a", "b"], "n", tile))])\ntile = Bars(["a"], [Series("s", [1])])`, "Bars cannot go in Row.items"],
     ["where data belongs", `root = Dashboard([Section("x", [Row([Card("c", [KeyValues([KeyValue("a", Card("in", []))])])])])])`, "Card cannot go in KeyValue.value, which takes data"],
     ["at the top", `root = Dashboard([Kpis([Kpi("n", 1, "number")])])`, "Kpis cannot go in Dashboard.children; it takes FilterBar | Section"],
   ])("a misplaced component %s", (_, program, message) => {
