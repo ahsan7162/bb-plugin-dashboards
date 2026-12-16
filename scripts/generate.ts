@@ -306,6 +306,17 @@ const PACKS: Pack[] = [
     example: PEOPLE_EXAMPLE,
   },
 ];
+/** Each preset's character and what it suits, for the layout and themes topics; generate() checks every preset has one. */
+const PRESET_HINTS: Record<string, string> = {
+  "control-room": "dark navy, neon, glowing cards: operations, live systems",
+  pastel: "soft colours, round, tinted cards: shops, people, friendly reports",
+  editorial: "paper, serif, accent edges: finance, research, writing",
+  terminal: "green on black, monospace: engineering, logs, builds",
+  aurora: "deep violet with vivid colours, gradient cards: product, launches, growth",
+  sunset: "warm cream and orange, gradient cards: food, travel, marketing",
+  mono: "black and white with one signal red, accent edges: executive summaries",
+};
+const PRESET_LIST = PRESET_NAMES.map((name) => `${name} (${PRESET_HINTS[name]})`).join(", ");
 const LAYOUT_EXAMPLE = `root = Dashboard([overview])
 overview = Section("", [Hero("Harbor app", "Week 9 · all platforms", "Healthy", "good", "rocket"), Bento([Card("Active users", [SparkCard("Weekly active", 48210, [39100, 40200, 41800, 43900, 45200, 48210], "compact", 45200)], null, null, null, "gradient"), Card("Crash-free", [LiquidGauge("Sessions without a crash", 99.2, 100, "percent", "good")], null, null, null, "glow"), Card("Today", [Rings(["Installs", "Reviews"], [820, 41], [1000, 50], "number")]), Card("Ratings", [Counter("Average rating", 4.7, {type: "number", decimals: 1, suffix: " / 5"})], null, null, null, "tint"), Card("Releases", [Timeline(["Mon", "Wed", "Fri"], ["2.4.0 to beta", "2.4.1 hotfix", "2.4.2 to the stores"], null, ["info", "warning", "good"])], null, null, null, "edge")], ["2x2", "1x2", "1x1", "1x1", "4x1"])])`;
 PACKS.push({
@@ -317,7 +328,7 @@ PACKS.push({
   advice: [
     'Bento: cards of mixed sizes packed on a 4-column grid, for an overview that reads like a landing page. Each span is "columns x rows"; give the most important card the biggest. Use Rows for everything else.',
     'Card\'s last argument, look, sets a card apart: "glass" (frosted), "gradient" (a soft wash of the accent), "tint" (the accent\'s tint), "edge" (an accent bar on the left) or "glow" (an accent ring that glows). Keep it for the one or two cards that matter most.',
-    "theme.look gives every card a look, and theme.preset restyles the whole dashboard in one word: control-room (dark navy, neon, glowing cards), pastel (soft colours, round, tinted cards), editorial (paper, serif, accent edges) or terminal (green on black, monospace). Topic themes.",
+    `theme.look gives every card a look, and theme.preset restyles the whole dashboard in one word: ${PRESET_LIST}. Topic themes.`,
     "Cards enter one after another when the dashboard opens; under reduced motion they appear at once.",
   ],
   example: LAYOUT_EXAMPLE,
@@ -413,7 +424,7 @@ const themes = (tokens: string[]) => `## Themes
 
 dashboard_save's theme gives a dashboard its own look: {light: {token: value, ...}, dark: {token: value, ...}, font: "serif"}. Every part is optional. light applies to both modes when dark is left out. font is sans (system sans-serif), serif or mono (monospace); left out, bb's own font. Left out of a save, the current theme is kept; null follows bb's theme again. Without a theme a dashboard follows bb's colours.
 A value is a CSS colour, length or shadow of at most 120 characters: letters, digits, spaces and #%(),./- only, no url(). A name that is not a token is refused.
-preset is a whole look in one word: ${PRESET_NAMES.join(", ")}; the theme's own light, dark, font and look go over it. look gives every card one of ${CARD_LOOKS.join(", ")}; a Card's own look argument goes over it (topic layout).
+preset is a whole look in one word; pick one that fits the subject: ${PRESET_LIST}. The theme's own light, dark, font and look go over it. look gives every card one of ${CARD_LOOKS.join(", ")}; a Card's own look argument goes over it (topic layout).
 Example: {light: {accent: "#1f6f43", series1: "#2a9d8f", radius: "6px"}, dark: {accent: "#5fd39a"}, font: "serif"}, or just {preset: "editorial"}
 Most looks need only accent, series1 to series8 (chart colours), page, surface, ink and radius.
 The ${tokens.length} tokens: ${tokens.join(", ")}.`;
@@ -435,6 +446,8 @@ export function generate(library: Library): { server: string; skill: string } {
 
   // The tokens ThemeProvider sets, as the camelCase keys its lightTheme/darkTheme props take.
   const css = renderToStaticMarkup(createElement(ThemeProvider));
+  const hinted = Object.keys(PRESET_HINTS);
+  if (hinted.length !== PRESET_NAMES.length || PRESET_NAMES.some((name) => !hinted.includes(name))) throw new Error("presets changed, review PRESET_HINTS");
   const tokens = [...css.matchAll(/--openui-dashboard-([a-z0-9-]+):/g)].map((m) => m[1]!.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()));
   const missing = COMMON_TOKENS.filter((t) => !tokens.includes(t));
   if (missing.length > 0) throw new Error(`theme tokens changed, review the themes topic: ${missing.join(", ")}`);

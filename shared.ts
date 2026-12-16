@@ -45,7 +45,7 @@ export const SKIN: { light: Tokens; dark: Tokens } = {
 const ramp = (s: string[]) => Object.fromEntries(s.map((c, i) => [`series${i + 1}`, c]));
 /**
  * Theme presets: whole looks in one word (theme.preset). Light tokens apply to dark mode too when a preset
- * has no dark set (the control room and the terminal are dark either way). A saved theme's own tokens,
+ * has no dark set (the control room, the terminal and aurora are dark either way). A saved theme's own tokens,
  * font and look go over its preset's.
  */
 export const PRESETS: Record<string, { light: Tokens; dark?: Tokens; font?: FontChoice; look?: CardLook }> = {
@@ -91,6 +91,40 @@ export const PRESETS: Record<string, { light: Tokens; dark?: Tokens; font?: Font
       ...ramp(["#39ff88", "#ffb000", "#4fd1ff", "#ff5f7e", "#d0ff5c", "#b28cff", "#ff9a3c", "#7dffe1"]),
     },
     font: "mono",
+  },
+  aurora: {
+    light: {
+      page: "#0b0a1a", surface: "#13112a", surfaceSubtle: "#1a1736", border: "#2a2550", borderStrong: "#3a3470", ink: "#f1efff", inkSecondary: "#bdb7e6", inkMuted: "#8a84b8",
+      grid: "#221e44", accent: "#a78bfa", accentInk: "#120f26", good: "#34d399", bad: "#fb7185", warning: "#fbbf24", info: "#67e8f9", radius: "16px", radiusMd: "12px", radiusSm: "8px",
+      ...ramp(["#a78bfa", "#22d3ee", "#f472b6", "#34d399", "#fbbf24", "#818cf8", "#fb923c", "#e879f9"]),
+    },
+    look: "gradient",
+  },
+  sunset: {
+    light: {
+      page: "#fff7f0", surface: "#ffffff", surfaceSubtle: "#fff1e6", border: "#f6e3d4", borderStrong: "#ebcfb9", ink: "#2a1a14", inkSecondary: "#6b4a3c", inkMuted: "#9c7a6a",
+      grid: "#f7e9de", accent: "#ea580c", accentInk: "#ffffff", radius: "14px", radiusMd: "11px", radiusSm: "8px",
+      ...ramp(["#ea580c", "#e11d48", "#d97706", "#db2777", "#0d9488", "#7c3aed", "#2563eb", "#65a30d"]),
+    },
+    dark: {
+      page: "#1c1210", surface: "#261915", surfaceSubtle: "#2e1f1a", border: "#3d2a23", borderStrong: "#52382e", ink: "#fff1e8", inkSecondary: "#e0c3b3", inkMuted: "#a88a7b",
+      grid: "#34241e", accent: "#fb923c", accentInk: "#1c1210", radius: "14px", radiusMd: "11px", radiusSm: "8px",
+      ...ramp(["#fb923c", "#fb7185", "#fbbf24", "#f472b6", "#2dd4bf", "#a78bfa", "#60a5fa", "#a3e635"]),
+    },
+    look: "gradient",
+  },
+  mono: {
+    light: {
+      page: "#f5f5f3", surface: "#ffffff", surfaceSubtle: "#f1f1ef", border: "#e4e4e1", borderStrong: "#cfcfcb", ink: "#111111", inkSecondary: "#4a4a4a", inkMuted: "#787878",
+      grid: "#ededea", accent: "#e4572e", accentInk: "#ffffff", radius: "4px", radiusMd: "4px", radiusSm: "2px",
+      ...ramp(["#111111", "#e4572e", "#8a8a8a", "#2f6690", "#c4c4c4", "#3a7d44", "#a05195", "#d4a017"]),
+    },
+    dark: {
+      page: "#0e0e0e", surface: "#161616", surfaceSubtle: "#1c1c1c", border: "#262626", borderStrong: "#333333", ink: "#f5f5f5", inkSecondary: "#bdbdbd", inkMuted: "#8a8a8a",
+      grid: "#222222", accent: "#ff6b3d", accentInk: "#0e0e0e", radius: "4px", radiusMd: "4px", radiusSm: "2px",
+      ...ramp(["#f5f5f5", "#ff6b3d", "#8f8f8f", "#5fa8d3", "#5a5a5a", "#6fbf73", "#c77dba", "#e8b931"]),
+    },
+    look: "edge",
   },
 };
 export const PRESET_NAMES = Object.keys(PRESETS) as [string, ...string[]];

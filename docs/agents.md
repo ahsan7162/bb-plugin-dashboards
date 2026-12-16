@@ -83,12 +83,12 @@ Each tool's description ends with: `Load the dashboards skill first (without ski
 | `stat-cards` | SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon, with an example | about 5,600 |
 | `more-charts` | Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network, with an example | about 8,100 |
 | `people` | People, Podium, Agenda, Hero, Quote, Tiles, with an example | about 5,400 |
-| `layout` | Bento, Card's look and the theme presets, with an example | about 3,700 |
+| `layout` | Bento, Card's look and the theme presets, with an example | about 4,000 |
 | `frame` | Frame: free HTML, CSS and JS in a sandbox | about 1,800 |
 | `live-data` | Declaring sources, `Query`, Freshness and RefreshButton | about 4,600 |
 | `mcp` | Sources from the user's MCP connections | about 900 |
 | `scripts` | Script sources and why only the user approves them | about 3,000 |
-| `themes` | A dashboard's own colours, radius, spacing, font, card look and preset | about 1,900 |
+| `themes` | A dashboard's own colours, radius, spacing, font, card look and preset, with what each preset suits | about 2,400 |
 
 Every example in the guide and its topics uses invented shops, services and numbers.
 

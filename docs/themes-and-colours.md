@@ -65,6 +65,10 @@ The agent can save a theme with the dashboard (`dashboard_save`'s `theme`):
   - `pastel`: soft colours, round corners and tinted cards, with a light and a dark set;
   - `editorial`: paper and ink, a serif font, square corners and cards with an accent edge, with a light and a dark set;
   - `terminal`: green on black in a monospace font, square corners, in both modes.
+  - `aurora`: deep violet with vivid chart colours and gradient cards, round corners, in light and dark mode alike;
+  - `sunset`: warm cream and orange with gradient cards, with a light and a dark set;
+  - `mono`: black and white with one signal red as the accent, square corners and cards with an accent edge, with a light and a dark set.
+- The agent's themes topic gives each preset with what it suits (operations, shops, finance, engineering, product launches, food and travel, executive summaries), and the guide asks it to pick a theme that fits the subject.
 - `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-card-looks-and-presets)).
 - Left out of a later save, the current theme is kept. `null` returns the dashboard to bb's theme.
 - A theme change is saved as a new version, like any other change. The agent's guide for this is the `themes` topic (see [agents.md](agents.md)).

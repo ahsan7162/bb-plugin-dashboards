@@ -145,7 +145,8 @@ describe("the authoring guide and its topics", () => {
   });
 
   it("explain the theme's presets and card looks, with the layout topic", () => {
-    expect(TOPICS.themes).toContain("preset is a whole look in one word: control-room, pastel, editorial, terminal");
+    expect(TOPICS.themes).toContain("preset is a whole look in one word; pick one that fits the subject: control-room (");
+    for (const name of ["pastel", "editorial", "terminal", "aurora", "sunset", "mono"]) expect(TOPICS.themes).toContain(`, ${name} (`);
     expect(TOPICS.themes).toContain("look gives every card one of glass, gradient, tint, edge, glow");
     expect(TOPICS.layout).toContain("theme.preset restyles the whole dashboard in one word");
   });
