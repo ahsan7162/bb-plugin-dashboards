@@ -25,7 +25,7 @@ export type RunInput = { id: string; version: number; source: string; args: Reco
 const fail = (error: string): RunAnswer => ({ ok: false, error });
 
 export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, connections: Pick<Connections, "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "run">) {
-  const cache = new Map<string, { at: number; floor: number; answer: Promise<RunAnswer> }>();
+  const cache = new Map<string, { at: number; floor: number; answer: Promise<RunAnswer>; id: string; source: string }>();
   const runs = new Map<string, number[]>();
   const running = new Set<string>(); // script sources with a run in progress
 
@@ -40,7 +40,13 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     return null;
   }
 
-  return async function sourceRun({ id, version, source, args }: RunInput): Promise<RunAnswer> {
+  /** Drops the cached answers of these sources of a dashboard: their data changed (a watched file). */
+  const invalidate = (id: string, sources: string[]) => {
+    for (const [key, entry] of cache) if (entry.id === id && sources.includes(entry.source)) cache.delete(key);
+  };
+
+  return Object.assign(sourceRun, { invalidate });
+  async function sourceRun({ id, version, source, args }: RunInput): Promise<RunAnswer> {
     const dashboard = store.get(id, version);
     if (dashboard === null) return fail(`There is no version ${version} of dashboard ${id}.`);
     const declared = dashboard.sources.find((s) => s.name === source);
@@ -100,11 +106,11 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     }
     const answer = work.then((r): RunAnswer => (r.ok ? { ok: true, data: r.data, fetchedAt: Date.now() } : r));
     if (cache.size >= MAX_CACHED) for (const [k, v] of cache) if (now - v.at >= v.floor) cache.delete(k);
-    const entry = { at: now, floor, answer };
+    const entry = { at: now, floor, answer, id, source };
     cache.set(key, entry); // in flight too, so two panels asking at once share one run
     void answer.then((r) => {
       if (!r.ok && cache.get(key) === entry) cache.delete(key); // a failure may be retried at once
     });
     return answer;
-  };
+  }
 }

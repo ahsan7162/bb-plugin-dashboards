@@ -1,6 +1,6 @@
 // What `bb plugin build` wrote (npm test builds first): a production app bundle with no OpenUI
 // devtools, no katex fonts, no network calls and no MCP client; React from bb, not bundled; no React on
-// the server, which bundles the MCP SDK (the one dependency added for connections).
+// the server, which bundles the MCP SDK (the one dependency added for connections); a host entry that only watches files.
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
@@ -29,4 +29,11 @@ test("server bundle", () => {
   // bundled too but runs only with an auth provider, which the plugin never passes.
   expect(server).toContain("notifications/initialized");
   expect(server).toContain("Streamable HTTP error");
+});
+
+test("host bundle: only the watcher, with no network call and no React", () => {
+  const host = read("host.js");
+  expect(host).not.toMatch(/fetch\(|XMLHttpRequest|new WebSocket|child_process|from\s*"react|require\("react/);
+  expect(host).toContain("experimental_watch");
+  expect(JSON.parse(read("host.meta.json"))).toMatchObject({ sdkVersion: expect.any(String) });
 });

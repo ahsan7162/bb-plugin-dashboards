@@ -68,8 +68,9 @@ const isError = (result: PluginAgentToolResult) => typeof result !== "string" &&
  * The plugin in bb's fake host. The origin thread's environment is FOLDER on "host-1", the bb server's
  * own machine; `folder` gives a real folder instead (for scripts, which run there), `hostId` another machine.
  */
-export async function startHost(load: () => Promise<Factory>, files: FakeFiles = {}, where: { folder?: string; hostId?: string } = {}) {
+export async function startHost(load: () => Promise<Factory>, files: FakeFiles = {}, where: { folder?: string; hostId?: string; callHostRpc?: (call: { method: string; input: unknown; hostId: string }) => unknown } = {}) {
   const { bb, harness } = createFakePluginHost({
+    experimental_callHostRpc: where.callHostRpc, // the plugin's host entry (host.ts), when a test stands in for it
     pluginId: "dashboards",
     agentSkillIds: ["dashboards"], // the manifest's skill (skills/dashboards), which configure selects
     sdk: {

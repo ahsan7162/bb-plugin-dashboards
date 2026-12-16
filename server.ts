@@ -29,6 +29,7 @@ import { KINDS, secretName, type Source } from "./server/sources";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
 import { idSchema, registerTools, restoreVersion } from "./server/tools";
+import { createWatches } from "./server/watch";
 
 /** source_run's args: a Query's evaluated args object, small. */
 const MAX_ARGS_JSON = 1_000;
@@ -48,6 +49,7 @@ const dashboardSchema = z.object({
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
 const connectionId = z.string().regex(/^[0-9a-f]{12}$/, "a connection id");
+const viewId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "a view id");
 const slot = z.string().regex(/^(token|env\.[A-Za-z_][A-Za-z0-9_]{0,63}|header\.[A-Za-z0-9-]{1,64})$/, "a secret slot");
 const secretValue = z.string().min(1).max(MAX_SECRET_BYTES);
 const folder = z.string().min(1).max(1000).refine((f) => path.isAbsolute(f) && !f.includes("\0"), "an absolute folder path").nullable();
@@ -138,6 +140,16 @@ export const rpcContract = defineRpcContract({
       })
       .strict(),
     output: z.union([z.object({ ok: z.literal(true), data: z.unknown(), fetchedAt: z.number() }), z.object({ ok: z.literal(false), error: z.string() })]),
+  },
+  /** Watches the file sources of a shown version for one open view (view: its own id), and pings it when one changes; renew within 10 minutes. */
+  files_watch: {
+    input: z.object({ id: idSchema, version: z.number().int().positive(), view: viewId }).strict(),
+    output: z.union([z.object({ ok: z.literal(true), watching: z.number() }), failure]),
+  },
+  /** Stops one open view's file watches. */
+  files_unwatch: {
+    input: z.object({ id: idSchema, view: viewId }).strict(),
+    output: z.object({ ok: z.literal(true) }),
   },
   /** The script sources of one version (the latest by default), whether each is approved, and the dashboard's approvals. */
   scripts: {
@@ -253,6 +265,8 @@ export function createPlugin(options: PluginOptions = {}) {
     });
     registerTools(bb, store, connections, scripts);
     const sourceRun = createSourceRun(bb, store, connections, scripts);
+    const watches = createWatches(bb, store, sourceRun.invalidate);
+    bb.onDispose(() => watches.dispose());
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
     const projectConfig = (dir: string | null) => (dir === null ? null : path.join(dir, ".mcp.json"));
     bb.rpc.register(rpcContract, userOnly({
@@ -272,6 +286,8 @@ export function createPlugin(options: PluginOptions = {}) {
       },
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       source_run: (input) => sourceRun(input),
+      files_watch: ({ id, version, view }) => watches.watch(id, version, view),
+      files_unwatch: async ({ id, view }) => (await watches.unwatch(id, view), { ok: true as const }),
       async scripts({ id, version }) {
         const dashboard = store.get(id, version);
         const latest = store.get(id);

@@ -55,7 +55,7 @@ The `file`, `git_commits`, `git_changes`, `pull_request` and `script` kinds read
 - `path` is relative to the thread's working folder (`root: "environment"`, the default) or to its thread storage folder (`root: "storage"`). At most 300 characters, no `..` parts, ending in `.json` or `.csv`.
 - bb reads the file and resolves links on the way; a file that ends up outside the folder is refused.
 - A `.json` file arrives as written. A `.csv` file arrives as `{rows: [...]}`, one object per line keyed by the header line. Quoted fields may hold commas, line breaks and `""` for a quote. A field becomes a number only when it is written exactly the way JavaScript writes that number (`42`, `-3.5`); `007`, `1e3`, `12.50` and empty fields stay text.
-- There is no file watching: a changed file shows on the next timer tick, Refresh or open.
+- While a dashboard is shown, its version's files are watched on the machine that holds them, and a change shows within about a second, cache floor included, and at most once every 10 seconds while the file keeps changing (the last change always shows). When watching is not possible, a changed file shows on the next timer tick, Refresh or open.
 
 ### git_commits
 

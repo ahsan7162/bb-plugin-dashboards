@@ -20,6 +20,7 @@ Two honest limits apply to the whole model: an MCP server's read-only mark is th
 ## What runs where
 
 - In bb's server process, on the machine bb's server runs on: the save check, the plugin's database, the source reads, the MCP client, script runs and the secure store calls.
+- On the machine that holds a thread's files, in bb's daemon: the plugin's host entry (`host.ts`), which only watches the folders of an open dashboard's file sources and says which of its watches saw a change. It reads no file and sends no file content; the server reads files through bb as before.
 - In the browser (bb's window): rendering the program with OpenUI's React renderer, the Frame sandbox, Edit mode, the Colours control and the remembered choices.
 - Scripts run as separate processes on the bb server's machine, in the thread's working folder. Local MCP servers run as separate processes there too, with bb's tool path and their own variables only.
 

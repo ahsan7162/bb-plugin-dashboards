@@ -345,6 +345,8 @@ describe("only the user's side may call the plugin: another plugin is refused on
     delete: (w) => ({ id: w.id }),
     restore: (w) => ({ id: w.id, version: 1 }),
     source_run: (w) => ({ id: w.id, version: 1, source: "jobs", args: {} }),
+    files_watch: (w) => ({ id: w.id, version: 1, view: "other-view" }),
+    files_unwatch: (w) => ({ id: w.id, view: "other-view" }),
     scripts: (w) => ({ id: w.id }),
     script_approve: (w) => ({ id: w.id, source: "jobs", hash: w.hash }),
     script_withdraw: (w) => ({ id: w.id, source: "jobs" }),

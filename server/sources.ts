@@ -213,7 +213,7 @@ async function environmentId(sdk: Sdk, threadId: string) {
 
 type Folder = { ok: true; path: string; hostId: string };
 
-async function folderOf(sdk: Sdk, threadId: string, root: "environment" | "storage"): Promise<Folder | Failure> {
+export async function folderOf(sdk: Sdk, threadId: string, root: "environment" | "storage"): Promise<Folder | Failure> {
   const thread = await threadOf(sdk, threadId);
   if (!thread.ok) return thread;
   if (root === "storage") {

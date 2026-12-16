@@ -240,7 +240,7 @@ What makes it different:
 In brief; the full page is [docs/security-and-privacy.md](docs/security-and-privacy.md).
 
 - **Read-only.** A program cannot write; MCP tools are callable only when the server marks them read-only and you confirmed them; a web API gets only GET requests under the address you added; built-in sources use fixed read functions; the `Frame` has no network.
-- **What runs where.** The save check, source reads, MCP connections and scripts run in bb's server on your machine. The browser only draws, and gets data only by naming a declared source.
+- **What runs where.** The save check, source reads, MCP connections and scripts run in bb's server on your machine. A small host entry in bb's daemon only watches the folders of an open dashboard's files. The browser only draws, and gets data only by naming a declared source.
 - **Secrets** (tokens, secret variables and headers, script secrets) are kept in the operating system's secure store under the service `bb-dashboards`, passed on standard input, never shown to the page or the agent. A web connection needs `https` (plain `http` only on this machine). Only macOS has been tested.
 - **Callers.** Other plugins are refused on every function the plugin offers. bb's app, its command line and agents cannot be told apart, so all three are accepted.
 - **Scripts** run only after you approve the exact text in a dialog that warns, shows the whole script, flags risky lines and keeps Approve off until you have read to the end. Its stated limit: bb cannot tell the plugin's page from bb's command line, so an agent you allow to run shell commands could approve a script without the dialog, and could also run commands directly. An approved script is not sandboxed.

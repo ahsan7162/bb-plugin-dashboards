@@ -2,7 +2,8 @@
 // reloads on its realtime ping and after a reconnect (pings are not replayed), and renders the program
 // with OpenUI's Renderer in bb's colours or the dashboard's own theme. It also holds the version
 // switcher, what each version changed from the one before it, restoring an old version, the user's remembered $variable values (in this browser only), the two agent actions and
-// live data from the dashboard's declared sources (ui/live.tsx), paused while the tab is hidden, and its
+// live data from the dashboard's declared sources (ui/live.tsx), paused while the tab is hidden, a watch on
+// its file sources while it is shown (server/watch.ts), and its
 // script sources' approval, secrets and "Runs a script" badge (ui/scripts.tsx). A script source runs
 // only while the user's approval matches it; until then the rest of the dashboard works without it.
 // The viewer's own colours (ui/colours.tsx) go over bb's mapping and the dashboard's saved theme.
@@ -32,6 +33,9 @@ import { fileName, snapshotHtml } from "./export";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
+
+/** How often an open view renews its file watch: well inside the host's 10-minute lease. */
+const WATCH_RENEW_MS = 4 * 60_000;
 
 export const DASHBOARD_TAB = { id: "dashboard", context: { kind: "thread" }, availability: "action" } as const;
 
@@ -237,6 +241,20 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
     }
   }, [id, hasScripts, shownVersion]);
   useEffect(() => void loadScripts(), [loadScripts, dashboard]);
+  // While shown, the server watches the shown version's files for this view and pings it on a change
+  // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
+  const hasFiles = (dashboard?.sources ?? []).some((s) => s.kind === "file");
+  const [viewKey] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("")); // randomUUID needs a secure context
+  useEffect(() => {
+    if (!visible || !hasFiles || shownVersion === undefined) return;
+    const watch = () => void rpc.current.call("files_watch", { id, version: shownVersion, view: viewKey }).catch(() => {}); // the timer still refreshes
+    watch();
+    const renew = setInterval(watch, WATCH_RENEW_MS);
+    return () => {
+      clearInterval(renew);
+      void rpc.current.call("files_unwatch", { id, view: viewKey }).catch(() => {});
+    };
+  }, [id, visible, hasFiles, shownVersion, viewKey]);
   const view = scripts !== null && scripts.version === shownVersion ? scripts.view : null;
   // Until its approval is known, a script source counts as waiting: nothing runs that the user has not approved.
   const sources = useMemo<SourceInfo[]>(

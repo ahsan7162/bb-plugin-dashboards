@@ -23,13 +23,16 @@ flowchart LR
 | File | What it does |
 | --- | --- |
 | `server.ts` | The plugin factory: opens the store, the secure store, connections and scripts, registers the agent tools and the RPC functions the browser calls, and refuses other plugins on every function. |
-| `server/tools.ts` | The three agent tools and the agent configuration that offers them and the skill in every thread. |
+| `server/tools.ts` | The four agent tools and the agent configuration that offers them and the skill in every thread. |
 | `server/validate.ts` | The save check on a whole program. |
 | `server/store.ts` | The plugin's SQLite database and its migrations (append-only); keeps the newest 100 versions of each dashboard. |
 | `server/theme.ts` | The shape of a dashboard's theme. |
 | `server/sources.ts` | Source declarations and their arguments, the file, git and pull request readers, the CSV parser, and the source help the agent reads. |
 | `server/run.ts` | `source_run`: looks up the declaration, checks arguments, applies the refresh floor, the cache and the rate limit, and sends the run to the right reader. |
-| `server/connections.ts` | The plugin's MCP connections: records, secrets, open clients, the read-only filter. |
+| `server/connections.ts` | The plugin's MCP and web API connections: records, secrets, open clients, the read-only filter, and the `api` source's GET. |
+| `server/watch.ts` | File watching for open views: asks the host entry to watch a version's file sources, and on a change drops their cached answers and pings the views. |
+| `server/watch-contract.ts` | The contract between the server and the host entry: `watch`, `unwatch` and the `changed` signal. |
+| `host.ts` | The host entry (`bb.host`), run by bb's daemon on the machine that holds the files: watches the folders through the daemon's native watcher and signals a change. Each watch ends after 10 minutes unless the open view renews it. |
 | `server/mcp.ts` | The MCP client side: starting a local server with an exact environment, reaching a web server, listing tools, reading results. |
 | `server/discover.ts` | "Find existing servers" and importing one. |
 | `server/secrets.ts` | The secure store through each system's own tool. |
@@ -39,7 +42,7 @@ flowchart LR
 
 The server imports only `server/generated.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (17): `read`, `list`, `delete`, `restore`, `source_run`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (20): `read`, `list`, `delete`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
@@ -81,7 +84,7 @@ A new version of the dashboard redraws in the same renderer, so filter choices a
 
 ## Realtime
 
-- Each save, and each restore of an old version, publishes the dashboard's id and new version on one realtime channel; storing agent data publishes the id and the source names on another, without a new version.
+- Each save, and each restore of an old version, publishes the dashboard's id and new version on one realtime channel; storing agent data, or a change to a watched file, publishes the id and the source names on another, without a new version.
 - An open view of that dashboard loads it again, or re-runs the queries that read those sources. The Dashboards page reloads its list.
 - Notices carry only ids, a version number and source names. They are not replayed if missed, so a view loads again whenever its realtime connection returns.
 
@@ -100,6 +103,7 @@ It loads `ui/library.tsx` through Vite's module runner, because plain Node loads
 ```text
 app.tsx                 browser entry: the tab, the card renderer and the Dashboards page
 server.ts               server entry: store, tools, RPC functions
+host.ts                 host entry: watches the folders of open dashboards' file sources
 shared.ts               constants used by both halves
 server/                 server modules and their tests; generated.ts is generated
 ui/                     browser modules and their tests

@@ -47,7 +47,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Data sources
 
-- There is no file watching. A changed file shows on the next timer tick, the next Refresh or the next time the dashboard is opened or shown.
+- Files are watched only while a view of the dashboard is shown, through bb's host entry and the daemon's native watcher; each view renews its watch every 4 minutes and a watch nobody renews ends after 10. When the host entry cannot be reached (an older bb, a host that is away), a changed file shows on the next timer tick, Refresh or open, as before. Changes ping the open views at most once every 10 seconds per dashboard, with a last ping for the final change, so a file rewritten every second stays well inside the rate limit. The watch covers the deepest folder holding the files, without `.git` and `node_modules`. Watching was tested with bb's in-process host harness and a stand-in watcher, not in the real app.
 - `git_commits` lists the branch's commits since it left its base branch, because bb offers no general commit log. On the base branch itself there are none.
 - The plugin sets no time limit of its own on file, git and pull request reads. MCP calls have time limits (15 s to connect, 10 s to list tools, 20 s for the call); scripts have 20 s.
 - The refresh cache and the rate limit live in memory and reset when the plugin reloads.

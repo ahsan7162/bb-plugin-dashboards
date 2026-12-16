@@ -264,6 +264,71 @@ describe("agent source", () => {
   });
 });
 
+describe("file watching", () => {
+  test("an open view's watch reaches the host entry; a change drops the cached answer and pings the views; unwatch stops it", async () => {
+    const calls: { method: string; input: unknown; hostId: string }[] = [];
+    const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON, [`${STORAGE}/notes.csv`]: "id\n1\n" };
+    const host = await startHost(load, files, { callHostRpc: (call) => (calls.push(call), { ok: true }) });
+    const sources = [{ name: "orders", kind: "file", path: "data/orders.json" }, { name: "notes", kind: "file", path: "notes.csv", root: "storage" }, { name: "pr", kind: "pull_request" }];
+    const { id } = await host.save({ title: "Corner shop", program: reading("orders", "notes"), sources });
+    expect(await host.rpc("files_watch", { id, version: 1, view: "view-1" })).toEqual({ ok: true, watching: 2 });
+    expect(calls.map(({ method, input, hostId }) => ({ method, input, hostId }))).toEqual([
+      { method: "watch", input: { key: `${id}:view-1:environment`, root: FOLDER, files: [`${FOLDER}/data/orders.json`] }, hostId: "host-1" },
+      { method: "watch", input: { key: `${id}:view-1:storage`, root: STORAGE, files: [`${STORAGE}/notes.csv`] }, hostId: "host-1" },
+    ]);
+
+    const rows = async () => ((await host.run({ id, version: 1, source: "orders", args: {} })) as { data: { rows: unknown[] } }).data.rows.length;
+    expect(await rows()).toBe(1);
+    host.files[`${FOLDER}/data/orders.json`] = JSON.stringify({ rows: [{ id: 1 }, { id: 2 }] });
+    expect(await rows()).toBe(1); // within the cache floor
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:view-1:environment` });
+    expect(host.harness.realtimeSignals.at(-1)).toEqual({ channel: "dashboard-data", payload: { dashboardId: id, sources: ["orders"] } });
+    expect(await rows()).toBe(2); // the change dropped the cached answer
+
+    await host.rpc("files_unwatch", { id, view: "view-1" });
+    expect(calls.slice(2).map((c) => [c.method, c.input])).toEqual([
+      ["unwatch", { key: `${id}:view-1:environment` }],
+      ["unwatch", { key: `${id}:view-1:storage` }],
+    ]);
+    const signals = host.harness.realtimeSignals.length;
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:view-1:environment` });
+    expect(host.harness.realtimeSignals).toHaveLength(signals); // a late signal for a stopped watch does nothing
+  });
+
+  test("a file rewritten every second pings its views once per refresh floor, with a trailing ping for the last change, never near the rate limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+    const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON }, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Corner shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "data/orders.json" }] });
+    await host.rpc("files_watch", { id, version: 1, view: "view-1" });
+    const pings = () => host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data").length;
+    let runs = 0;
+    for (let second = 0; second < 60; second++) {
+      host.files[`${FOLDER}/data/orders.json`] = JSON.stringify({ rows: Array.from({ length: second + 1 }, (_, n) => ({ id: n })) });
+      await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:view-1:environment` });
+      if (pings() > runs) {
+        runs = pings();
+        expect((await host.run({ id, version: 1, source: "orders", args: {} })).ok).toBe(true); // an open view reads it again
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(pings()).toBeLessThanOrEqual(7); // one per 10 s, and never the 20 runs a minute that would refuse
+    await vi.advanceTimersByTimeAsync(10_000);
+    const last = (await host.run({ id, version: 1, source: "orders", args: {} })) as { data: { rows: unknown[] } };
+    expect(last.data.rows).toHaveLength(60); // the trailing ping brought the last change
+  });
+
+  test("without file sources nothing is watched; a host that cannot watch is a value, not a crash", async () => {
+    const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON }, { callHostRpc: () => Promise.reject(new Error("host-1 is not connected")) });
+    const { id: plain } = await host.save({ title: "Plain", program: reading("pr"), sources: [{ name: "pr", kind: "pull_request" }] });
+    expect(await host.rpc("files_watch", { id: plain, version: 1, view: "v" })).toEqual({ ok: true, watching: 0 });
+    const { id } = await host.save({ title: "Files", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "data/orders.json" }] });
+    expect(await host.rpc("files_watch", { id, version: 1, view: "v" })).toEqual({ ok: false, error: expect.stringContaining("The files could not be watched: ") });
+    expect(await host.rpc("files_watch", { id, version: 9, view: "v" })).toEqual({ ok: false, error: "There is no version 9 of this dashboard." });
+    await expect(host.rpc("files_watch", { id, version: 1, view: "../../x" })).rejects.toThrow();
+  });
+});
+
 describe("history source", () => {
   const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON };
   const program = `root = Dashboard([main])\ntrend = Query("trend", {}, {points: []})\nmain = Section("Trend", [Row([Card("Orders over time", [TimeSeries(trend.points.label, [Series("Orders", trend.points.value)])])])])`;

@@ -82,6 +82,32 @@ describe("a Query in the panel", () => {
     expect(runs(slot)).toHaveLength(2);
   });
 
+  test("while shown it watches the version's files, renews the watch, stops when hidden; a change ping re-reads the file", async () => {
+    const calls: { method: string; input: unknown }[] = [];
+    const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc: (call) => (calls.push(call), { ok: true }) });
+    const rpc = Object.fromEntries(["read", "list", "source_run", "files_watch", "files_unwatch"].map((m) => [m, (input: unknown) => host.harness.behavior.callRpc(m, input)])) as never;
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
+    await waitFor(() => expect(watched()).toHaveLength(1));
+    const view = (watched()[0]!.input as { view: string }).view;
+    expect(watched()[0]!.input).toEqual({ id, version: 1, view: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    await waitFor(() => expect(calls.map((c) => c.method)).toEqual(["watch"]));
+
+    host.files[ORDERS] = orders("Blue Kettle Cafe");
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:${view}:environment` });
+    await slot.behavior.emitRealtime(host.harness.realtimeSignals.at(-1)!.channel, host.harness.realtimeSignals.at(-1)!.payload);
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy(); // before the next timer tick, past the cache floor
+
+    await advance(4 * 60_000);
+    expect(watched()).toHaveLength(2); // renewed inside the host's lease
+    slot.lifecycle.rerender(<DashboardView id={id!} threadId="thread-1" visible={false} />);
+    await waitFor(() => expect(slot.inspection.rpcCalls.filter((c) => c.method === "files_unwatch")).toEqual([{ method: "files_unwatch", input: { id, view } }]));
+    await advance(8 * 60_000);
+    expect(watched()).toHaveLength(2); // hidden: no renewal
+  });
+
   test("mounted hidden, it fetches nothing until shown, then once", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Orders", program: program(", 30"), sources: FILE });
