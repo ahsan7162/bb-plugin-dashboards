@@ -1,6 +1,8 @@
 // Dashboards and their versions in the plugin's own SQLite database. Every successful save adds a version
 // and the newest KEEP_VERSIONS are kept. Version numbers go on from the highest, so they are never reused.
-// Data the agent stored for its agent sources sits beside them, one latest result per source, unversioned.
+// Data the agent stored for its agent sources sits beside them: the latest result per source, and the last
+// one stored while each version was the latest, so an old version shows its own data. History sources'
+// points (a number from another source over time) are kept per dashboard and series, the newest few.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { sourceSchema, type Source } from "./sources";
 import { storedTheme, type Theme } from "./theme";
@@ -66,6 +68,19 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `CREATE TABLE script_secrets (
       dashboard_id TEXT NOT NULL REFERENCES dashboards(id), name TEXT NOT NULL,
       PRIMARY KEY (dashboard_id, name))`,
+    // Agent data by the version that was the latest when it was stored; what was stored before this table
+    // counts as the latest version's.
+    `CREATE TABLE agent_data_versions (
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id), source TEXT NOT NULL, version INTEGER NOT NULL,
+      data TEXT NOT NULL, stored_at INTEGER NOT NULL,
+      PRIMARY KEY (dashboard_id, source, version))`,
+    `INSERT INTO agent_data_versions (dashboard_id, source, version, data, stored_at)
+      SELECT a.dashboard_id, a.source, (SELECT MAX(v.number) FROM versions v WHERE v.dashboard_id = a.dashboard_id), a.data, a.stored_at
+      FROM agent_data a WHERE EXISTS (SELECT 1 FROM versions v WHERE v.dashboard_id = a.dashboard_id)`,
+    // History sources' points: series is the recorded source's declaration and the value read from it.
+    `CREATE TABLE source_history (
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id), series TEXT NOT NULL, at INTEGER NOT NULL, value REAL NOT NULL,
+      PRIMARY KEY (dashboard_id, series, at))`,
   ]);
 
   const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id`;
@@ -90,6 +105,25 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
   const dataOf = db.prepare(`SELECT data, stored_at FROM agent_data WHERE dashboard_id = ? AND source = ?`);
   const dataTimesOf = db.prepare(`SELECT source, stored_at FROM agent_data WHERE dashboard_id = ?`);
   const deleteData = db.prepare(`DELETE FROM agent_data WHERE dashboard_id = ?`);
+  const latestNumber = db.prepare(`SELECT MAX(number) AS n FROM versions WHERE dashboard_id = ?`);
+  const upsertVersionData = db.prepare(
+    `INSERT INTO agent_data_versions (dashboard_id, source, version, data, stored_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (dashboard_id, source, version) DO UPDATE SET data = excluded.data, stored_at = excluded.stored_at`,
+  );
+  const versionDataOf = db.prepare(`SELECT data, stored_at FROM agent_data_versions WHERE dashboard_id = ? AND source = ? AND version <= ? ORDER BY version DESC LIMIT 1`);
+  // A row no kept version reads: older than the newest row at or before the oldest kept version, per source.
+  const pruneVersionData = db.prepare(
+    `DELETE FROM agent_data_versions WHERE dashboard_id = ? AND version < (
+      SELECT MAX(e.version) FROM agent_data_versions e WHERE e.dashboard_id = agent_data_versions.dashboard_id AND e.source = agent_data_versions.source
+        AND e.version <= (SELECT MIN(number) FROM versions WHERE dashboard_id = agent_data_versions.dashboard_id))`,
+  );
+  const deleteVersionData = db.prepare(`DELETE FROM agent_data_versions WHERE dashboard_id = ?`);
+  const lastPoint = db.prepare(`SELECT at FROM source_history WHERE dashboard_id = ? AND series = ? ORDER BY at DESC LIMIT 1`);
+  const insertPoint = db.prepare(`INSERT OR IGNORE INTO source_history (dashboard_id, series, at, value) VALUES (?, ?, ?, ?)`);
+  const prunePoints = db.prepare(
+    `DELETE FROM source_history WHERE dashboard_id = ? AND series = ? AND at <= (SELECT at FROM source_history WHERE dashboard_id = ? AND series = ? ORDER BY at DESC LIMIT 1 OFFSET ?)`,
+  );
+  const pointsOf = db.prepare(`SELECT at, value FROM source_history WHERE dashboard_id = ? AND series = ? ORDER BY at`);
+  const deleteHistory = db.prepare(`DELETE FROM source_history WHERE dashboard_id = ?`);
   const deleteApprovals = db.prepare(`DELETE FROM script_approvals WHERE dashboard_id = ?`);
   const deleteScriptSecrets = db.prepare(`DELETE FROM script_secrets WHERE dashboard_id = ?`);
 
@@ -105,10 +139,15 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     updatedAt: row.updated_at,
   });
 
-  /** Agent results by source name; each replaces that source's last one. */
+  /** Agent results by source name; each replaces that source's last one, and the latest version's. */
   type Data = Record<string, unknown>;
   const storeData = (id: string, data: Data, now: number) => {
-    for (const [source, value] of Object.entries(data)) upsertData.run(id, source, JSON.stringify(value), now);
+    const { n } = latestNumber.get(id) as { n: number | null };
+    for (const [source, value] of Object.entries(data)) {
+      const json = JSON.stringify(value);
+      upsertData.run(id, source, json, now);
+      if (n !== null) upsertVersionData.run(id, source, n, json, now);
+    }
   };
 
   type NewVersion = { id: string; title: string; program: string; theme: Theme | null; sources: Source[]; data?: Data; now: number };
@@ -116,6 +155,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     const { n } = nextNumber.get(v.id) as { n: number };
     insertVersion.run(v.id, n, v.program, v.theme === null ? null : JSON.stringify(v.theme), JSON.stringify(v.sources), v.now);
     pruneVersions.run(v.id, v.id);
+    pruneVersionData.run(v.id);
     touchDashboard.run(v.title, v.now, v.id);
     if (v.data) storeData(v.id, v.data, v.now);
     return n;
@@ -145,6 +185,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     /** Removes the dashboard, all its versions, its agent data and its script records; false when there was no such dashboard. Script secrets' values are removed first, by server/scripts.ts. */
     delete: db.transaction((id: string): boolean => {
       deleteData.run(id);
+      deleteVersionData.run(id);
+      deleteHistory.run(id);
       deleteApprovals.run(id);
       deleteScriptSecrets.run(id);
       deleteVersions.run(id);
@@ -159,10 +201,25 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     addVersion: db.transaction(addVersion),
     /** Stores agent results without a new version. */
     storeData: db.transaction(storeData),
-    /** An agent source's last stored result and when it was stored, or null. */
-    getData(id: string, source: string): { data: unknown; storedAt: number } | null {
-      const row = dataOf.get(id, source) as { data: string; stored_at: number } | undefined;
+    /**
+     * An agent source's last stored result and when it was stored, or null. With a version: the last one
+     * stored while that version was the latest (or before), else the latest, for a version older than any kept.
+     */
+    getData(id: string, source: string, version?: number): { data: unknown; storedAt: number } | null {
+      const row = ((version === undefined ? undefined : versionDataOf.get(id, source, version)) ?? dataOf.get(id, source)) as { data: string; stored_at: number } | undefined;
       return row ? { data: JSON.parse(row.data) as unknown, storedAt: row.stored_at } : null;
+    },
+    /** Adds a history point unless the series' last one is less than `every` seconds older; keeps the newest `keep`. */
+    addPoint: db.transaction((id: string, series: string, at: number, value: number, every: number, keep: number) => {
+      const last = lastPoint.get(id, series) as { at: number } | undefined;
+      if (last !== undefined && at - last.at < every * 1000) return false;
+      insertPoint.run(id, series, at, value);
+      prunePoints.run(id, series, id, series, keep);
+      return true;
+    }),
+    /** A history series' points, oldest first. */
+    points(id: string, series: string): { at: number; value: number }[] {
+      return pointsOf.all(id, series) as { at: number; value: number }[];
     },
     /** When each agent source of the dashboard last had data stored. */
     dataTimes(id: string): Record<string, number> {

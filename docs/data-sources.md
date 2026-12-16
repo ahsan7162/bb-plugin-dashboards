@@ -37,9 +37,10 @@ The agent can see a real result before it writes the program: `dashboard_sources
 | `git_commits` | The branch's commits since it left its base branch, newest first | `{limit}`: 1 to 100, default 20 | by itself | none on the base branch itself |
 | `git_changes` | Changed files with lines added and deleted | `{scope}`: `"branch"` (default) or `"uncommitted"` | by itself | 200 files listed; totals count all |
 | `pull_request` | The branch's pull request with checks, review and mergeability | none | by itself | needs bb's GitHub pull request status plugin |
-| `agent` | Data the agent fetched with its own tools and stored | none | asks the agent (one model turn) | 256 KB per source; latest result only |
+| `agent` | Data the agent fetched with its own tools and stored | none | asks the agent (one model turn) | 256 KB per source; the latest result, and the last one per version |
 | `mcp` | A confirmed read-only tool of one of the plugin's MCP connections | only the names the declaration allows | by itself | result up to 1 MB; see [connections.md](connections.md) |
 | `api` | A GET of a path under the address of one of the plugin's web API connections | only the query string names the declaration allows | by itself | 1 MB, 20 s, no redirects; see [connections.md](connections.md) |
+| `history` | A number from another of the dashboard's sources over time | none | with the source it records, while the dashboard is open | newest 200 points by default (1,000 at most); gaps while closed |
 | `script` | A script you read and approved, run on your machine | any JSON object, on the script's standard input | by itself, once approved | 20 s, 1 MB output; see [scripts.md](scripts.md) |
 
 The `file`, `git_commits`, `git_changes`, `pull_request` and `script` kinds read through the thread the dashboard was made in, which is recorded when the dashboard is first saved. A later change from another thread does not move it. When that thread is deleted, or its environment folder is gone, those sources fail with a message.
@@ -86,7 +87,7 @@ Read through bb's built-in GitHub pull request status plugin. The result is `{ex
 {name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}
 ```
 
-For data only the agent can reach. The agent fetches it with its own tools and stores it with `dashboard_save`, passing the dashboard's `id` and `data: {incidents: <JSON>}`. A save with only `id` and `data` stores the result and adds no version. Each result replaces the source's last one, up to 256 KB per source. `description` (optional, at most 300 characters) says what the agent fetches and with which tool, so a later agent can do it again.
+For data only the agent can reach. The agent fetches it with its own tools and stores it with `dashboard_save`, passing the dashboard's `id` and `data: {incidents: <JSON>}`. A save with only `id` and `data` stores the result and adds no version. Each result replaces the source's last one, up to 256 KB per source. Each version also keeps the last result stored while it was the latest, so an old version shows the data it had; a restored version is a new latest version and shows the newest data. `description` (optional, at most 300 characters) says what the agent fetches and with which tool, so a later agent can do it again.
 
 When an agent source is refreshed, the panel sends one message to the dashboard's thread asking the agent to get the data again and save only the id and data, without changing the program. That costs one model turn. See [Refresh](#refresh-freshness-and-the-refresh-button).
 
@@ -107,6 +108,21 @@ When the plugin holds connections with confirmed tools and a dashboard has agent
 ```
 
 A GET request for `path` under the address of a web API connection you added on the Connections page, with that connection's token (`Authorization: Bearer`) and secret headers. `path` starts with `/`, has no `?` or `#` part and no `.` or `..` parts, and the request must stay under the connection's address. `query` is the fixed query string (text, numbers or booleans); a `Query` may set only the names listed in `overridable`. A JSON answer comes as written, `text/csv` as `{rows: [...]}` like a CSV file, other text as a string. Redirects are not followed, the answer is cut off at 1 MB as it arrives, and a request that takes over 20 seconds fails. An error message never holds a secret value. Saving refuses a connection name that does not exist or that is an MCP server.
+
+### history
+
+```text
+{name: "failingTrend", kind: "history", of: "pr", value: "checks.failed", every: 600, keep: 144}
+```
+
+A trend for a source that only says how things are now: open pull requests, failing checks, an incident count. `of` names another source of the dashboard (not a history source). Each time that source answers, the number at the dotted path `value` is kept as a point: a number as it is, a list as its length, a boolean as 1 or 0; left out, the answer itself. At most one point is kept every `every` seconds (default 300, at least 10) and the newest `keep` points (default 200, at most 1,000). The answer is `{points: [{at, label, value}], latest, error}`, oldest point first; `label` is a short date and time to put on a chart's axis:
+
+```text
+trend = Query("failingTrend", {}, {points: []}, 600)
+TimeSeries(trend.points.label, [Series("Failing checks", trend.points.value)])
+```
+
+Points are recorded only while someone has the dashboard open (nothing runs in the background), so a trend has gaps for the time it was closed. When the recorded source fails, the points kept so far still show and `error` says why. A changed declaration of the recorded source, or another `value`, starts a new series.
 
 ### script
 

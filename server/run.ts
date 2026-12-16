@@ -5,12 +5,14 @@
 // connection's address (server/connections.ts too), or, for a script source the user approved,
 // through server/scripts.ts. A repeat within the floor (MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS
 // for a script) is answered from a short cache (the program's timer cannot go below it), real runs are
-// limited per dashboard and source, a script runs one at a time, and every failure is a value.
+// limited per dashboard and source, a script runs one at a time, and every failure is a value. A history
+// source runs the source it records (through this same function, so its cache and limits apply), keeps
+// the number it reads as a point, and answers with the kept points.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { Connections } from "./connections";
 import type { Scripts } from "./scripts";
-import { ARGS, MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS, runSource } from "./sources";
+import { ARGS, HISTORY_EVERY, HISTORY_KEEP, MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS, pickValue, runSource } from "./sources";
 import type { Store } from "./store";
 
 /** Real runs (not cache answers) allowed per dashboard and source in one window. */
@@ -67,9 +69,22 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     if (tooOften !== null) return fail(`"${source}" ${tooOften}`);
 
     if (declared.kind === "agent") {
-      // Not cached: stored data must show at once. A database read, still counted above.
-      const stored = store.getData(id, source);
+      // Not cached: stored data must show at once. A database read, still counted above. The version's own data.
+      const stored = store.getData(id, source, version);
       return stored ? { ok: true, data: stored.data, fetchedAt: stored.storedAt } : fail(`No data stored yet for "${source}". A RefreshButton, or asking the agent, has it fetched and stored.`);
+    }
+    if (declared.kind === "history") {
+      // Not cached: a new point must show at once. The recorded source's run is cached and limited as its own.
+      const base = dashboard.sources.find((s) => s.name === declared.of);
+      if (base === undefined || base.kind === "history") return fail(`"${source}" records "${declared.of}", which is not a source it can record in version ${version}.`);
+      const answer = await sourceRun({ id, version, source: declared.of, args: {} });
+      const series = JSON.stringify([base, declared.value ?? null]); // another declaration starts another series
+      const value = answer.ok ? pickValue(answer.data, declared.value) : null;
+      if (answer.ok && value !== null) store.addPoint(id, series, answer.fetchedAt, value, declared.every ?? HISTORY_EVERY, declared.keep ?? HISTORY_KEEP);
+      const label = (at: number) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const points = store.points(id, series).map((p) => ({ at: p.at, label: label(p.at), value: p.value }));
+      const error = answer.ok ? (value === null ? `"${declared.of}" has no number${declared.value ? ` at ${declared.value}` : ""}.` : null) : answer.error;
+      return { ok: true, data: { points, latest: points.at(-1)?.value ?? null, error }, fetchedAt: answer.ok ? answer.fetchedAt : Date.now() };
     }
     const work =
       declared.kind === "mcp"

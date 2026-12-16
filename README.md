@@ -63,6 +63,7 @@ A dashboard declares named, read-only sources and reads each with a `Query` stat
 - a read-only tool of an MCP server you added on the Connections page;
 - a GET request to a web API you added there, with its token and headers;
 - a script you read and approved, run on your machine;
+- the history of a number from another source, for a trend that source cannot give;
 - data the agent fetches and stores, when nothing else reaches it ("Refresh asks the agent").
 
 All but the last refresh by themselves, every 10 seconds at the shortest, and pause while the tab is hidden. `Freshness` shows when a source last answered; `RefreshButton` refreshes now. See [docs/data-sources.md](docs/data-sources.md), [docs/connections.md](docs/connections.md) and [docs/scripts.md](docs/scripts.md).
@@ -290,7 +291,7 @@ The full list is [docs/limits.md](docs/limits.md). The main ones:
 - Windows and Linux secure stores are checked only by the exact commands they would run. Scripts are not supported on Windows.
 - Approving and then running a script was never clicked through in the real app; it is covered by tests.
 - Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), refreshing while no one has it open, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, clicking a library chart or table row.
-- Only the newest 100 versions of a dashboard are kept; a restored version shows the latest stored agent data, which is not versioned.
+- Only the newest 100 versions of a dashboard are kept. A history source records only while the dashboard is open, so its trend has gaps.
 - An approved script is not sandboxed, an MCP server's read-only mark is its own claim, and an agent allowed to run shell commands can do what the Dashboards page does.
 - No capture of real network traffic was made; the no-network claims come from tests.
 

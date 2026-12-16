@@ -13,7 +13,7 @@ import { createLibrary, type Library } from "@openuidev/react-lang";
 import { ThemeProvider, componentGroups, examples, promptOptions } from "@openuidev/dashboard-library";
 // With their extension: `npm run generate` runs this file in plain Node, which needs one.
 import { CARD_LOOKS, FONTS, PRESET_NAMES } from "../shared.ts";
-import { MAX_AGENT_BYTES, MAX_MCP_ARGS, MAX_SCRIPT_CODE, MAX_SCRIPT_OUTPUT, MAX_SOURCES, MIN_REFRESH_SECONDS, RUNNERS, SCRIPT_MIN_REFRESH_SECONDS, SCRIPT_TIMEOUT_MS } from "../server/sources.ts";
+import { HISTORY_EVERY, HISTORY_KEEP, MAX_AGENT_BYTES, MAX_HISTORY, MAX_MCP_ARGS, MAX_SCRIPT_CODE, MAX_SCRIPT_OUTPUT, MAX_SOURCES, MIN_REFRESH_SECONDS, RUNNERS, SCRIPT_MIN_REFRESH_SECONDS, SCRIPT_TIMEOUT_MS } from "../server/sources.ts";
 
 const CORE = ["Dashboard", "Section", "Row", "Card"];
 
@@ -339,6 +339,7 @@ A dashboard can load its data instead of having it written in. Declare its sourc
 - script: a script the user approved, for data nothing else reaches (topic scripts).
 - mcp: a read-only tool of an MCP connection the user added and confirmed on the plugin's Connections page (topic mcp). You cannot add or change a connection: when none serves the data, use an agent source or a script source.
 - api: a GET under the address of a web API connection the user added there (topic mcp).
+- history: a number from another of the dashboard's sources over time, for a trend that source cannot give: {name: "failingTrend", kind: "history", of: "pr", value: "checks.failed", every: 600}. value is a dotted path to a number in that source's answer (a list counts as its length; left out, the answer itself). Each time that source answers while the dashboard is open, one point is kept, at most one every ${HISTORY_EVERY} s by default (every), the newest ${HISTORY_KEEP} by default (keep, at most ${MAX_HISTORY}). Nothing is recorded while no one has it open, so there are gaps. It answers {points: [{at, label, value}], latest, error}: TimeSeries(trend.points.label, [Series("Failing checks", trend.points.value)]). Agent data is kept per version too, so an old version shows the data it had.
 
 Read a source with its own top-level statement: name = Query("source", {args}, {defaults}, seconds). defaults is what shows until the first answer, in the result's shape with empty lists and no made-up numbers ({rows: []}). seconds is optional and written in: leave it out to load on open and whenever a $variable in args changes, or give at least ${MIN_REFRESH_SECONDS} to reload on a timer too. Read fields with a pluck and the built-ins: orders.rows.total, @Sum(orders.rows.total). A failing source shows a notice and keeps its defaults.
 

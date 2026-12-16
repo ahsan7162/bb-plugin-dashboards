@@ -235,6 +235,84 @@ describe("agent source", () => {
     expect(stored.text).toBe(`Stored data for incidents in dashboard ${host.id}; still version 1, no new version. Open panels show it now; no card is needed.`);
     expect(await host.run({ id: host.id, version: 1, source: "incidents", args: {} })).toEqual({ ok: true, data: { rows: [{ id: "INC-31", severity: "high" }] }, fetchedAt: Date.parse("2026-01-01T09:00:00Z") });
   });
+
+  test("each version shows the data stored while it was the latest; a restore and the latest show the newest; delete removes it all", async () => {
+    const host = await withSources({}, [{ name: "incidents", kind: "agent" }]);
+    const rows = async (version: number) => ((await host.run({ id: host.id, version, source: "incidents", args: {} })) as { data: { rows: string[] } }).data.rows;
+    await host.save({ id: host.id, data: { incidents: { rows: ["v1 data"] } } });
+    await host.save({ id: host.id, patch: `main = Section("Live", [])\nincidents = null` }); // version 2: no data stored while it is the latest
+    await host.save({ id: host.id, program: reading("incidents") }); // version 3
+    await host.save({ id: host.id, data: { incidents: { rows: ["v3 data"] } } });
+    await host.save({ id: host.id, data: { incidents: { rows: ["v3 newer"] } } });
+    expect(await rows(1)).toEqual(["v1 data"]);
+    expect(await rows(3)).toEqual(["v3 newer"]);
+    expect(await host.rpc("restore", { id: host.id, version: 1 })).toEqual({ ok: true, version: 4 });
+    expect(await rows(4)).toEqual(["v3 newer"]); // agent data is fetched, not part of the layout a restore brings back
+    expect(await rows(1)).toEqual(["v1 data"]);
+    await host.rpc("delete", { id: host.id });
+    expect(host.db().prepare("SELECT COUNT(*) AS n FROM agent_data_versions").get()).toEqual({ n: 0 });
+  });
+
+  test(`past the kept versions, only the data the oldest kept version reads is kept`, async () => {
+    const host = await withSources({}, [{ name: "incidents", kind: "agent" }]);
+    await host.save({ id: host.id, data: { incidents: { rows: ["one"] } } });
+    await host.save({ id: host.id, title: "Corner shop 2" }); // version 2
+    await host.save({ id: host.id, data: { incidents: { rows: ["two"] } } });
+    for (let n = 3; n <= 105; n++) await host.save({ id: host.id, title: `Corner shop ${n}` }); // keeps 6 to 105
+    expect(host.db().prepare("SELECT version FROM agent_data_versions").all()).toEqual([{ version: 2 }]);
+    expect(((await host.run({ id: host.id, version: 6, source: "incidents", args: {} })) as { data: unknown }).data).toEqual({ rows: ["two"] });
+  });
+});
+
+describe("history source", () => {
+  const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON };
+  const program = `root = Dashboard([main])\ntrend = Query("trend", {}, {points: []})\nmain = Section("Trend", [Row([Card("Orders over time", [TimeSeries(trend.points.label, [Series("Orders", trend.points.value)])])])])`;
+  const sources = [{ name: "orders", kind: "file", path: "data/orders.json" }, { name: "trend", kind: "history", of: "orders", value: "rows", every: 60, keep: 3 }];
+
+  test("records the number (a list's length) when its source answers, at most one point per every seconds, keeping the newest", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));
+    const host = await startHost(load, files);
+    const { id } = await host.save({ title: "Trend", program, sources });
+    const trend = async () => (await host.run({ id, version: 1, source: "trend", args: {} })) as { ok: true; data: { points: { at: number; label: string; value: number }[]; latest: number | null; error: string | null } };
+    expect((await trend()).data).toEqual({ points: [{ at: Date.parse("2026-01-01T09:00:00Z"), label: expect.any(String), value: 1 }], latest: 1, error: null });
+    vi.setSystemTime(Date.now() + 30_000); // a new answer, but within every: no point
+    expect((await trend()).data.points).toHaveLength(1);
+    for (let i = 2; i <= 5; i++) {
+      host.files[`${FOLDER}/data/orders.json`] = JSON.stringify({ rows: Array.from({ length: i }, (_, n) => ({ id: n })) });
+      vi.setSystemTime(Date.now() + 60_000);
+      await trend();
+    }
+    const { data } = await trend();
+    expect(data.points.map((p) => p.value)).toEqual([3, 4, 5]); // keep: 3
+    expect(data.latest).toBe(5);
+  });
+
+  test("a failing source keeps the points and says why; a missing number adds none; another declaration is another series", async () => {
+    const host = await startHost(load, files);
+    const { id } = await host.save({ title: "Trend", program, sources });
+    await host.run({ id, version: 1, source: "trend", args: {} });
+    delete host.files[`${FOLDER}/data/orders.json`];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 120_000);
+    const failing = (await host.run({ id, version: 1, source: "trend", args: {} })) as { ok: true; data: { points: unknown[]; error: string } };
+    expect(failing.data.points).toHaveLength(1);
+    expect(failing.data.error).toContain("was not found");
+    host.files[`${FOLDER}/data/orders.json`] = ORDERS_JSON;
+    const { id: other } = await host.save({ id, sources: [sources[0], { ...sources[1], value: "missing" }] });
+    vi.setSystemTime(Date.now() + 120_000);
+    const none = (await host.run({ id: other!, version: 2, source: "trend", args: {} })) as { ok: true; data: { points: unknown[]; error: string } };
+    expect(none.data).toEqual({ points: [], latest: null, error: '"orders" has no number at missing.' });
+  });
+
+  test("the save check: of names a declared source that is not a history source", async () => {
+    const host = await startHost(load, files);
+    const refused = async (list: unknown[], message: string) => expect((await host.save({ title: "Trend", program, sources: list })).text).toContain(message);
+    await refused([{ name: "trend", kind: "history", of: "orders" }], 'Source trend: "orders" is not a declared source');
+    await refused([sources[0], { name: "trend", kind: "history", of: "again" }, { name: "again", kind: "history", of: "orders" }], 'Source trend: "again" is a history source itself');
+    await refused([sources[0], { ...sources[1], every: 5 }], "sources.1.every");
+    expect((await host.call("dashboard_sources", { kind: "history" })).text).toContain("there is nothing to run on its own");
+  });
 });
 
 describe("source_run", () => {

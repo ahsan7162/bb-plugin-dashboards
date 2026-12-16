@@ -172,7 +172,13 @@ function dataProblems(data: Record<string, unknown>, sources: readonly Source[])
 function sourceProblems(sources: readonly Source[]): string[] {
   const names = sources.map((s) => s.name);
   const twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
-  return twice.length > 0 ? [`Source names must be unique; declared more than once: ${twice.join(", ")}.`] : [];
+  const history = sources.flatMap((s) => {
+    if (s.kind !== "history") return [];
+    const of = sources.find((o) => o.name === s.of);
+    if (of === undefined) return [`Source ${s.name}: "${s.of}" is not a declared source; a history source records one of this dashboard's own.`];
+    return of.kind === "history" ? [`Source ${s.name}: "${s.of}" is a history source itself; record the source it reads.`] : [];
+  });
+  return [...(twice.length > 0 ? [`Source names must be unique; declared more than once: ${twice.join(", ")}.`] : []), ...history];
 }
 
 /** An mcp source must name an MCP connection and one of its confirmed read-only tools; an api source a web API connection. */
@@ -397,6 +403,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         return answer(`${describeConnections(connections.list())}\n\n${SOURCES_HELP}`, "Call with kind for one kind, or with connection for one connection's tools.");
       }
       if (kind === "agent") return answer("An agent source holds what you store with dashboard_save data; there is nothing to run. Fetch the data with your own tools and look at it there.", "");
+      if (kind === "history") return answer("A history source records a number from another declared source while the dashboard is open; there is nothing to run on its own. Try the source it records, and pick the path to its number from that answer.", "");
       if (kind === "script") {
         if (path !== undefined || root !== undefined || args !== undefined) return error("A script source is never run from here; declare it in dashboard_save's sources.");
         return answer(`${SOURCES_HELP.split("\n").find((l) => l.startsWith("- script"))}\ndashboard_sources never runs a script, and neither does dashboard_save: a script runs only from the panel, after the user approved it there. ${NEVER_APPROVE}`, "");
