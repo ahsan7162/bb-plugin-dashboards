@@ -30,6 +30,7 @@ import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
 import { fileName, snapshotHtml } from "./export";
+import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
@@ -300,6 +301,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   }, [waitingKey, live, queries]);
 
   useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font); // a bundled typeface loads the first time a dashboard names it
+  useDashboardCss(id, dashboard?.theme?.css); // scoped to the content element below, never the header or bb's controls
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {
@@ -567,7 +569,13 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
         // the same toolProvider, so nothing restarts and no data is fetched again.
           <div className="relative" data-bbd-view="" data-bbd-look={theme?.look ?? preset?.look}>
             {/* Edit mode toggles attributes here and adds the layer beside it: the Renderer is not remounted. */}
-            <div ref={content} inert={editing} data-editing={editing ? "" : undefined}>
+            <div
+              ref={content}
+              inert={editing}
+              data-editing={editing ? "" : undefined}
+              data-bbd-css={theme?.css ? id : undefined} // the scope of the dashboard's own CSS (ui/css.ts)
+              style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined} // nothing in it paints outside it
+            >
               <PartsContext.Provider value={parts}>
                 <LiveContext.Provider value={live}>
                   <Renderer

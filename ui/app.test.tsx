@@ -225,6 +225,20 @@ describe("a look of its own", () => {
     expect([view.style.getPropertyValue("--bbd-df"), view.style.getPropertyValue("--bbd-dw"), view.style.getPropertyValue("--bbd-ds")]).toEqual(['"bbd Archivo", system-ui, sans-serif', "900", "125%"]);
   });
 
+  test("its own CSS goes into the page scoped to the content, which is contained; the header is outside it", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Styled", program: PROGRAM, theme: { css: ".bbd-root { letter-spacing: 0.01em }" } });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Today");
+    const style = document.head.querySelector<HTMLStyleElement>(`style[data-bbd-css-for="${id}"]`)!;
+    expect(style.textContent).toContain(`@scope ([data-bbd-css="${id}"]){.bbd-root { letter-spacing: 0.01em; }}`);
+    const scope = slot.container.querySelector<HTMLElement>(`[data-bbd-css="${id}"]`)!;
+    expect([scope.style.contain, scope.style.isolation]).toEqual(["paint", "isolate"]);
+    expect(scope.contains(slot.container.querySelector("header"))).toBe(false);
+    slot.lifecycle.unmount();
+    expect(document.head.querySelector(`style[data-bbd-css-for="${id}"]`)).toBeNull(); // gone with its view
+  });
+
   test("without a look of its own the view stays on bb's page", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Plain", program: PROGRAM, theme: { light: { accent: "#1f6f43" } } });

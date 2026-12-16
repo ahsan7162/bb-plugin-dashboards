@@ -10,6 +10,23 @@ const cssValue = z
   .regex(/^(?!.*url\()[#%(),./\w\s-]{1,120}$/i, "a CSS colour, length or shadow: letters, digits, spaces and #%(),./- only, no url()");
 const tokens = z.partialRecord(z.enum(THEME_TOKENS), cssValue);
 const font = z.enum(Object.keys(FONTS) as [FontChoice, ...FontChoice[]]);
+
+export const MAX_CSS = 20_000;
+const AT_RULES = ["media", "container", "supports", "keyframes"];
+/**
+ * What a dashboard's own CSS may not hold, as sentences for the agent. It goes into bb's document (scoped
+ * and contained by ui/css.ts, which checks again after the browser parses it), so nothing in it may load,
+ * hide what it loads behind an escape, or be a global rule (a font, a layer, an import).
+ */
+export function cssProblems(css: string): string[] {
+  const problems: string[] = [];
+  if (/url\s*\(|image-set\s*\(|image\s*\(|src\s*\(|expression\s*\(/i.test(css)) problems.push("nothing that loads: no url(), image(), image-set() or src(); use gradients, colours and the bundled fonts");
+  if (css.includes("\\")) problems.push("no backslash: escapes could hide what the CSS loads");
+  if (css.includes("<")) problems.push("no <");
+  const atRules = [...new Set([...css.matchAll(/@([a-z-]+)/gi)].map((m) => m[1]!.toLowerCase()))].filter((name) => !AT_RULES.includes(name));
+  if (atRules.length > 0) problems.push(`only @media, @container, @supports and @keyframes; not @${atRules.join(", @")}`);
+  return problems;
+}
 const names = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
 export const themeSchema = z
@@ -34,6 +51,13 @@ export const themeSchema = z
       .strict()
       .optional()
       .describe("Titles and big numbers: font, weight 100-900, width (condensed, normal, wide, extra-wide), case and tracking (tight, normal, wide)"),
+    css: z
+      .string()
+      .min(1)
+      .max(MAX_CSS)
+      .superRefine((css, ctx) => cssProblems(css).forEach((message) => ctx.addIssue({ code: "custom", message })))
+      .optional()
+      .describe("The dashboard's own CSS, scoped to its content: style rules, @media, @container, @supports and @keyframes; nothing that loads"),
   })
   .strict();
 

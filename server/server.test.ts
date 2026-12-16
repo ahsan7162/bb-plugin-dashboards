@@ -109,6 +109,10 @@ describe.each(builds)("%s", (_, load) => {
     expect(await read()).toEqual(own);
     await refused({ display: { weight: 450 } }, /theme.display.weight/);
     await refused({ mode: "dim" }, /theme.mode: .*"light"\|"dark"/);
+    await refused({ css: ".a { background: url(https://example.com/x.png) }" }, /theme.css: nothing that loads/);
+    await refused({ css: "@import 'x';" }, /theme.css: only @media, @container, @supports and @keyframes; not @import/);
+    await save({ id, program: PROGRAM, theme: { css: ".bbd-root { gap: 2px }" } });
+    expect(await read()).toEqual({ css: ".bbd-root { gap: 2px }" });
   });
 
   test("a wrong shape anywhere is refused with every problem, before the program is looked at", async () => {

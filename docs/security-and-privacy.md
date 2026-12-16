@@ -115,3 +115,13 @@ The plugin itself never sets any of these variables.
 - [connections.md](connections.md): the read-only tool filter and where tokens live.
 - [architecture.md](architecture.md): how the parts fit together.
 - [development.md](development.md#release-checklist): the privacy check before each release.
+
+## A dashboard's own CSS
+
+A theme's `css` is written by the agent and goes into bb's own document, so it is held in three ways.
+
+- **Refused at save** (`server/theme.ts`): anything that loads (`url(`, `image(`, `image-set(`, `src(`), any backslash (an escape could hide `url(`), any `<`, and every at-rule but `@media`, `@container`, `@supports` and `@keyframes`. Nothing is stored.
+- **Parsed apart in the browser** (`ui/css.ts`): the panel parses the CSS in a sheet of its own (`CSSStyleSheet.replaceSync`), so a stray `}` cannot end anything. It keeps only style rules and those four at-rules, renames every keyframes name to one of the dashboard's own (`bbu-<id>-<name>`) so none replaces bb's, wraps the rest in `@scope ([data-bbd-css="<id>"])`, and checks the result again for anything that loads; if it finds any, nothing is applied.
+- **Contained on the page**: the scope is the dashboard's content element only, which has `contain: paint` and `isolation: isolate`. A rule there cannot reach the header, the Edit, Colours and Export controls, the script badge or dialog, or bb: a selector for `body`, a sibling of the content, or `:root` finds nothing, and even a `position: fixed` overlay is clipped to the dashboard's own area. Under reduced motion it animates nothing.
+
+Inside its own area a dashboard's CSS can restyle or cover its own content, as the program itself always could.
