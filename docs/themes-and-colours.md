@@ -8,7 +8,7 @@ A dashboard's look comes from three layers. By default it follows bb's own theme
 
 ## Under every layer: the plugin's skin
 
-Every dashboard starts from a few token values of the plugin's own (`SKIN` in `shared.ts`), under bb's mapping, a preset, the theme and the viewer's colours, so any of them can change these: `barInk`, `texInk` and `areaDot` are 0, so bars and donut rings are solid colour with no texture; `areaWash` is 0.22 in light mode and 0.32 in dark, a clear gradient under an area line; `shadow` sets cards off the page. Its CSS (`ui/components/styles.css`) makes a section's title a heading with a short tick in the first two chart colours, in place of the library's grey band, and lights each card from the top; a card look replaces that light.
+Every dashboard starts from a few token values of the plugin's own (`SKIN` in `shared.ts`), under bb's mapping, a preset, the theme and the viewer's colours, so any of them can change these: `barInk` and `areaDot` are 0, so bars and area fills have no dots (donut, treemap and segment slices keep the library's texture, which tells neighbouring colours apart for colour-blind viewers); `areaWash` is 0.22 in light mode and 0.32 in dark, a clear gradient under an area line; `shadow` sets cards off the page. Its CSS (`ui/components/styles.css`) makes a section's title a heading with a short tick in the first two chart colours, in place of the library's grey band, and lights each card from the top; a card look replaces that light.
 
 ## Layer 1: bb's theme (the default)
 
