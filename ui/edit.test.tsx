@@ -124,7 +124,7 @@ describe("the Edit toggle", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  test("Edit, Colours and the version list sit together in one group, in that order, in one shared box, pressed or not", async () => {
+  test("Edit, Colours, What changed and the version list sit together in one group, in that order, in one shared box, pressed or not", async () => {
     const host = await setup();
     const onPage = () => renderSlot({ component: DashboardsPage }, { subPath: host.id }, { rpc: host.rpc, sdk: { threads: { send, list: async () => [] as never } } });
     for (const render of [() => inTab(host), onPage]) {
@@ -132,7 +132,7 @@ describe("the Edit toggle", () => {
       await slot.findByText("Revenue by week");
       const group = slot.getByRole("group", { name: "View controls" });
       const controls = Array.from(group.querySelectorAll("button, select"));
-      expect(controls).toEqual([editButton(slot), slot.getByRole("button", { name: "Colours" }), slot.getByLabelText("Version")]);
+      expect(controls).toEqual([editButton(slot), slot.getByRole("button", { name: "Colours" }), slot.getByRole("button", { name: "What changed" }), slot.getByLabelText("Version")]);
       for (const control of controls) expect(control.className.startsWith(`${CONTROL}`)).toBe(true);
       expect(group.parentElement!.tagName).toBe("HEADER");
       const before = editButton(slot).className;

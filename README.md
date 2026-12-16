@@ -50,7 +50,7 @@ The agent's reply holds a small `bb-dashboard` block with the dashboard's id, wh
 
 ### Changing a dashboard by prompt, and versions
 
-Ask "add a chart by region", "make it dark green" or "mark the third task Done". The agent reads the current program with `dashboard_get` and saves a patch of only the new or changed statements; the plugin merges it, checks the whole program again and saves the next version. The newest 100 versions are kept. Each can be viewed, read-only, from the header's version list, and restored as the new latest version. Your filter choices survive a new version. See [docs/editing.md](docs/editing.md).
+Ask "add a chart by region", "make it dark green" or "mark the third task Done". The agent reads the current program with `dashboard_get` and saves a patch of only the new or changed statements; the plugin merges it, checks the whole program again and saves the next version. The newest 100 versions are kept. Each can be viewed, read-only, from the header's version list, compared with the version before it ("What changed"), and restored as the new latest version. Your filter choices survive a new version. See [docs/editing.md](docs/editing.md).
 
 <img width="3200" height="2000" alt="03-versions" src="https://github.com/user-attachments/assets/e2bac3ff-a584-44c5-9027-4e8d4b36f989" />
 

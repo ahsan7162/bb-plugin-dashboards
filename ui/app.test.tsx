@@ -287,6 +287,28 @@ describe("versions", () => {
     expect(await slot.findByText("Version four")).toBeTruthy();
   });
 
+  test("What changed shows the statements, theme and sources a version changed from the one before it", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
+    await save({ id, patch: card2("Version two"), theme: { light: { accent: "#1f6f43" } }, sources: [{ name: "incidents", kind: "agent" }] });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Version two");
+    fireEvent.click(slot.getByRole("button", { name: "What changed" }));
+    const changes = await slot.findByRole("region", { name: "What version 2 changed" });
+    expect(await within(changes).findByText("Version 2 against version 1")).toBeTruthy();
+    const lines = within(changes).getByLabelText("Changed statements").textContent!;
+    expect(lines).toContain(`- main = Section("Orders", [Row([Card("Today"`);
+    expect(lines).toContain(`+ ${card2("Version two")}`);
+    expect(lines).not.toContain("root = Dashboard"); // unchanged lines are left out
+    expect(changes.textContent).toContain("The theme changed.");
+    expect(changes.textContent).toContain("New sources: incidents");
+
+    select(slot, "1"); // the oldest kept version has nothing before it
+    await slot.findByText("Version 1 of 2, read-only.");
+    expect((slot.getByRole("button", { name: "What changed" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(slot.queryByRole("region", { name: /What version/ })).toBeNull();
+  });
+
   test("Restore this version saves the old one as the latest, and the view follows it", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Corner shop sales", program: PROGRAM });

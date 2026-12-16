@@ -25,6 +25,7 @@ A save that only stores data for agent sources (`id` and `data`) adds no version
 
 - Every successful save that changes the program, title, theme or sources adds a version, numbered from 1. The newest 100 are kept: a save past that deletes the oldest, for good. Numbers go on from the highest and are never reused.
 - The header's version list shows "Latest: version N" and every earlier kept version with the time it was saved.
+- "What changed", in the header, compares the shown version with the kept version before it: the statements it changed (removed lines with `-`, new ones with `+`; a program has one statement per line), and whether the theme changed and which sources it added or took out. It is off on the oldest kept version, which has nothing before it.
 - A view on the latest version moves to a new version as soon as it is saved. It keeps your filter choices and live state, so the dashboard does not start over.
 - An older version opens read-only, with a line "Version 2 of 4, read-only", a "Back to latest" button and a "Restore this version" button. It notes when a newer version was saved while you were looking. If a save deletes the version you are looking at, the view moves to the latest and says so. On an old version:
   - its own declared sources still load, so it shows its data as that version read it;

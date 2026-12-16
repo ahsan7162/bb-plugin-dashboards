@@ -1,7 +1,7 @@
 // A dashboard's view, shared by its side-panel tab and the Dashboards page: loads the dashboard over RPC,
 // reloads on its realtime ping and after a reconnect (pings are not replayed), and renders the program
 // with OpenUI's Renderer in bb's colours or the dashboard's own theme. It also holds the version
-// switcher and restoring an old version, the user's remembered $variable values (in this browser only), the two agent actions and
+// switcher, what each version changed from the one before it, restoring an old version, the user's remembered $variable values (in this browser only), the two agent actions and
 // live data from the dashboard's declared sources (ui/live.tsx), paused while the tab is hidden, and its
 // script sources' approval, secrets and "Runs a script" badge (ui/scripts.tsx). A script source runs
 // only while the user's approval matches it; until then the rest of the dashboard works without it.
@@ -29,7 +29,7 @@ import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColou
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
-import { ScriptBadge, ScriptDialog, ScriptNotices } from "./scripts";
+import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 export const DASHBOARD_TAB = { id: "dashboard", context: { kind: "thread" }, availability: "action" } as const;
 
@@ -161,6 +161,7 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
   const latest = useRef(0); // only the newest request may set state
   const pinnedVersion = pinned?.version;
   const [editing, setEditing] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [parts] = useState(createParts); // the dashboard's parts, for Edit mode; kept whether or not it is on
   const content = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -221,6 +222,7 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
     return { declared: parsed.stateDeclarations, queries };
   }, [program]);
   const run = useCallback((input: RunInput) => rpc.current.call("source_run", input), []);
+  const readVersion = useCallback((version: number) => rpc.current.call("read", { id, version }), [id]);
   const shownVersion = dashboard?.version;
   const hasScripts = (dashboard?.sources ?? []).some((s) => s.kind === "script");
   const loadScripts = useCallback(async () => {
@@ -277,6 +279,7 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
   }
 
   const newest = versions[0]?.version ?? dashboard.version;
+  const before = versions.find((v) => v.version < dashboard.version)?.version; // the kept version before the shown one
   const shown = dashboard.version === (pinned?.version ?? newest); // false for a moment after switching
   const theme = dashboard.theme;
   const preset = theme?.preset ? PRESETS[theme.preset] : undefined; // under the theme's own tokens, font and look
@@ -401,6 +404,16 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
             Edit
           </button>
           <ColourControl choices={colours} onChange={chooseColours} />
+          <button
+            type="button"
+            className={`${CONTROL} aria-pressed:bg-accent`}
+            aria-pressed={comparing}
+            disabled={before === undefined}
+            title={before === undefined ? "This is the oldest kept version" : `What version ${dashboard.version} changed from version ${before}`}
+            onClick={() => setComparing(!comparing)}
+          >
+            What changed
+          </button>
           <select
             aria-label="Version"
             className={`${CONTROL} bg-background text-foreground`} // its own fill: the native list takes it
@@ -434,6 +447,7 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
           </button>
         </div>
       )}
+      {comparing && before !== undefined && <VersionChanges key={`${before}-${dashboard.version}`} read={readVersion} before={before} shown={dashboard} />}
       {error && <p className="pb-2 text-xs text-destructive" role="status">Could not refresh: {error}</p>}
       {notice && <p className="pb-2 text-xs text-muted-foreground" role="status">{notice}</p>}
       {/* Always there, so screen readers announce the change when Edit mode starts. */}
@@ -521,5 +535,45 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
         <p className="text-sm text-muted-foreground">Loading…</p>
       )}
     </div>
+  );
+}
+
+/** What `shown` changed from the kept version `before`: its program's changed lines (one statement per line), and whether the theme and sources changed. */
+function VersionChanges({ read, before, shown }: { read: (version: number) => Promise<{ dashboard: Dashboard | null }>; before: number; shown: Dashboard }) {
+  const [old, setOld] = useState<Dashboard | null | string | undefined>(undefined); // a string: why it could not be read
+  useEffect(() => {
+    read(before).then(
+      (r) => setOld(r.dashboard ?? `Version ${before} is no longer kept.`),
+      (cause: unknown) => setOld(failed(cause).error),
+    );
+  }, [read, before]);
+  const box = "mb-2 space-y-1 rounded-md border border-border px-2 py-1 text-xs text-foreground";
+  if (old === undefined) return <p className={box}>Comparing with version {before}…</p>;
+  if (typeof old === "string" || old === null) return <p className={box} role="status">Could not compare: {old}</p>;
+  const lines = lineDiff(old.program, shown.program).flatMap((l, i) => (l.kind === " " ? [] : [{ ...l, key: i }]));
+  const names = (d: Dashboard) => d.sources.map((s) => s.name);
+  const added = names(shown).filter((n) => !names(old).includes(n));
+  const removed = names(old).filter((n) => !names(shown).includes(n));
+  const theme = JSON.stringify(old.theme) !== JSON.stringify(shown.theme);
+  return (
+    <section aria-label={`What version ${shown.version} changed`} className={box}>
+      <p className="font-medium">
+        Version {shown.version} against version {before}
+      </p>
+      {lines.length === 0 && !theme && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
+      {theme && <p>The theme changed.</p>}
+      {added.length > 0 && <p>New sources: <span className="font-mono">{added.join(", ")}</span></p>}
+      {removed.length > 0 && <p>Sources taken out: <span className="font-mono">{removed.join(", ")}</span></p>}
+      {lines.length > 0 && (
+        <pre aria-label="Changed statements" className="max-h-64 overflow-auto rounded-md border border-border p-2 font-mono">
+          {lines.map((l) => (
+            <div key={l.key} className={l.kind === "+" ? "text-[var(--success)]" : "text-[var(--destructive-text)]"}>
+              {l.kind === "+" ? "+ " : "- "}
+              {l.text}
+            </div>
+          ))}
+        </pre>
+      )}
+    </section>
   );
 }
