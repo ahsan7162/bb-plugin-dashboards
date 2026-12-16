@@ -2230,7 +2230,7 @@
 .openui-dashboard-card:has(> .openui-dashboard-card-body .bbd-look[data-look="glass"]) {
   border-left-width: 1px;
   border-color: color-mix(in srgb, var(--openui-dashboard-ink) 12%, transparent);
-  --bbd-card: transparent;
+  --bbd-card: color-mix(in srgb, var(--openui-dashboard-surface) 62%, var(--openui-dashboard-page));
   background: color-mix(in srgb, var(--openui-dashboard-surface) 62%, transparent);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent),
@@ -2241,7 +2241,7 @@
 .openui-dashboard-card:has(> .openui-dashboard-card-body .bbd-look[data-look="gradient"]) {
   border-left-width: 1px;
   border-color: color-mix(in srgb, var(--openui-dashboard-accent) 30%, var(--openui-dashboard-border));
-  --bbd-card: transparent;
+  --bbd-card: color-mix(in srgb, var(--openui-dashboard-accent) 15%, var(--openui-dashboard-surface));
   background: linear-gradient(140deg, color-mix(in srgb, var(--openui-dashboard-accent) 22%, var(--openui-dashboard-surface)), color-mix(in srgb, var(--openui-dashboard-series-2) 10%, var(--openui-dashboard-surface)) 75%);
   box-shadow: none;
   backdrop-filter: none;
@@ -2280,7 +2280,8 @@
 /* Inside a card with a look, the look's colour is the surface: the library fills a table's pinned header
    and first column, a donut's gaps and the like with the surface, which would show as plain strips on a
    tinted card. --bbd-card is computed on the card, so the body's surface does not refer to itself. A gradient
-   or glass card has no one colour, so its parts are clear there. */
+   or glass card has no one colour: its parts take the gradient's middle, or the glass over the page, solid,
+   because a pinned table column must hide the cells that scroll under it. */
 [data-bbd-look] .openui-dashboard-card > .openui-dashboard-card-body,
 .openui-dashboard-card:has(> .openui-dashboard-card-body .bbd-look) > .openui-dashboard-card-body {
   --openui-dashboard-surface: var(--bbd-card);
