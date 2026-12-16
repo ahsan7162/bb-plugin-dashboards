@@ -117,17 +117,25 @@ const structure = componentGroups.find((g) => g.name === "Structure")!;
 const groups = componentGroups.filter((g) => g !== structure);
 const topicOf = (group: (typeof componentGroups)[number]) => group.name.toLowerCase();
 
-// The core guide's one example: static, invented data, the components every dashboard starts with.
+// The core guide's one example: static, invented data, composed the way the story order asks (a Hero and
+// Tiles lead, cards side by side, one card with a look) and saved with a preset that fits its subject.
 const CORE_EXAMPLE = `root = Dashboard([lead, trends, detail])
-lead = Section("", [Kpis([Kpi("Revenue", @Sum(revenue), "currency-compact", @Sum(previous)), Kpi("Orders", @Sum(orders), "number"), Kpi("Refunds", 12, "number", 15, "down")])])
-trends = Section("Trends", [Row([Card("Revenue by week", [TimeSeries(weeks, [Series("Revenue", revenue, previous)], "area", "currency-compact")], "two-thirds", "USD"), Card("Orders by channel", [Donut(channels, orders, "number", "Orders")], "third")])])
-detail = Section("Detail", [Row([Card("Channels", [Table([Column("Channel", channels, "primary"), Column("Orders", orders, "number", "number"), Column("Revenue", sales, "number", "currency")])], "full")])])
+lead = Section("", [Hero("Fern & Fig · March", "Revenue up on February, led by the web shop", "On track", "good", "leaf"), Tiles(["Revenue", "Orders", "Customers"], [@Sum(revenue), @Sum(orders), 412], ["wallet", "cart", "users"], "compact", [@Sum(previous), 851, 389])])
+trends = Section("Trends", [Row([Card("Revenue by week", [TimeSeries(weeks, [Series("Revenue", revenue, previous)], "area", "currency-compact")], "two-thirds", "USD", null, "gradient"), Card("Orders by channel", [Donut(channels, orders, "number", "Orders")], "third")])])
+detail = Section("Detail", [Row([Card("Channels", [Table([Column("Channel", channels, "primary"), Column("Orders", orders, "number", "number"), Column("Revenue", sales, "bar", "currency")])], "full")])])
 weeks = ["Week 1", "Week 2", "Week 3", "Week 4"]
 revenue = [8240, 8610, 8910, 9420]
 previous = [7980, 8250, 8370, 8640]
 channels = ["Web shop", "Market stall", "Wholesale"]
 orders = [590, 214, 80]
 sales = [21460, 8940, 4780]`;
+
+// The stock story order stacks a Kpis strip over full-width charts; this one asks for a designed report.
+const STOCK_STORY = "Story order: a lead Section with one Kpis strip of 3–6 headline numbers, then trends, then breakdowns, then detail tables. Don't size Kpis: the strip lays them out. A number that needs a chart beside it is a Card with a Stat.";
+const STORY = "Story order: open with what it is about, a Hero (subject, takeaway, status) over Tiles or a Kpis strip of 3–6 headline numbers (topic people), then trends, breakdowns and detail. Set cards side by side, not each full width. Reach past bars and lines (topics stat-cards, extras, more-charts), give the card that matters most a look, and pick a theme that fits the subject (topic themes). A number that needs a chart beside it is a Card with a Stat.";
+// The stock chart grouping points at groups the core guide no longer lists; the topic list below has them.
+const STOCK_GROUPS = "Charts are grouped below by the question they answer: Trends (over time), Comparison (across categories), Composition (part of a whole), Flow (between stages), Relationships (two measures or axes), Maps (by place). Pick the group by the question, then the chart.";
+const GROUPS = "Pick a chart by the question it answers: over time (trends), across categories (comparison), part of a whole (composition), between stages (flow), two measures (relationships), by place (maps).";
 
 // What the stock final checks asked for, condensed; the save check refuses a program that breaks them.
 const BEFORE_SAVE = `## Before you save
@@ -450,12 +458,17 @@ export function generate(library: Library): { server: string; skill: string } {
     "## Component Signatures\n\nArguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming.\nProps marked `$binding<type>` accept a `$variable` reference for two-way binding.\n\n### Structure",
     "## Layout components\n\nArguments marked ? are optional.",
   );
+  const designed = edit(
+    edit(edit(edit(layout, STOCK_STORY, STORY), STOCK_GROUPS, GROUPS), ": 400 for charts, 560 for tables, GeoMap and Flow, 480 for PointMap and Cohorts, 320 for summaries (Stat, KeyValues, SegmentedBar).", "."),
+    ', e.g. Card("Top sources", [Leaderboard(...)], "half", "Visitors", [ChipFilter($sourceBy, [{value: "channel", label: "Channel"}, {value: "domain", label: "Domain"}])])',
+    " (topic filters)",
+  );
   // The plugin's own components are named once, in the topic list; in Section's and Card's unions they
   // stand behind one placeholder, so the always-loaded guide does not grow with each one. The save check
   // names every allowed component when one is misplaced.
   const stockNames = new Set(componentGroups.flatMap((g) => g.components));
   const own = new Set(Object.keys(library.components).filter((name) => !stockNames.has(name)));
-  const layoutGuide = layout.replace(/\(([A-Z]\w*(?: \| [A-Z]\w*)+)\)\[\]/g, (union, members: string) => {
+  const layoutGuide = designed.replace(/\(([A-Z]\w*(?: \| [A-Z]\w*)+)\)\[\]/g, (union, members: string) => {
     const kept = members.split(" | ").filter((m) => !own.has(m));
     return kept.length === members.split(" | ").length ? union : `(${kept.join(" | ")} | ${OWN_PLACEHOLDER})[]`;
   });
@@ -481,7 +494,7 @@ export function generate(library: Library): { server: string; skill: string } {
     `## Rules\n\n${bullets(placed.guide)}`,
     SAFE,
     INLINE,
-    `## Example\n\nA static dashboard with invented data:\n${CORE_EXAMPLE}`,
+    `## Example\n\nInvented data, saved with theme {preset: "pastel"} for a plant shop:\n${CORE_EXAMPLE}`,
     BEFORE_SAVE,
     `## More components and detail\n\nGet a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"] (several per call), or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.\n${more.join("\n")}`,
   ].join("\n\n");

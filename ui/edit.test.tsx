@@ -11,7 +11,6 @@ import { fireEvent, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
-import { EXAMPLES } from "../server/generated";
 import { FOLDER, TEST_PATH, memorySecrets, startHost } from "../test/host";
 import { POPOVER, QUOTE_CAP, REQUEST_CAP, editable, placePopover } from "./edit";
 import { CONTROL } from "./colours";
@@ -272,8 +271,19 @@ describe("picking a part", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  test("the core example: each KPI tile, the chart, the donut and the table are parts of their own", async () => {
-    const host = await setup(EXAMPLES[4], {});
+  test("a Kpis strip and cards: each KPI tile, the chart, the donut and the table are parts of their own", async () => {
+    // The guide's earlier core example: a Kpis strip over a two-thirds chart, a donut and a table.
+    const program = `root = Dashboard([lead, trends, detail])
+lead = Section("", [Kpis([Kpi("Revenue", @Sum(revenue), "currency-compact", @Sum(previous)), Kpi("Orders", @Sum(orders), "number"), Kpi("Refunds", 12, "number", 15, "down")])])
+trends = Section("Trends", [Row([Card("Revenue by week", [TimeSeries(weeks, [Series("Revenue", revenue, previous)], "area", "currency-compact")], "two-thirds", "USD"), Card("Orders by channel", [Donut(channels, orders, "number", "Orders")], "third")])])
+detail = Section("Detail", [Row([Card("Channels", [Table([Column("Channel", channels, "primary"), Column("Orders", orders, "number", "number"), Column("Revenue", sales, "number", "currency")])], "full")])])
+weeks = ["Week 1", "Week 2", "Week 3", "Week 4"]
+revenue = [8240, 8610, 8910, 9420]
+previous = [7980, 8250, 8370, 8640]
+channels = ["Web shop", "Market stall", "Wholesale"]
+orders = [590, 214, 80]
+sales = [21460, 8940, 4780]`;
+    const host = await setup(program, {});
     const slot = inTab(host);
     await slot.findByText("Revenue by week");
     fireEvent.click(editButton(slot));
