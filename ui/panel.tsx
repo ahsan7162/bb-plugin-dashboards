@@ -24,7 +24,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider, type ThemeProviderProps } from "@openuidev/dashboard-library";
-import { DASHBOARD_DATA, DASHBOARD_SAVED, FONTS, PRESETS, dashboardIdFrom } from "../shared";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
@@ -524,8 +524,8 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
         // the same toolProvider, so nothing restarts and no data is fetched again.
         <ThemeProvider
           mode={look}
-          lightTheme={{ ...base, ...preset?.light, ...theme?.light, ...viewerTokens(colours, "light") }}
-          darkTheme={{ ...base, ...(preset?.dark ?? preset?.light), ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
+          lightTheme={{ ...SKIN.light, ...base, ...preset?.light, ...theme?.light, ...viewerTokens(colours, "light") }}
+          darkTheme={{ ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
         >
           <div
             className={`relative${colours.look || preset ? " rounded-md p-2" : ""}`}

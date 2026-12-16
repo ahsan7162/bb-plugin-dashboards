@@ -33,6 +33,15 @@ export const CARD_LOOKS = ["glass", "gradient", "tint", "edge", "glow"] as const
 export type CardLook = (typeof CARD_LOOKS)[number];
 
 type Tokens = Record<string, string>;
+/**
+ * The plugin's own skin, under bb's mapping, a preset, the theme and the viewer's colours: solid bars and
+ * donut rings (no texture ink), a clear gradient under area lines, and cards that sit off the page.
+ * A theme can still set any of these tokens.
+ */
+export const SKIN: { light: Tokens; dark: Tokens } = {
+  light: { barInk: "0", texInk: "0", areaDot: "0", areaWash: "0.22", shadow: "0 1px 2px rgba(15, 15, 30, 0.05), 0 12px 28px -16px rgba(15, 15, 30, 0.18)" },
+  dark: { barInk: "0", texInk: "0", areaDot: "0", areaWash: "0.32", shadow: "inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 14px 32px -18px rgba(0, 0, 0, 0.75)" },
+};
 const ramp = (s: string[]) => Object.fromEntries(s.map((c, i) => [`series${i + 1}`, c]));
 /**
  * Theme presets: whole looks in one word (theme.preset). Light tokens apply to dark mode too when a preset

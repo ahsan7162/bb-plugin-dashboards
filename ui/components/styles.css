@@ -2192,6 +2192,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Default skin: a section's title is a heading with a short tick in the first two chart colours, in place
+   of the library's grey band, and cards are lit from the top. Before the looks, which replace the background. */
+.openui-dashboard-section > .openui-dashboard-section-head {
+  padding: 10px 2px 2px;
+  border-radius: 0;
+  background: none;
+}
+.openui-dashboard-section > .openui-dashboard-section-head > .openui-dashboard-section-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.openui-dashboard-section-title::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(var(--openui-dashboard-series-1), var(--openui-dashboard-series-2));
+}
+.bbd-root .openui-dashboard-card {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--openui-dashboard-ink) 2.5%, transparent), transparent 140px);
+}
+
 /* Card looks (layout.tsx): a card's own look (the hidden .bbd-look marker in its body; descendant, since
    the library wraps the body's content while a query reloads, and no card holds another) or
    every card's (data-bbd-look on the view, from theme.look or the preset). Each look sets the same four
