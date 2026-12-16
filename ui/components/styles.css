@@ -2557,7 +2557,8 @@
 
 /* A dashboard with a look of its own (ui/panel.tsx: a preset, a fixed mode, its own page colour, or the
    viewer's Colours look): its page fills the view, header included, in its own colours. Only the header's
-   own triggers take them; bb's popovers, dialogs and notices keep bb's. */
+   own triggers take them (the Colours trigger is the one with a dialog); bb's popovers, dialogs, notices and the
+   script badge, which warns, keep bb's. */
 .bbd-own {
   padding: 10px 12px 12px;
   border-radius: 8px;
@@ -2571,13 +2572,13 @@
   color: var(--openui-dashboard-ink-secondary);
 }
 .bbd-own > header [role="group"] > :is(button, select),
-.bbd-own > header [role="group"] > div > button[aria-expanded] {
+.bbd-own > header [role="group"] > div > button[aria-haspopup="dialog"] {
   border-color: var(--openui-dashboard-border-strong);
   background-color: transparent;
   color: var(--openui-dashboard-ink);
 }
 .bbd-own > header [role="group"] > :is(button, select):is(:hover, [aria-pressed="true"]):not(:disabled),
-.bbd-own > header [role="group"] > div > button[aria-expanded]:is(:hover, [aria-expanded="true"]) {
+.bbd-own > header [role="group"] > div > button[aria-haspopup="dialog"]:is(:hover, [aria-expanded="true"]) {
   background-color: color-mix(in srgb, var(--openui-dashboard-ink) 10%, transparent);
 }
 

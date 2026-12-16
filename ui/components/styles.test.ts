@@ -46,3 +46,10 @@ test("shipped: dist/app.css has the components' classes and the reduced-motion b
   expect(rule?.[1]).toMatch(/animation:\s*none\s*!important/);
   expect(rule?.[1]).toMatch(/transition:\s*none\s*!important/);
 });
+
+test("an own look restyles only the header's own triggers, never the script badge, which warns", () => {
+  const own = source.match(/[^}]*\.bbd-own[^{]*\{/g)!.join("\n");
+  expect(own).not.toMatch(/button\[aria-expanded\]/); // the badge's trigger is a div > button[aria-expanded]
+  expect(own).toMatch(/> div > button\[aria-haspopup="dialog"\]/); // the Colours trigger only
+  expect(readFileSync(new URL("../scripts.tsx", import.meta.url), "utf8")).not.toMatch(/aria-haspopup="dialog"/);
+});
