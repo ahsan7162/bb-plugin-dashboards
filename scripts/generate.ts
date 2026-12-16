@@ -317,16 +317,18 @@ const PRESET_HINTS: Record<string, string> = {
   mono: "black and white with one signal red, accent edges: executive summaries",
 };
 const PRESET_LIST = PRESET_NAMES.map((name) => `${name} (${PRESET_HINTS[name]})`).join(", ");
-const LAYOUT_EXAMPLE = `root = Dashboard([overview])
-overview = Section("", [Hero("Harbor app", "Week 9 · all platforms", "Healthy", "good", "rocket"), Bento([Card("Active users", [SparkCard("Weekly active", 48210, [39100, 40200, 41800, 43900, 45200, 48210], "compact", 45200)], null, null, null, "gradient"), Card("Crash-free", [LiquidGauge("Sessions without a crash", 99.2, 100, "percent", "good")], null, null, null, "glow"), Card("Today", [Rings(["Installs", "Reviews"], [820, 41], [1000, 50], "number")]), Card("Ratings", [Counter("Average rating", 4.7, {type: "number", decimals: 1, suffix: " / 5"})], null, null, null, "tint"), Card("Releases", [Timeline(["Mon", "Wed", "Fri"], ["2.4.0 to beta", "2.4.1 hotfix", "2.4.2 to the stores"], null, ["info", "warning", "good"])], null, null, null, "edge")], ["2x2", "1x2", "1x1", "1x1", "4x1"])])`;
+const LAYOUT_EXAMPLE = `root = Dashboard([overview, desk])
+overview = Section("", [Hero("Harbor app", "Week 9 · all platforms", "Healthy", "good", "rocket"), Bento([Card("Active users", [SparkCard("Weekly active", 48210, [39100, 40200, 41800, 43900, 45200, 48210], "compact", 45200)], null, null, null, "gradient"), Card("Crash-free", [LiquidGauge("Sessions without a crash", 99.2, 100, "percent", "good")], null, null, null, "glow"), Card("Today", [Rings(["Installs", "Reviews"], [820, 41], [1000, 50], "number")]), Card("Ratings", [Counter("Average rating", 4.7, {type: "number", decimals: 1, suffix: " / 5"})], null, null, null, "tint"), Card("Releases", [Timeline(["Mon", "Wed", "Fri"], ["2.4.0 to beta", "2.4.1 hotfix", "2.4.2 to the stores"], null, ["info", "warning", "good"])], null, null, null, "edge")], ["2x2", "1x2", "1x1", "1x1", "4x1"])])
+desk = Section("Support desk", [Panes([Pane([Card("Queue", [Leaderboard(["Billing", "Login", "Sync"], [41, 23, 12], "number")])], true), Pane([Card("Tickets by day", [TimeSeries(["Mon", "Tue", "Wed", "Thu", "Fri"], [Series("Tickets", [64, 58, 71, 49, 52])], "area", "number")]), Card("First reply", [Stat(42, "duration")])], false, 240)], [1, 2])])`;
 PACKS.push({
   topic: "layout",
-  title: "Layout and looks: Bento, card looks and presets",
-  summary: "cards of mixed sizes, and Card's look",
-  names: ["Bento", "Card"],
-  where: "Bento goes straight in a Section's, Tab's or Collapsible's rows and holds Cards only.",
+  title: "Layout and looks: Bento, Panes, card looks and presets",
+  summary: "mixed sizes, columns, Card's look",
+  names: ["Bento", "Panes", "Pane", "Card"],
+  where: "Bento and Panes go straight in a Section's, Tab's or Collapsible's rows. Bento holds Cards only; Panes holds Panes, and a Pane holds Cards and anything a Section holds.",
   advice: [
     'Bento: cards of mixed sizes packed on a 4-column grid, for an overview that reads like a landing page. Each span is "columns x rows"; give the most important card the biggest. Use Rows for everything else.',
+    "Panes: columns of any proportions, for an app-like layout on a wide screen (Full page): a list | its detail | a rail, as Panes([Pane([...], true), Pane([...]), Pane([...])], [3, 5, 3]). A sticky Pane stays in view while a long one beside it scrolls. Each Pane stacks its own Cards, so they need no Row; a Pane's height sets its chart cards' height. Below 600 px the columns stack, so in the side panel keep two columns at most.",
     'Card\'s last argument, look, sets a card apart: "glass" (frosted), "gradient" (a soft wash of the accent), "tint" (the accent\'s tint), "edge" (an accent bar on the left) or "glow" (an accent ring that glows). Keep it for the one or two cards that matter most.',
     `theme.look gives every card a look, and theme.preset restyles the whole dashboard in one word: ${PRESET_LIST}. Topic themes.`,
     "Cards enter one after another when the dashboard opens; under reduced motion they appear at once.",
@@ -493,10 +495,10 @@ export function generate(library: Library): { server: string; skill: string } {
     `- extras: ${EXTRAS.join(", ")}: dials, trackers, plans, logs and folds.`,
     ...PACKS.map((p) => `- ${p.topic}: ${p.names.join(", ")}: ${p.summary}.`),
     "- frame: Frame, your own HTML, CSS and JS for what no component can draw.",
-    "- live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.",
+    "- live-data: data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.",
     "- mcp: MCP and web API connection sources.",
     "- scripts: script sources, which only the user can approve.",
-    "- themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).",
+    "- themes: its own colours, fonts, mode, density, card look and presets (dashboard_save's theme).",
     "- guide: this text.",
   ];
   const guide = [

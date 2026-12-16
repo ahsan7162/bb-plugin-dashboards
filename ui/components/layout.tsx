@@ -87,3 +87,52 @@ export const Bento = defineComponent({
     );
   },
 });
+
+const sectionRow = dashboard.components.Section!.props.shape.rows.element;
+const PANE_HEIGHTS = [240, 320, 400, 480, 560, 640] as const;
+const isCard = (node: unknown) => typeof node === "object" && node !== null && (node as { typeName?: unknown }).typeName === "Card";
+
+/** One column of Panes: Cards and anything a Section holds, stacked; sticky keeps it in view while the others scroll. */
+export const Pane = defineComponent({
+  name: "Pane",
+  props: z.object({
+    items: z.array(z.union([Card.ref, sectionRow])),
+    sticky: z.boolean().optional(),
+    height: z.union(PANE_HEIGHTS.map((h) => z.literal(h)) as [z.ZodLiteral<240>, ...z.ZodLiteral<(typeof PANE_HEIGHTS)[number]>[]]).optional(),
+  }),
+  description:
+    "One column of Panes: Cards and anything a Section holds (Kpis, Rows, Tiles, ...), stacked top to bottom. sticky keeps it in view while the page scrolls (a list beside a long detail). height is each chart card's height in px (240 to 640; default 320); cards of numbers and text fit their content.",
+  component: ({ props, renderNode }) => (
+    <div className="bbd-pane" data-sticky={props.sticky ? "" : undefined}>
+      {list(props.items).map((item, i) =>
+        // A Card gets a library cell, as in a Row, so its chart has a height to fill.
+        isCard(item) ? (
+          <div key={i} className="openui-dashboard-cell bbd-pane-cell" style={{ "--openui-dashboard-row-h": `${props.height ?? 320}px` } as CSSProperties}>
+            {renderNode(item)}
+          </div>
+        ) : (
+          <div key={i} className="bbd-pane-cell">{renderNode(item)}</div>
+        ),
+      )}
+    </div>
+  ),
+});
+
+/** Columns of any widths side by side, for an app-like layout: a list | its detail | a rail. */
+export const Panes = defineComponent({
+  name: "Panes",
+  props: z.object({ panes: z.array(Pane.ref), sizes: z.array(z.number().min(1).max(12)).optional() }),
+  description:
+    'Columns side by side in any proportions, each a Pane of stacked cards: Panes([Pane([Card("Shoes", [...])], true), Pane([Card("Detail", [...]), Card("Prices", [...])])], [1, 2]). sizes are each column\'s share (1 to 12; default equal). Below 600 px the columns stack. It goes straight in a Section\'s, Tab\'s or Collapsible\'s rows.',
+  component: ({ props, renderNode }) => {
+    const panes = list(props.panes);
+    if (panes.length === 0) return null;
+    const sizes = list(props.sizes);
+    const columns = panes.map((_, i) => `minmax(0, ${typeof sizes[i] === "number" ? sizes[i] : 1}fr)`).join(" ");
+    return (
+      <div className="bbd-panes" style={{ "--bbd-panes": columns } as CSSProperties}>
+        {renderNode(props.panes)}
+      </div>
+    );
+  },
+});

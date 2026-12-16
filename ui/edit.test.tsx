@@ -312,6 +312,15 @@ sales = [21460, 8940, 4780]`;
     expect(sent()[0]!.text.split("\n")[1]).toBe('Target: Kpi "Orders" in Section > Kpis "Revenue / Orders / Refunds", written inline in statement lead (Kpi 2 of 3 there).');
   });
 
+  test("Panes, each Pane and the Cards in them are parts of their own", async () => {
+    const program = `root = Dashboard([main])\nmain = Section("Desk", [Panes([Pane([Card("Queue", [Stat(41)])], true), Pane([Card("First reply", [Stat(42)])])], [1, 2])])`;
+    const host = await setup(program, {});
+    const slot = inTab(host);
+    await slot.findByText("Queue");
+    fireEvent.click(editButton(slot));
+    expect(Array.from(slot.container.querySelectorAll(".bbd-spot"), (b) => b.getAttribute("aria-label"))).toEqual(['Section "Desk"', "Panes", "Pane", 'Card "Queue"', "Stat", "Pane", 'Card "First reply"', "Stat"]);
+  });
+
   test("a Frame is one part, and a click on the frame picks it", async () => {
     const program = `root = Dashboard([main])\nmain = Section("Floor", [Frame("Floor plan", "<p>T1 T2</p>", null, 120)])`;
     const host = await setup(program, {});

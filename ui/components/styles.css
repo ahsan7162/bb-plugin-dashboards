@@ -2599,3 +2599,34 @@
 [data-bbd-dt] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {
   letter-spacing: var(--bbd-dt);
 }
+
+/* Panes (layout.tsx): columns of any widths; a Pane stacks its items, and a sticky one stays in view. Below
+   600 px they stack, and nothing sticks. */
+.bbd-panes {
+  display: grid;
+  grid-template-columns: var(--bbd-panes);
+  align-items: start;
+  gap: var(--openui-dashboard-space-sm, 12px);
+}
+.bbd-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openui-dashboard-space-sm, 12px);
+  min-width: 0;
+}
+.bbd-pane[data-sticky] {
+  position: sticky;
+  top: 8px;
+}
+@container openui-dashboard (max-width: 600px) {
+  .bbd-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bbd-pane[data-sticky] {
+    position: static;
+  }
+}
+/* A Pane is narrower than the dashboard its other rules measure: four or eight Tiles go two by two there. */
+.bbd-pane .bbd-tiles:has(> :nth-child(4n):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

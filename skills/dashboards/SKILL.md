@@ -89,10 +89,10 @@ Get a signature before you use a component beyond these four: dashboard_get with
 - stat-cards: SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon: big numbers, rings and meters.
 - more-charts: Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network: hierarchies, flows, ranks and shapes.
 - people: People, Podium, Agenda, Hero, Quote, Tiles: people, banners and tiles.
-- layout: Bento, Card: cards of mixed sizes, and Card's look.
+- layout: Bento, Panes, Pane, Card: mixed sizes, columns, Card's look.
 - frame: Frame, your own HTML, CSS and JS for what no component can draw.
-- live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.
+- live-data: data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.
 - mcp: MCP and web API connection sources.
 - scripts: script sources, which only the user can approve.
-- themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).
+- themes: its own colours, fonts, mode, density, card look and presets (dashboard_save's theme).
 - guide: this text.
