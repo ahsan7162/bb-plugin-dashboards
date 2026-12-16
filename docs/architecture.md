@@ -7,7 +7,7 @@ bb Dashboards has two halves. The server half runs inside bb's server: it holds 
 ```mermaid
 flowchart LR
   U["You"] -->|"prompt"| A["Agent"]
-  A -->|"dashboard_save, dashboard_get, dashboard_sources"| S["Plugin server"]
+  A -->|"dashboard_save, dashboard_get, dashboard_list, dashboard_sources"| S["Plugin server"]
   S --> DB[("Plugin database")]
   S --> K[("OS secure store")]
   S -->|"realtime notice"| P["Side panel or Dashboards page"]

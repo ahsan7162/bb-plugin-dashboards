@@ -46,7 +46,7 @@ function section(text: string, heading: string): string {
 const PREAMBLE = [
   "A dashboard (also a report, tracker or small tool) is what the user keeps, reopens in bb's side panel and changes by asking again: one OpenUI Lang program under the Dashboard root, with its data written in or loaded from sources it declares (topic live-data).",
   "Save it with dashboard_save (title and program). The save checks the whole program; on any problem it stores nothing and lists the problems: fix them and save again. On success, put the card block it returns in your reply; it opens the dashboard.",
-  "To change a dashboard, get its program with dashboard_get and its id, then save the id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all.",
+  "To change a dashboard, get its program with dashboard_get and its id (dashboard_list finds the id by title), then save the id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all.",
 ].join("\n\n");
 
 // The stock syntax and built-in sections, condensed. generate() checks the stock text is the one this was

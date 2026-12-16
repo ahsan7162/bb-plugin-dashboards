@@ -29,7 +29,6 @@ This page collects every known limit of bb Dashboards and every part that has no
 - Using the agent's own MCP connectors. bb gives plugins no access to them, so the plugin keeps its own connections.
 - Clicking a row of a library table or a bar of a library chart. OpenUI's dashboard library does not report those clicks, so drill-down goes through the plugin's RecordList or Board and a Drawer (see [components.md](components.md)).
 - Restoring an old version from the agent. Old versions are viewed and restored in the panel; the agent's tools read only the latest version.
-- Finding a dashboard by title. The agent's tools take a dashboard's id, which is in the card block and in every message the panel sends; there is no agent tool that lists dashboards.
 - Editing a connection. Remove it and add it again.
 - Running scripts for a thread whose environment is on another machine.
 

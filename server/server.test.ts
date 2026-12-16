@@ -10,8 +10,8 @@ import { GUIDE, SIGNATURES, SKILL_NAME, TOPICS } from "./generated";
 import { saveInput, TOOL_NAMES } from "./tools";
 
 const BUNDLE = join(fileURLToPath(new URL("../", import.meta.url)), "dist/server.js");
-// Characters of each advertised tool definition (name, description, parameter schema): 893, 568 and 943 when set.
-const [CEILING_SAVE, CEILING_GET, CEILING_SOURCES, CEILING_TOTAL] = [1_000, 650, 1_000, 2_600];
+// Characters of each advertised tool definition (name, description, parameter schema): 893, 568, 943 and about 400 when set.
+const [CEILING_SAVE, CEILING_GET, CEILING_LIST, CEILING_SOURCES, CEILING_TOTAL] = [1_000, 650, 450, 1_000, 3_050];
 const builds: [string, () => Promise<Factory>][] = [
   ["server.ts", async () => (await import("../server")).default],
   ["dist/server.js", async () => (await import(/* @vite-ignore */ BUNDLE)).default],
@@ -135,6 +135,22 @@ describe.each(builds)("%s", (_, load) => {
     expect((await call("dashboard_get", { id: "0123456789ab" })).error).toBe(true);
   });
 
+  test("dashboard_list: every dashboard last changed first, narrowed by a title search", async () => {
+    const { save, call } = await startHost(load);
+    expect(await call("dashboard_list", {})).toEqual({ text: "No dashboards are saved yet.", error: false });
+    const { id: orders } = await save({ title: "Shop orders", program: PROGRAM });
+    await new Promise((resolve) => setTimeout(resolve, 5)); // a later updatedAt
+    const { id: stock } = await save({ title: "Widget stock", program: PROGRAM });
+    await save({ id: stock, patch: `main = Section("Stock", [])` });
+    const all = (await call("dashboard_list", {})).text.split("\n");
+    expect(all).toEqual([
+      expect.stringMatching(new RegExp(`^- ${stock}: "Widget stock", version 2, changed \\d{4}-`)),
+      expect.stringMatching(new RegExp(`^- ${orders}: "Shop orders", version 1, changed \\d{4}-`)),
+    ]);
+    expect((await call("dashboard_list", { search: "ORDERS" })).text).toMatch(new RegExp(`^- ${orders}: "Shop orders"`));
+    expect(await call("dashboard_list", { search: "invoices" })).toEqual({ text: 'No dashboard title contains "invoices".', error: false });
+  });
+
   // The plugin's old name for a dashboard, built from two halves so a search of the repository for it finds nothing.
   const OLD_NAME = new RegExp(["arti", "fact"].join(""), "i");
   test("nothing an agent or a person reads uses the old name for a dashboard: the skill, the guide, every topic, the tools and the manifest", async () => {
@@ -150,16 +166,16 @@ describe.each(builds)("%s", (_, load) => {
     for (const [where, text] of Object.entries(texts)) expect(text, where).not.toMatch(OLD_NAME);
   });
 
-  test("three tools, no always-on instructions, and short definitions that point to the skill", async () => {
+  test("four tools, no always-on instructions, and short definitions that point to the skill", async () => {
     const { harness } = await startHost(load);
     const tools = harness.registrations.agentTools;
-    expect(tools.map((t) => t.name).sort()).toEqual(["dashboard_get", "dashboard_save", "dashboard_sources"]);
-    expect(tools.map((t) => t.instructions)).toEqual([null, null, null]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["dashboard_get", "dashboard_list", "dashboard_save", "dashboard_sources"]);
+    expect(tools.map((t) => t.instructions)).toEqual([null, null, null, null]);
     expect(harness.registrations.instructionProvider).toBeNull();
     // What a provider is sent for each tool: name, description and parameter schema. Ceilings set from the
     // slimmed definitions (milestone 5 sent 7,244, 646 and 1,461 characters).
     const size = (t: (typeof tools)[number]) => t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
-    const ceilings: Record<string, number> = { dashboard_save: CEILING_SAVE, dashboard_get: CEILING_GET, dashboard_sources: CEILING_SOURCES };
+    const ceilings: Record<string, number> = { dashboard_save: CEILING_SAVE, dashboard_get: CEILING_GET, dashboard_list: CEILING_LIST, dashboard_sources: CEILING_SOURCES };
     for (const t of tools) expect(size(t), t.name).toBeLessThanOrEqual(ceilings[t.name]!);
     expect(tools.reduce((n, t) => n + size(t), 0)).toBeLessThanOrEqual(CEILING_TOTAL);
     for (const t of tools) expect(t.description).toContain(`Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`);

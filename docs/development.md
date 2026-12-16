@@ -55,11 +55,11 @@ Guards worth knowing, so a change that breaks them is deliberate:
 
 | Guard | Value | File |
 | --- | --- | --- |
-| Tool definition size (name, description and schema, in characters) | `dashboard_save` 1,000, `dashboard_get` 650, `dashboard_sources` 1,000; 2,600 together | `server/server.test.ts` |
+| Tool definition size (name, description and schema, in characters) | `dashboard_save` 1,000, `dashboard_get` 650, `dashboard_list` 450, `dashboard_sources` 1,000; 3,050 together | `server/server.test.ts` |
 | Core guide size | 10,500 characters | `scripts/generate.test.ts` |
 | Skill description size | 300 characters | `scripts/generate.test.ts` |
 | Generated files current | must match what `npm run generate` writes now | `scripts/generate.test.ts` |
-| `dashboard_sources` answers | 6,000 characters (`MAX_OUTPUT_CHARS`) | `server/tools.ts` |
+| `dashboard_list` and `dashboard_sources` answers | 6,000 characters (`MAX_OUTPUT_CHARS`) | `server/tools.ts` |
 
 Constants that decide behaviour, and where they live:
 

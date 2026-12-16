@@ -17,7 +17,7 @@ What the agent does:
 3. The plugin merges the patch into the current program (with OpenUI's statement merge), then runs the full save check on the result. If anything fails, nothing is stored and the agent gets the list of problems to fix. See [agents.md](agents.md#the-save-check).
 4. On success the change is saved as the next version, and every open panel of that dashboard loads it at once through a realtime notice.
 
-The agent finds a dashboard by its id. The id is in the card block in the reply, and in every message the panel sends (Edit mode, AskAgent, agent refresh). There is no agent tool that lists dashboards by title.
+The agent finds a dashboard by its id. The id is in the card block in the reply, and in every message the panel sends (Edit mode, AskAgent, agent refresh). When it is not, `dashboard_list` lists every dashboard with its id and title, and its `search` narrows the list by title.
 
 A save that only stores data for agent sources (`id` and `data`) adds no version.
 

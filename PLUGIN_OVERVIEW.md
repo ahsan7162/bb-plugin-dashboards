@@ -7,7 +7,7 @@
 - Live data from a JSON or CSV file in the thread's folder, the branch's commits, changed files and pull request, a read-only tool of an MCP server you add, or a script you approve. These refresh without the agent; data only the agent can reach is refreshed by asking it.
 - Change a dashboard by asking again, or click Edit, point at a part and say what should change. Every save is a new version; the newest 100 stay viewable, and an old one can be restored.
 - A Colours button for your own accent, chart palette and light or dark look, and a Dashboards page that lists every dashboard and holds the Connections section.
-- For agents: the `dashboards` skill and the tools `dashboard_save`, `dashboard_get` and `dashboard_sources`.
+- For agents: the `dashboards` skill and the tools `dashboard_save`, `dashboard_get`, `dashboard_list` and `dashboard_sources`.
 
 ## How it stays read-only
 

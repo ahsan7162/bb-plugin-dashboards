@@ -1,6 +1,6 @@
-// The agent's three tools: dashboard_save (create, replace or patch; sources; agent data), dashboard_get
-// (guide, topics, signatures, current program) and dashboard_sources (what sources and connections exist;
-// try one). None of them can add, change or remove a connection, and none shows a secret, a variable or
+// The agent's four tools: dashboard_save (create, replace or patch; sources; agent data), dashboard_get
+// (guide, topics, signatures, current program), dashboard_list (find a dashboard's id by title) and
+// dashboard_sources (what sources and connections exist; try one). None of them can add, change or remove a connection, and none shows a secret, a variable or
 // an address. None of them can approve a script or run one: only the user approves, in the panel
 // (server/scripts.ts). Their definitions are kept short because they stay in the agent's context once
 // used; the guide lives in the plugin's skill and in dashboard_get, and configure (at the end) gives the
@@ -23,7 +23,7 @@ export const idSchema = z.string().regex(/^[0-9a-f]{12}$/, "a dashboard id: 12 c
 
 /** Said by every tool's description: where the guide is when skills are and are not available. */
 const SKILL_FIRST = `Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`;
-export const TOOL_NAMES = ["dashboard_save", "dashboard_get", "dashboard_sources"];
+export const TOOL_NAMES = ["dashboard_save", "dashboard_get", "dashboard_list", "dashboard_sources"];
 
 /**
  * dashboard_save's input, checked first in execute: the same shapes and limits the tool always took. Only a
@@ -294,6 +294,20 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         }
       }
       return { content: [{ type: "text", text: parts.join("\n\n") }], isError };
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "dashboard_list",
+    description: `Every saved dashboard, last changed first: id, title, latest version, when it changed. search: only titles containing it. ${SKILL_FIRST}`,
+    presentation: { label: { pending: "Listing dashboards", completed: "Listed dashboards" }, suppress: true },
+    parameters: z.object({ search: z.string().trim().min(1).max(120).optional() }),
+    async execute({ search }) {
+      const wanted = search?.toLowerCase();
+      const found = store.list().filter((d) => wanted === undefined || d.title.toLowerCase().includes(wanted));
+      if (found.length === 0) return search === undefined ? "No dashboards are saved yet." : `No dashboard title contains "${search}".`;
+      const lines = found.map((d) => `- ${d.id}: "${d.title}", version ${d.version}, changed ${new Date(d.updatedAt).toISOString()}`);
+      return capped(lines.join("\n"), "Pass search to narrow by title.");
     },
   });
 
