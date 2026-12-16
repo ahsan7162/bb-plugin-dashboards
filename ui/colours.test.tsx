@@ -182,12 +182,12 @@ describe("the Colours popover", () => {
     expect(provider(slot).dataset.dashboardMode).toBe("dark");
     expect(provider(slot).style.colorScheme).toBe("dark");
     expect(["page", "surface", "ink", "radius", "accent"].map((name) => token(slot, name))).toEqual(["#141414", "#151515", "#fafafa", "var(--radius)", "#1f6f43"]);
-    expect(provider(slot).firstElementChild!.getAttribute("style")).toContain("background: var(--openui-dashboard-page)");
+    expect(provider(slot).firstElementChild!.classList.contains("bbd-own")).toBe(true); // its own page fills the view (styles.css)
     fireEvent.click(within(dialog).getByRole("radio", { name: "Light" })); // bb's own mode: bb's mapping again
     expect(["page", "surface"].map((name) => token(slot, name))).toEqual(["var(--background)", "var(--card)"]);
     fireEvent.click(within(dialog).getByRole("radio", { name: "Follow bb" }));
     expect(provider(slot).dataset.dashboardMode).toBe("light");
-    expect((provider(slot).firstElementChild as HTMLElement).style.background).toBe("");
+    expect(provider(slot).firstElementChild!.classList.contains("bbd-own")).toBe(false);
   });
 
   test("Reset returns to the dashboard's saved theme, or to bb's when it has none", async () => {

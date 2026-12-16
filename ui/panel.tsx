@@ -8,7 +8,7 @@
 // only while the user's approval matches it; until then the rest of the dashboard works without it.
 // The viewer's own colours (ui/colours.tsx) go over bb's mapping and the dashboard's saved theme.
 // Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version and send a change request.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   experimental_saveFile,
   experimental_useCodeTheme,
@@ -24,7 +24,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider, type ThemeProviderProps } from "@openuidev/dashboard-library";
-import { DASHBOARD_DATA, DASHBOARD_SAVED, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
@@ -299,7 +299,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     live.rerun(queries.filter((q) => was.has(q.source) !== now.has(q.source)).map((q) => q.id));
   }, [waitingKey, live, queries]);
 
-  useFonts(dashboard?.theme?.font); // a bundled typeface loads the first time a dashboard names it
+  useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font); // a bundled typeface loads the first time a dashboard names it
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {
@@ -312,7 +312,25 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const theme = dashboard.theme;
   const preset = theme?.preset ? PRESETS[theme.preset] : undefined; // under the theme's own tokens, font and look
   const font = theme?.font ?? preset?.font;
-  const look = colours.look ?? colorMode;
+  const look = colours.look ?? theme?.mode ?? colorMode; // the viewer's choice, then the dashboard's own mode, then bb's
+  // A look of its own (a preset, a fixed mode, its own page colour, or the viewer's look): its page fills the view, header included.
+  const own = Boolean(colours.look || preset || theme?.mode || theme?.light?.page || theme?.dark?.page);
+  const density = theme?.density ? DENSITY[theme.density] : {};
+  const display = theme?.display;
+  // One attribute per display property (styles.css), so a property the theme leaves out keeps each title's own.
+  const displayAttributes = display && {
+    "data-bbd-df": display.font ? "" : undefined,
+    "data-bbd-dw": display.weight ? "" : undefined,
+    "data-bbd-ds": display.width ? "" : undefined,
+    "data-bbd-dc": display.case === "upper" ? "" : undefined,
+    "data-bbd-dt": display.tracking ? "" : undefined,
+  };
+  const displayStyle = display && {
+    "--bbd-df": display.font ? FONTS[display.font] : undefined,
+    "--bbd-dw": display.weight,
+    "--bbd-ds": display.width ? DISPLAY_WIDTHS[display.width] : undefined,
+    "--bbd-dt": display.tracking ? DISPLAY_TRACKING[display.tracking] : undefined,
+  };
   // bb's variables hold bb's own mode, here and in the library's popovers (portals, outside this tree):
   // a look against bb's mode takes the library's colours for that mode instead, and bb's radius.
   const base = look === colorMode ? { ...BB_THEME, ...series } : { radius: BB_THEME.radius };
@@ -418,7 +436,19 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   };
 
   return (
-    <div ref={viewRoot} style={{ fontFamily: font ? FONTS[font] : "var(--font-sans)" }} onKeyDown={onKeyDown}>
+    // The dashboard's tokens hold for the whole view, so a look of its own can colour the header too.
+    <ThemeProvider
+      mode={look}
+      lightTheme={{ ...SKIN.light, ...base, ...preset?.light, ...density, ...theme?.light, ...viewerTokens(colours, "light") }}
+      darkTheme={{ ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...density, ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
+    >
+    <div
+      ref={viewRoot}
+      className={own ? "bbd-own" : undefined}
+      style={{ fontFamily: font ? FONTS[font] : "var(--font-sans)", ...displayStyle } as CSSProperties}
+      {...displayAttributes}
+      onKeyDown={onKeyDown}
+    >
       <header className="flex flex-wrap items-center gap-2 pb-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <h2 className="text-base font-medium text-foreground">{dashboard.title}</h2>
@@ -535,16 +565,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       {shown && ready ? (
         // The tree never changes shape: a colour change re-renders the Renderer with the same key and
         // the same toolProvider, so nothing restarts and no data is fetched again.
-        <ThemeProvider
-          mode={look}
-          lightTheme={{ ...SKIN.light, ...base, ...preset?.light, ...theme?.light, ...viewerTokens(colours, "light") }}
-          darkTheme={{ ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
-        >
-          <div
-            className={`relative${colours.look || preset ? " rounded-md p-2" : ""}`}
-            style={(colours.look || preset) && { background: "var(--openui-dashboard-page)" }}
-            data-bbd-look={theme?.look ?? preset?.look}
-          >
+          <div className="relative" data-bbd-view="" data-bbd-look={theme?.look ?? preset?.look}>
             {/* Edit mode toggles attributes here and adds the layer beside it: the Renderer is not remounted. */}
             <div ref={content} inert={editing} data-editing={editing ? "" : undefined}>
               <PartsContext.Provider value={parts}>
@@ -575,11 +596,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               />
             )}
           </div>
-        </ThemeProvider>
       ) : (
         <p className="text-sm text-muted-foreground">Loading…</p>
       )}
     </div>
+    </ThemeProvider>
   );
 }
 

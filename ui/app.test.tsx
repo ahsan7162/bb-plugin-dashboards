@@ -156,11 +156,11 @@ describe("panel", () => {
   });
 });
 
-/** The view's font and the --openui-dashboard-* variables ThemeProvider put on its wrapper. */
+/** The view's font and the --openui-dashboard-* variables ThemeProvider put on its wrapper, around the whole view. */
 const looks = (slot: ReturnType<typeof renderSlot>) => {
   const wrapper = slot.container.querySelector<HTMLElement>("[data-dashboard-mode]")!;
   const token = (name: string) => wrapper.style.getPropertyValue(`--openui-dashboard-${name}`);
-  return { font: wrapper.closest<HTMLElement>("[style*='font-family']")!.style.fontFamily, token };
+  return { font: wrapper.querySelector<HTMLElement>(":scope > [style*='font-family']")!.style.fontFamily, token }; // the view, inside the tokens' wrapper
 };
 
 describe("theme", () => {
@@ -205,6 +205,32 @@ describe("theme", () => {
     expect(looks(darkOwn).token("accent")).toBe("#0b3d2e");
     expect(looks(darkOwn).token("page")).toBe("var(--background)");
     expect(looks(darkOwn).font).toBe("ui-monospace, monospace");
+  });
+});
+
+describe("a look of its own", () => {
+  test("a fixed mode beats bb's and fills the view with its page; density sets the spacing; display marks titles and numbers", async () => {
+    const { save, rpc } = await setup();
+    const theme = { mode: "dark", density: "compact", display: { font: "archivo", weight: 900, width: "extra-wide", case: "upper" } };
+    const { id } = await save({ title: "Night shop", program: PROGRAM, theme });
+    const slot = renderSlot(tab, tabProps(id!), { rpc }); // bb in light mode
+    await slot.findByText("Today");
+    const provider = slot.container.querySelector<HTMLElement>("[data-dashboard-mode]")!;
+    expect(provider.dataset.dashboardMode).toBe("dark");
+    const view = provider.firstElementChild as HTMLElement;
+    expect(view.classList.contains("bbd-own")).toBe(true);
+    expect(view.querySelector("header")).not.toBeNull(); // the header sits in the dashboard's own page
+    expect([looks(slot).token("space-sm"), looks(slot).token("space-2xl")]).toEqual(["8px", "24px"]);
+    expect(["data-bbd-df", "data-bbd-dw", "data-bbd-ds", "data-bbd-dc", "data-bbd-dt"].map((a) => view.hasAttribute(a))).toEqual([true, true, true, true, false]);
+    expect([view.style.getPropertyValue("--bbd-df"), view.style.getPropertyValue("--bbd-dw"), view.style.getPropertyValue("--bbd-ds")]).toEqual(['"bbd Archivo", system-ui, sans-serif', "900", "125%"]);
+  });
+
+  test("without a look of its own the view stays on bb's page", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Plain", program: PROGRAM, theme: { light: { accent: "#1f6f43" } } });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Today");
+    expect(slot.container.querySelector("[data-dashboard-mode] > .bbd-own")).toBeNull();
   });
 });
 

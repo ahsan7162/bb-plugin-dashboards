@@ -104,6 +104,11 @@ describe.each(builds)("%s", (_, load) => {
     expect(await read()).toEqual({ preset: "editorial", look: "glow", light: { accent: "#123456" } });
     await save({ id, program: PROGRAM, theme: { font: "archivo" } }); // a bundled typeface is a font choice
     expect(await read()).toEqual({ font: "archivo" });
+    const own = { mode: "dark", density: "spacious", display: { font: "fraunces", weight: 800, width: "wide", case: "upper", tracking: "tight" } };
+    await save({ id, program: PROGRAM, theme: own });
+    expect(await read()).toEqual(own);
+    await refused({ display: { weight: 450 } }, /theme.display.weight/);
+    await refused({ mode: "dim" }, /theme.mode: .*"light"\|"dark"/);
   });
 
   test("a wrong shape anywhere is refused with every problem, before the program is looked at", async () => {

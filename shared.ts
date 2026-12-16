@@ -49,6 +49,16 @@ export const FONTS = {
 } as const;
 export type FontChoice = keyof typeof FONTS;
 
+/** A theme's density: the library's spacing tokens, closer or wider than its own (comfortable). */
+export const DENSITY: Record<"compact" | "comfortable" | "spacious", Tokens> = {
+  compact: { spaceXs: "6px", spaceSm: "8px", spaceMd: "12px", spaceLg: "14px", spaceXl: "16px", space2xl: "24px" },
+  comfortable: {},
+  spacious: { spaceXs: "10px", spaceSm: "16px", spaceMd: "20px", spaceLg: "28px", spaceXl: "32px", space2xl: "48px" },
+};
+/** A theme's display style, for titles and big numbers: its width as font-stretch (only fonts with a width axis follow it). */
+export const DISPLAY_WIDTHS = { condensed: "75%", normal: "100%", wide: "115%", "extra-wide": "125%" } as const;
+export const DISPLAY_TRACKING = { tight: "-0.025em", normal: "0", wide: "0.06em" } as const;
+
 /** Card looks: a Card's own (its look argument) or the whole dashboard's (theme.look, or its preset's). */
 export const CARD_LOOKS = ["glass", "gradient", "tint", "edge", "glow"] as const;
 export type CardLook = (typeof CARD_LOOKS)[number];

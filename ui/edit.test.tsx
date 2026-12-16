@@ -58,7 +58,7 @@ type Slot = ReturnType<typeof renderSlot>;
 type Host = Awaited<ReturnType<typeof setup>>;
 const inTab = (host: Host) => renderSlot({ component: DashboardTab }, { threadId: "thread-1", environment: null, params: { dashboardId: host.id } }, { rpc: host.rpc, sdk: { threads: { send } }, openUrl: () => true });
 const editButton = (slot: Slot) => slot.getByRole("button", { name: "Edit" });
-const content = (slot: Slot) => slot.container.querySelector<HTMLElement>("[data-dashboard-mode] > div > div")!;
+const content = (slot: Slot) => slot.container.querySelector<HTMLElement>("[data-bbd-view] > div")!;
 const spot = (slot: Slot, name: string) => slot.getByRole("button", { name });
 const popover = (slot: Slot) => slot.getByRole("dialog");
 const pickedName = (slot: Slot) => popover(slot).getAttribute("aria-labelledby") && slot.getByRole("dialog").querySelector("p")!.textContent;

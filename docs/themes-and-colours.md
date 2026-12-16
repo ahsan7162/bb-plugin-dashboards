@@ -69,6 +69,10 @@ The agent can save a theme with the dashboard (`dashboard_save`'s `theme`):
   - `sunset`: warm cream and orange with gradient cards, with a light and a dark set;
   - `mono`: black and white with one signal red as the accent, square corners and cards with an accent edge, with a light and a dark set.
 - The agent's themes topic gives each preset with what it suits (operations, shops, finance, engineering, product launches, food and travel, executive summaries), and the guide asks it to pick a theme that fits the subject.
+- `mode` is `"light"` or `"dark"`: the dashboard keeps that mode whatever bb's, with the library's colours for it under the theme's own. The viewer's Colours choice still goes over it.
+- A dashboard with a look of its own (a `mode`, a `preset`, its own `page` colour, or a light or dark look picked in the Colours control) fills the whole view with its page, header included. The header's title and its own buttons take the dashboard's colours; bb's popovers, the script dialog and notices keep bb's.
+- `density` is `compact`, `comfortable` (the library's spacing) or `spacious`: it sets the six spacing tokens (`spaceXs` to `space2xl`), which a theme's own tokens still go over.
+- `display` styles section and card titles, the Hero title and big numbers (Kpi values, Stat-card numbers, Tiles, Countdown): `font` (any of the ten), `weight` (100 to 900, in hundreds), `width` (`condensed` 75%, `normal`, `wide` 115%, `extra-wide` 125%, as `font-stretch`, which only fonts with a width axis follow: `archivo`, `bricolage` and the macOS system sans), `case` (`upper` for titles) and `tracking` (`tight`, `normal`, `wide`). A property left out keeps each element's own.
 - `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-card-looks-and-presets)).
 - Left out of a later save, the current theme is kept. `null` returns the dashboard to bb's theme.
 - A theme change is saved as a new version, like any other change. The agent's guide for this is the `themes` topic (see [agents.md](agents.md)).

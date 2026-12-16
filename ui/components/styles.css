@@ -2554,3 +2554,47 @@
     animation: none !important;
   }
 }
+
+/* A dashboard with a look of its own (ui/panel.tsx: a preset, a fixed mode, its own page colour, or the
+   viewer's Colours look): its page fills the view, header included, in its own colours. Only the header's
+   own triggers take them; bb's popovers, dialogs and notices keep bb's. */
+.bbd-own {
+  padding: 10px 12px 12px;
+  border-radius: 8px;
+  background: var(--openui-dashboard-page);
+  color: var(--openui-dashboard-ink);
+}
+.bbd-own > header h2 {
+  color: var(--openui-dashboard-ink);
+}
+.bbd-own > header > div > .text-muted-foreground {
+  color: var(--openui-dashboard-ink-secondary);
+}
+.bbd-own > header [role="group"] > :is(button, select),
+.bbd-own > header [role="group"] > div > button[aria-expanded] {
+  border-color: var(--openui-dashboard-border-strong);
+  background-color: transparent;
+  color: var(--openui-dashboard-ink);
+}
+.bbd-own > header [role="group"] > :is(button, select):is(:hover, [aria-pressed="true"]):not(:disabled),
+.bbd-own > header [role="group"] > div > button[aria-expanded]:is(:hover, [aria-expanded="true"]) {
+  background-color: color-mix(in srgb, var(--openui-dashboard-ink) 10%, transparent);
+}
+
+/* Display style (theme.display) for titles and big numbers: one attribute per property, so a property the
+   theme leaves out keeps each element's own. After the section-title rule above, which it must beat. */
+[data-bbd-df] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {
+  font-family: var(--bbd-df);
+}
+[data-bbd-dw] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {
+  font-weight: var(--bbd-dw);
+}
+[data-bbd-ds] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {
+  font-stretch: var(--bbd-ds);
+}
+[data-bbd-dc] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-text-value) {
+  text-transform: uppercase;
+}
+[data-bbd-dt] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {
+  letter-spacing: var(--bbd-dt);
+}
