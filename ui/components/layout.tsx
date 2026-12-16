@@ -10,6 +10,28 @@ import { list, text } from "./bound";
 
 const Base = dashboard.components.Card!;
 
+const BaseBars = dashboard.components.Bars!;
+/** A label this long gives horizontal Bars a label column of at least 140 px (the library's 7.4 px a character). */
+export const LONG_BAR_LABEL = 17;
+/**
+ * The library's Bars, unchanged, with a hidden marker when it is horizontal and a label is long: its label
+ * column has a fixed width, so in a card beside another on a narrow panel the bars are left a sliver, and
+ * styles.css keeps that row stacked there instead.
+ */
+export const Bars = {
+  ...BaseBars,
+  component: (render: ComponentRenderProps) => {
+    const { labels, orientation } = render.props as { labels?: unknown; orientation?: unknown };
+    const long = (orientation ?? "horizontal") === "horizontal" && Array.isArray(labels) && labels.some((label) => String(label).length >= LONG_BAR_LABEL);
+    return (
+      <>
+        {long && <span className="bbd-long-labels" hidden />}
+        <BaseBars.component {...render} />
+      </>
+    );
+  },
+};
+
 export const Card = defineComponent({
   name: "Card",
   props: Base.props.extend({ look: z.enum(CARD_LOOKS).optional() }),

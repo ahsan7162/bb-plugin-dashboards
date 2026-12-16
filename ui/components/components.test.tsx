@@ -915,6 +915,19 @@ describe("people and content", () => {
 });
 
 describe("layout: Card looks and Bento", () => {
+  test("horizontal Bars with a long label carry the marker that keeps their row stacked on a narrow panel; short or vertical ones do not", async () => {
+    const bars = (labels: string, orientation = "") => `root = Dashboard([s])\ns = Section("S", [Row([Card("A", [Bars(${labels}, [Series("N", [3, 2])]${orientation})], "two-thirds"), Card("B", [Stat(4)], "third")])])`;
+    for (const [program, marked] of [
+      [bars(`["Holiday Lighthouse Blend", "Decaf"]`), 1],
+      [bars(`["Blend", "Decaf"]`), 0],
+      [bars(`["Holiday Lighthouse Blend", "Decaf"]`, `, null, "vertical"`), 0],
+    ] as const) {
+      const slot = show(program);
+      await slot.findByText("A");
+      expect(slot.container.querySelectorAll(".bbd-long-labels")).toHaveLength(marked);
+      slot.unmount();
+    }
+  });
   test("a Card's look is a hidden marker in its body, which the styles find; without one the card is the library's", async () => {
     const slot = show(page("", `Row([Card("Plain", [Stat(1)]), Card("Glowing", [Stat(2)], "half", null, null, "glow")])`));
     const glowing = await slot.findByRole("region", { name: "Glowing" });

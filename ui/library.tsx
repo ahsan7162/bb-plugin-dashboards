@@ -19,7 +19,7 @@ import { Icon } from "./components/icons";
 import { Bullet, Compare, Counter, LiquidGauge, Meter, Rings, SparkCard } from "./components/stats";
 import { Bump, Candlestick, Chord, CirclePack, Network, Ridgeline, Rose, Streamgraph, Sunburst, Waffle } from "./components/plots";
 import { Agenda, Hero, People, Podium, Quote, Tiles } from "./components/people";
-import { Bento, Card } from "./components/layout";
+import { Bars, Bento, Card } from "./components/layout";
 import { Frame } from "./components/frame";
 import { Collapsible, Drawer, Tab, Tabs } from "./components/views";
 import "./components/styles.css";
@@ -47,7 +47,7 @@ function DashboardWithBridge(props: ComponentRenderProps) {
 
 export const library = dashboard.extend({
   components: {
-    override: [{ ...Dashboard, component: DashboardWithBridge }, Card], // Card gains an optional look
+    override: [{ ...Dashboard, component: DashboardWithBridge }, Card, Bars], // Card gains an optional look; Bars a long-label marker
     add: [
       { component: Tabs, slots: ["Section.rows"] },
       Tab, // only inside Tabs

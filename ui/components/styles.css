@@ -2321,10 +2321,10 @@
 }
 
 /* Panel width: bb's side panel gives a dashboard 600 to 900 px, where the library stacks every third and
-   two-thirds card full width. From 520 to 1100 px cards keep the widths the program gave them: thirds beside
+   two-thirds card full width. From 600 to 1100 px cards keep the widths the program gave them: thirds beside
    two-thirds (7 and 5 of 12), halves in pairs, quarters in pairs (a quarter beside three-quarters takes 4 of 12). An orphan half
-   or quarter still fills its line (the library's md-full). Below 520 px the library's stacking stays. */
-@container openui-dashboard (min-width: 520px) and (max-width: 1100px) {
+   or quarter still fills its line (the library's md-full). Below 600 px the library's stacking stays: a half there is too narrow for a donut's legend. */
+@container openui-dashboard (min-width: 600px) and (max-width: 1100px) {
   .openui-dashboard-row > .openui-dashboard-cell.openui-dashboard-w-third {
     grid-column: span 4;
   }
@@ -2348,6 +2348,14 @@
   }
   .openui-dashboard-row:has(> .openui-dashboard-w-three-quarters) > .openui-dashboard-cell.openui-dashboard-w-quarter {
     grid-column: span 4;
+  }
+}
+
+/* Horizontal Bars with a long label (layout.tsx) keep the library's fixed label column, which would leave the
+   bars a sliver in a card beside another: below 900 px their row stacks full width, as the library does. */
+@container openui-dashboard (min-width: 600px) and (max-width: 900px) {
+  .openui-dashboard-row:has(> .openui-dashboard-cell:not(.openui-dashboard-w-full) .bbd-long-labels) > .openui-dashboard-cell {
+    grid-column: span 12;
   }
 }
 
