@@ -226,7 +226,7 @@ Markdown(text: string)
 Callout(text: string, tone?: "info" | "warning" | "error" | "success", title?: string)
 Empty(title: string, reason?: string)
 AskAgent(label: string, message: string)
-Frame(title: string, html: string, data?: any, height?: number)
+Frame(title: string, html: string, data?: any, height?: number, value?: $binding<any>)
 Freshness(source: string)
 RefreshButton(label?: string, source?: string)
 ```
@@ -255,7 +255,7 @@ Display only. LinkOut and a Record's link open only `http` and `https` addresses
 
 ### Frame
 
-`Frame(title, html, data?, height?)` draws what no component can: its HTML, CSS and JavaScript run in two nested sandboxed frames with no network. Nothing loads from outside, images work only as `data:` URLs, and links and navigation inside it are blocked; put a LinkOut beside it instead. `data` is passed in: the frame's script reads `window.frameData` or listens for the `framedata` event (`event.detail`). Its CSS can use the dashboard's colours as `var(--ink)`, `var(--muted)`, `var(--accent)`, `var(--border)` and `var(--surface)`, which follow light and dark mode. The frame fits its content's height (240 px to start, at most 4,000 px). If code inside it tries to leave the page, the frame is removed and a note says so. See [security-and-privacy.md](security-and-privacy.md#the-frame-sandbox).
+`Frame(title, html, data?, height?)` draws what no component can: its HTML, CSS and JavaScript run in two nested sandboxed frames with no network. Nothing loads from outside, images work only as `data:` URLs, and links and navigation inside it are blocked; put a LinkOut beside it instead. `data` is passed in: the frame's script reads `window.frameData` or listens for the `framedata` event (`event.detail`). Its CSS can use the dashboard's colours, which follow light and dark mode: `var(--ink)`, `var(--secondary)`, `var(--muted)`, `var(--accent)`, `var(--border)`, `var(--surface)`, `var(--subtle)`, `var(--page)`, `var(--good)`, `var(--bad)`, `var(--warning)`, `var(--series-1)` to `var(--series-8)` and `var(--radius)`; its fonts are the dashboard's, with `var(--display)` for the theme's display font. With `value` bound to a `$variable`, the script's `frameSet(v)` writes `v` to it (JSON of up to 4 KB, into that one variable only), so a custom widget can pick what other components show. The frame fits its content's height (240 px to start, at most 4,000 px). If code inside it tries to leave the page, the frame is removed and a note says so. See [security-and-privacy.md](security-and-privacy.md#the-frame-sandbox).
 
 ### Freshness and RefreshButton
 

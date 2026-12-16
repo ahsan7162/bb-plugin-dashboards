@@ -29,7 +29,8 @@ Two honest limits apply to the whole model: an MCP server's read-only mark is th
 A `Frame` holds HTML, CSS and JavaScript the agent wrote. It runs two frames deep:
 
 - Both frames are sandboxed with `allow-scripts` only. Their origin is opaque, so they cannot reach the page around them, its storage or its cookies, and cannot submit forms, open pop-ups or navigate the top window.
-- The inner frame runs the program's HTML under this content security policy: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'`. Nothing loads from the network; images work only as `data:` URLs.
+- The inner frame runs the program's HTML under this content security policy: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'`. Nothing loads from the network; images and fonts work only as `data:` URLs (the plugin passes in the dashboard's bundled fonts).
+- Out of the frame come only its height, a note that it tried to leave, and, when the Frame was given a `$variable`, a value its script sets with `frameSet`: JSON of up to 4 KB, written into that one variable and nowhere else.
 - The outer frame holds only the plugin's own code. Its policy adds `frame-src 'none'`, so the inner frame can load its own content and nothing else. If code in the inner frame tries to navigate it to an outside address, the navigation ends on the browser's blocked page with nothing sent, the plugin removes the frame and shows "This frame tried to leave the page and was stopped." (A single frame with the same policy could still navigate itself out, which is why there are two.)
 - Data and colours go in, and the content's height comes out, by messages. Every hop checks which window sent a message and its shape, and drops anything else.
 

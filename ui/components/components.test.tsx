@@ -11,7 +11,7 @@ import { ThemeProvider } from "@openuidev/dashboard-library";
 import { EXAMPLES } from "../../server/generated";
 import { library } from "../library";
 import { LiveContext } from "../live";
-import { BOOT, FRAME_CSP, MESSAGE, RELAY, WRAPPER_CSP, innerDocument, wrapperDocument } from "./frame";
+import { BOOT, FRAME_CSP, MAX_SET, MESSAGE, RELAY, WRAPPER_CSP, innerDocument, wrapperDocument } from "./frame";
 import { hundredths, settle } from "./plots";
 
 function Harness({ program, onAction, mode }: { program: string; onAction?: (event: ActionEvent) => void; mode?: "light" | "dark" }) {
@@ -281,6 +281,25 @@ describe("Frame", () => {
     expect(frame.getAttribute("srcdoc")).toBe(srcdoc);
   });
 
+  test("frameSet writes only into the Frame's own $variable, only from its frame, and only a small JSON value", async () => {
+    const slot = show(page("$pick = null", `Frame("Seat map", "<p>seats</p>", null, 120, $pick)`, "$pick"));
+    const frame = (await slot.findByTitle("Seat map")) as HTMLIFrameElement;
+    const send = (data: unknown, source: MessageEventSource | null) => act(() => void window.dispatchEvent(new MessageEvent("message", { data, source })));
+    send({ type: MESSAGE.set, value: "A7" }, window); // another window: ignored
+    expect(readout(slot)).toBe("—");
+    send({ type: MESSAGE.set, value: "A7" }, frame.contentWindow);
+    expect(readout(slot)).toBe("A7");
+    send({ type: MESSAGE.set, value: "x".repeat(MAX_SET) }, frame.contentWindow); // over 4 KB as JSON: ignored
+    expect(readout(slot)).toBe("A7");
+  });
+
+  test("a Frame without a $variable takes no value from its frame", async () => {
+    const slot = show(page("$pick = null", `Frame("Seat map", "<p>seats</p>", null, 120)`, "$pick"));
+    const frame = (await slot.findByTitle("Seat map")) as HTMLIFrameElement;
+    act(() => void window.dispatchEvent(new MessageEvent("message", { data: { type: MESSAGE.set, value: "A7" }, source: frame.contentWindow })));
+    expect(readout(slot)).toBe("—");
+  });
+
   test("only the wrapper's height and left messages are taken; a blocked navigation shows a note", async () => {
     const slot = show(program(`null`));
     const frame = (await slot.findByTitle("Sparkline")) as HTMLIFrameElement;
@@ -308,7 +327,7 @@ describe("Frame", () => {
     expect(parse(srcdoc).querySelector("iframe")!.getAttribute("srcdoc")).toMatch(/html\{color-scheme:light;[^}]*--ink:[^;]+;[^}]*\}html,body\{[^}]*background:transparent/);
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
     slot.lifecycle.rerender(<Harness program={program(`null`)} mode="dark" />);
-    await waitFor(() => expect(post).toHaveBeenCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "color-scheme": "dark" }) }, "*"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "color-scheme": "dark" }), fonts: "" }, "*"));
     expect(frame.getAttribute("srcdoc")).toBe(srcdoc);
   });
 });
@@ -326,6 +345,15 @@ describe("Frame's own scripts, run with fake windows", () => {
     const message = (data: unknown, source: unknown) => listeners.forEach((fn) => fn({ data, source }));
     return { inner, frame, root, page, message, load: () => load() };
   }
+
+  test("the relay passes a set value outward only from the inner frame, as nothing but the value", () => {
+    const r = relay();
+    r.load();
+    r.message({ type: MESSAGE.set, value: 1 }, r.page); // from the page: not echoed back
+    expect(r.page.postMessage).not.toHaveBeenCalled();
+    r.message({ type: MESSAGE.set, value: { seat: "A7" }, extra: 1 }, r.inner);
+    expect(r.page.postMessage).toHaveBeenLastCalledWith({ type: MESSAGE.set, value: { seat: "A7" } }, "*");
+  });
 
   test("the relay passes data and theme inward only from the page, and only once the inner frame has loaded", () => {
     const r = relay();

@@ -283,9 +283,9 @@ describe("the Colours popover", () => {
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
     const dialog = openColours(slot);
     fireEvent.click(within(dialog).getByRole("button", { name: "Teal" }));
-    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "--accent": "#0d9488", "color-scheme": "light" }) }, "*"));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "--accent": "#0d9488", "color-scheme": "light" }), fonts: "" }, "*"));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Dark" }));
-    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "--accent": "#0d9488", "color-scheme": "dark" }) }, "*"));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: MESSAGE.theme, theme: expect.objectContaining({ "--accent": "#0d9488", "color-scheme": "dark" }), fonts: "" }, "*"));
     expect(frame.getAttribute("srcdoc")).toBe(srcdoc);
     expect(slot.getByTitle("Sparkline")).toBe(frame);
   });
