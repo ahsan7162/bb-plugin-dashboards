@@ -335,6 +335,26 @@ PACKS.push({
   ],
   example: LAYOUT_EXAMPLE,
 });
+// Elements: the agent's own components, built from Box and Text and styled by the theme's css.
+const ELEMENTS_EXAMPLE = `root = Dashboard([main])
+$picked = null
+main = Section("Courts", [Row([Card("Booked today", [Box("grid", @Each(courts, "c", Box("court", [Text("name", c.name), Text("pct", c.booked, "percent"), Box("track", [Box("fill", [], null, null, {w: c.booked + "%"})])], $picked, c.name)))], "full", "Pick a court")])])
+courts = [{name: "Court 1", booked: 92}, {name: "Court 2", booked: 64}, {name: "Court 3", booked: 31}, {name: "Court 4", booked: 78}]`;
+PACKS.push({
+  topic: "elements",
+  title: "Elements: your own components",
+  summary: "your own components, styled by the theme's css",
+  names: ["Box", "Text"],
+  where: "Box and Text go in a Card's or Drawer's content, inside another Box, or straight in a Section's, Tab's, Collapsible's or Pane's rows.",
+  advice: [
+    "When no component draws what the user asks for (a race bib, a seat map, a scoreboard, a custom tile), build it: Boxes and Texts from the data, often with @Each, styled by the dashboard's own CSS (theme.css, topic themes). Prefer a component when one fits.",
+    'A class "court" is styled in the CSS as .bbu-court: the plugin adds bbu- so your names never meet bb\'s own. Several classes are separated by spaces.',
+    'vars give data to the CSS: Box("fill", [], null, null, {w: c.booked + "%"}) and .bbu-fill{width: var(--w)}. Values are numbers or short CSS values; nothing that loads.',
+    "pick and value make a Box a choice, like a Record: a click writes value to the $variable (a second click clears it), and the CSS styles the chosen one with .bbu-court[data-picked]. Other components read the $variable.",
+    'The example\'s theme.css: .bbu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px} .bbu-court{padding:12px;border:1px solid var(--openui-dashboard-border);border-radius:10px;cursor:pointer} .bbu-court[data-picked]{border-color:var(--openui-dashboard-accent)} .bbu-pct{display:block;font-size:28px;font-weight:800} .bbu-track{height:6px;border-radius:3px;background:var(--openui-dashboard-surface-subtle)} .bbu-fill{height:100%;width:var(--w);border-radius:3px;background:var(--openui-dashboard-accent)}. The dashboard\'s colours are var(--openui-dashboard-<token>), e.g. ink, ink-secondary, accent, surface, border, series-1.',
+  ],
+  example: ELEMENTS_EXAMPLE,
+});
 const pack = (p: Pack, sig: Sig) => `## ${p.title}\n\nThese components are this plugin's own. ${p.where}\n${p.advice.map((a) => `- ${a}`).join("\n")}\n\n${sig(p.names)}\n\nExample with invented data:\n${p.example}`;
 
 // Frame: free HTML for what no component draws, and one invented example that reads its data.
@@ -494,8 +514,8 @@ export function generate(library: Library): { server: string; skill: string } {
     `- views: ${VIEWS.join(", ")}: tabs, drill-down, search and notes.`,
     `- extras: ${EXTRAS.join(", ")}: dials, trackers, plans, logs and folds.`,
     ...PACKS.map((p) => `- ${p.topic}: ${p.names.join(", ")}: ${p.summary}.`),
-    "- frame: Frame, your own HTML, CSS and JS for what no component can draw.",
-    "- live-data: data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.",
+    "- frame: Frame, your own sandboxed HTML, CSS and JS.",
+    "- live-data: Query over files, git, the pull request or data you fetch; Freshness, RefreshButton.",
     "- mcp: MCP and web API connection sources.",
     "- scripts: script sources, which only the user can approve.",
     "- themes: its own colours, fonts, mode, density, card look and presets (dashboard_save's theme).",
@@ -511,7 +531,7 @@ export function generate(library: Library): { server: string; skill: string } {
     INLINE,
     `## Example\n\nInvented data, saved with theme {preset: "pastel"} for a plant shop:\n${CORE_EXAMPLE}`,
     BEFORE_SAVE,
-    `## More components and detail\n\nGet a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"] (several per call), or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.\n${more.join("\n")}`,
+    `## More components and detail\n\nGet a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"], or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.\n${more.join("\n")}`,
   ].join("\n\n");
 
   // Every static example shown, by topic: the filters, composition and comparison groups (the shop and the

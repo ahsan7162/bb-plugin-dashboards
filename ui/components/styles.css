@@ -2405,10 +2405,10 @@
   animation: none;
 }
 
-/* card-fit: a Card that holds only these components fits them. The library's Row gives a card whose
+/* card-fit: a Card that holds only these components, or the agent's own Boxes and Texts (bbu-), fits them. The library's Row gives a card whose
    content it does not know a chart's 400 px minimum; a card in the same row as a chart still
    stretches to the row. Relies on the library's card markup; if that changes, cards keep 400 px. */
-.openui-dashboard-cell > .openui-dashboard-card:has(> .openui-dashboard-card-body > [class*="bbd-"]):not(:has(> .openui-dashboard-card-body > :not([class*="bbd-"]))) {
+.openui-dashboard-cell > .openui-dashboard-card:has(> .openui-dashboard-card-body > :is([class*="bbd-"], [class*="bbu-"])):not(:has(> .openui-dashboard-card-body > :not([class*="bbd-"], [class*="bbu-"]))) {
   min-height: auto;
 }
 

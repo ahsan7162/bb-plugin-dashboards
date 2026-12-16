@@ -480,9 +480,10 @@ describe("card-fit (styles.css)", () => {
   test("matches a Card holding only these components, not one that also holds a library component or nothing", async () => {
     const css = readFileSync("ui/components/styles.css", "utf8"); // vitest runs from the repo root; import.meta.url is not a file URL under jsdom
     const selector = css.match(/card-fit:[\s\S]*?\*\/\s*([^{]+)\{\s*min-height: auto;/)![1]!.trim();
-    const slot = show(`root = Dashboard([Section("x", [Row([Card("Ours", [RecordList([Record("a", "First")]), Empty("None", "Why")]), Card("Mixed", [Badge("x"), KeyValues([KeyValue("k", 1, "number")])]), Card("Bare", [])])])])`);
+    const slot = show(`root = Dashboard([Section("x", [Row([Card("Ours", [RecordList([Record("a", "First")]), Empty("None", "Why")]), Card("Mixed", [Badge("x"), KeyValues([KeyValue("k", 1, "number")])]), Card("Bare", []), Card("Built", [Box("grid", [Text("n", 4)])])])])])`);
     const card = async (name: string) => (await slot.findByRole("region", { name })) as HTMLElement;
     expect((await card("Ours")).matches(selector)).toBe(true);
+    expect((await card("Built")).matches(selector)).toBe(true); // the agent's own Boxes fit too
     expect((await card("Mixed")).matches(selector)).toBe(false);
     expect((await card("Bare")).matches(selector)).toBe(false);
   });
@@ -911,6 +912,28 @@ describe("people and content", () => {
     const event = (await slot.findByText("closed a deal")).closest("li")!;
     expect(event.querySelector(".bbd-avatar")!.firstChild!.textContent).toBe("ID");
     expect(event.querySelector(".bbd-timeline-title")!.textContent).toBe("Ines Duarte closed a deal");
+  });
+});
+
+describe("elements: Box and Text", () => {
+  test("classes get the bbu- prefix (never bb's own), vars become CSS variables with nothing that loads, Text formats numbers", async () => {
+    const slot = show(`root = Dashboard([s])\ns = Section("S", [Box("tile fixed inset-0 Bad!", [Text("pct", 42, "percent"), Text("name", "Court 1")], null, null, {w: "42%", n: 3, bg: "url(https://example.com/x)", "bad name": "1px"})])`);
+    const pct = await slot.findByText("42%");
+    expect(pct.className).toBe("bbu-pct");
+    const box = pct.parentElement!;
+    expect(box.className).toBe("bbu-tile bbu-fixed bbu-inset-0"); // "Bad!" is not a class name and is left out
+    expect([box.style.getPropertyValue("--w"), box.style.getPropertyValue("--n"), box.style.getPropertyValue("--bg")]).toEqual(["42%", "3", ""]);
+    expect(box.getAttribute("role")).toBeNull(); // not a choice without pick and value
+  });
+
+  test("with pick and value a Box is a choice: a click writes the value, a second clears it, the chosen one is marked", async () => {
+    const slot = show(page("$picked = null", `Box("court", [Text("name", "Court 1")], $picked, "c1"), Box("court", [Text("name", "Court 2")], $picked, "c2")`, "$picked"));
+    const [one, two] = (await slot.findAllByRole("button", { name: /Court/ })) as HTMLElement[];
+    fireEvent.click(two!);
+    expect(readout(slot)).toBe("c2");
+    expect([one!.hasAttribute("data-picked"), two!.getAttribute("aria-pressed")]).toEqual([false, "true"]);
+    fireEvent.keyDown(two!, { key: "Enter" });
+    expect(readout(slot)).toBe("—"); // cleared
   });
 });
 

@@ -20,11 +20,12 @@ import { Bullet, Compare, Counter, LiquidGauge, Meter, Rings, SparkCard } from "
 import { Bump, Candlestick, Chord, CirclePack, Network, Ridgeline, Rose, Streamgraph, Sunburst, Waffle } from "./components/plots";
 import { Agenda, Hero, People, Podium, Quote, Tiles } from "./components/people";
 import { Bars, Bento, Card, Pane, Panes } from "./components/layout";
+import { Box, Text } from "./components/elements";
 import { Frame } from "./components/frame";
 import { Collapsible, Drawer, Tab, Tabs } from "./components/views";
 import "./components/styles.css";
 
-const CARD = ["Card.content", "Drawer.content"]; // inside a card, or a drawer, which holds what a card holds
+const CARD = ["Card.content", "Drawer.content", "Box.children"]; // inside a card, or a drawer or Box, which hold what a card holds
 const SECTION = ["Section.rows", "Tab.rows", "Collapsible.rows", "Pane.items"]; // full width between Rows, or in a tab, fold or pane, which hold what a section holds
 
 const Dashboard = dashboard.components.Dashboard!;
@@ -66,6 +67,7 @@ export const library = dashboard.extend({
       { component: Hero, slots: SECTION },
       { component: Bento, slots: SECTION }, // cards of mixed sizes, beside the library's Rows
       Pane, // only inside Panes
+      ...[Box, Text].map((component) => ({ component, slots: [...CARD, ...SECTION] })), // the agent's own components: in a card, a Box or full width
       { component: Panes, slots: ["Section.rows", "Tab.rows", "Collapsible.rows"] }, // columns of any widths; never inside a Pane
     ],
   },

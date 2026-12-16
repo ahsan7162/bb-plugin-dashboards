@@ -1,6 +1,6 @@
 # Components
 
-A dashboard is one [OpenUI Lang](https://www.openui.com) program whose root is `Dashboard`. It can use 102 components: the 45 of OpenUI's dashboard component library (`@openuidev/dashboard-library`, MIT), with their props unchanged except Card's added `look`, and 57 that this plugin adds for tabs, drill-down, search, notes, free-form content, live data, extra charts, trackers, time, stat cards, people and layout. This page lists every one with its signature, as the agent sees it, and a one-line purpose. Signatures here are copied from the plugin's generated file (`server/generated.ts`), which is built from the merged library by `npm run generate`.
+A dashboard is one [OpenUI Lang](https://www.openui.com) program whose root is `Dashboard`. It can use 104 components: the 45 of OpenUI's dashboard component library (`@openuidev/dashboard-library`, MIT), with their props unchanged except Card's added `look`, and 59 that this plugin adds for tabs, drill-down, search, notes, free-form content, live data, extra charts, trackers, time, stat cards, people and layout. This page lists every one with its signature, as the agent sees it, and a one-line purpose. Signatures here are copied from the plugin's generated file (`server/generated.ts`), which is built from the merged library by `npm run generate`.
 
 <!-- SCREENSHOT components-dark.png (the picture is ready at screenshots/components-dark.png): a support queue dashboard, dark mode: Tabs (Open, Solved), a warning Callout, an AskAgent button, a SearchBox, a Toggle, a RecordList with status Badges and one record picked, and that record's details Drawer with key-values, Markdown notes and a LinkOut. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![A support queue dashboard with tabs, a warning callout, an AskAgent button, search, a toggle, a record list with status badges and the details drawer of the picked record](screenshots/components-dark.png) and, if you want it, this caption on its own line: *The plugin's own components: tabs, a callout, AskAgent, search, a toggle, a record list and the drawer for the picked record.* -->
 
@@ -28,9 +28,9 @@ Where things go: `Dashboard` holds an optional `FilterBar` first, then `Section`
 
 ```text
 Dashboard(children: (FilterBar | Section)[])
-Section(title: string, rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Panes)[], description?: string)
+Section(title: string, rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[], description?: string)
 Row(items: Card[], height?: 240 | 320 | 400 | 480 | 560 | 640)
-Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
+Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
 ```
 
 ### Filters
@@ -213,7 +213,7 @@ These were written for this plugin and joined to the library with its `extend` f
 
 ```text
 Tabs(tabs: Tab[], value?: $binding<string>)
-Tab(label: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Panes)[])
+Tab(label: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[])
 Drawer(title: string, value: $binding<string | number | boolean>, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[])
 RecordList(records: Record[], selected?: $binding<string | number>, tones?: Record<string, "neutral" | "good" | "bad" | "warning" | "info">)
 Record(id: string | number, title: string, status?: string, owner?: string, age?: string, link?: string)
@@ -294,7 +294,7 @@ Gantt(labels: string[], starts: string[], ends: string[], groups?: string[])
 Countdown(label: string, to: string, done?: string)
 Clock(zones: string[], labels?: string[])
 Log(lines: string[], levels?: string[], times?: string[])
-Collapsible(title: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Tiles | Quote | Hero | Bento | Panes)[], open?: boolean)
+Collapsible(title: string, rows: (Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Tiles | Quote | Hero | Bento | Box | Text | Panes)[], open?: boolean)
 ```
 
 Where they go: all but Collapsible only in a Card's or Drawer's content, like the library's charts. Collapsible goes in a Section's or Tab's rows and holds what a Section holds, but not another Collapsible or Tabs.
@@ -403,8 +403,8 @@ The agent finds these in the `layout` topic.
 ```text
 Bento(cards: Card[], spans?: string[])
 Panes(panes: Pane[], sizes?: number[])
-Pane(items: (Card | Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Tiles | Quote | Hero | Bento)[], sticky?: boolean, height?: 240 | 320 | 400 | 480 | 560 | 640)
-Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
+Pane(items: (Card | Kpis | Row | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Tiles | Quote | Hero | Bento | Box | Text)[], sticky?: boolean, height?: 240 | 320 | 400 | 480 | 560 | 640)
+Card(title: string, content: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text)[], width?: Width, subtitle?: string, controls?: (ChipFilter | SelectFilter)[], look?: "glass" | "gradient" | "tint" | "edge" | "glow")
 ```
 
 Bento goes straight in a Section's, Tab's or Collapsible's rows and holds Cards only. Each span is `"columns x rows"` (`"2x2"`, `"1x1"` by default); rows are at least 150 px and grow to fit; gaps fill in; on a narrow panel it falls to 2 columns.
@@ -412,6 +412,22 @@ Bento goes straight in a Section's, Tab's or Collapsible's rows and holds Cards 
 Panes goes in the same places and holds Panes; `sizes` are each column's share, 1 to 12 (`[3, 5, 3]` for a list, its detail and a rail). A Pane holds Cards and anything a Section holds, stacked; each Card gets a library cell `height` px tall (320 by default) so its chart has room, and cards of numbers and text fit their content. `sticky` keeps a Pane in view while the page scrolls. Below 600 px the columns stack. Made for a wide screen: in the side panel two columns at most, or open it with Full page.
 
 Card takes one more argument than the library's, `look`: `"glass"` (frosted), `"gradient"` (a soft wash of the accent), `"tint"`, `"edge"` (an accent bar on the left) or `"glow"` (an accent ring that glows). The theme's `look` gives every card one, and its `preset` restyles the whole dashboard in one word (see [themes-and-colours.md](themes-and-colours.md#layer-2-the-dashboards-own-theme)). Cards enter one after another when a view mounts.
+
+## Elements: your own components
+
+The agent finds these in the `elements` topic. When no component draws what a request needs (a race bib, a seat map, a scoreboard), the agent builds it from Boxes and Texts over the data, often with `@Each`, and styles it with the dashboard's own CSS (`theme.css`, see [themes-and-colours.md](themes-and-colours.md)).
+
+| Component | Purpose |
+| --- | --- |
+| Box | A container with class names for the dashboard's CSS, holding Boxes, Texts and anything a Card holds; optionally a choice that writes a `$variable`. |
+| Text | A piece of text or a formatted number with class names. |
+
+```text
+Box(class: string, children: (Stat | TimeSeries | SmallMultiples | Bars | Dumbbell | Distribution | Donut | Treemap | Waterfall | Intervals | StatusTimeline | Flow | Scatter | GeoMap | PointMap | Funnel | Cohorts | Heatmap | Table | Leaderboard | Goal | SegmentedBar | KeyValues | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text)[], pick?: $binding<string | number>, value?: string | number, vars?: Record<string, string | number>)
+Text(class: string, value?: string | number, format?: Format)
+```
+
+A class `court` is rendered as `bbu-court`, so the program's names never meet a class of bb's or the plugin's own (a Box of class `fixed inset-0` stays a plain box); the CSS styles `.bbu-court`. Names are lowercase letters, digits and `-`. `vars` become CSS variables (`{w: "42%"}` gives `--w`), each a number or a short CSS value with nothing that loads. With `pick` (a `$variable`) and `value`, a click or Enter writes the value, a second clears it, and the chosen Box carries `data-picked` and `aria-pressed`. A Card holding only Boxes and Texts fits its content.
 
 ## The drill-down pattern
 

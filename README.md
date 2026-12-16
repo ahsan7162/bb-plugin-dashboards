@@ -106,7 +106,7 @@ Some bb plugins let an agent draw charts and tables inline in a reply. The `dash
 
 ## Components
 
-102 components: the 45 of OpenUI's dashboard library (its Card gains an optional `look`), and 57 of the plugin's own. Full signatures are in [docs/components.md](docs/components.md). Any dashboard can also take one of seven one-word presets (control room, pastel, editorial, terminal, aurora, sunset, mono) and five card looks (glass, gradient, tint, edge, glow); see [docs/themes-and-colours.md](docs/themes-and-colours.md).
+104 components: the 45 of OpenUI's dashboard library (its Card gains an optional `look`), and 59 of the plugin's own. Full signatures are in [docs/components.md](docs/components.md). Any dashboard can also take one of seven one-word presets (control room, pastel, editorial, terminal, aurora, sunset, mono) and five card looks (glass, gradient, tint, edge, glow); see [docs/themes-and-colours.md](docs/themes-and-colours.md).
 
 | Group | Component | What it does |
 | --- | --- | --- |

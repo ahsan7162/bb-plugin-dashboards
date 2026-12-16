@@ -20,6 +20,7 @@ const PACKS = {
   "more-charts": { names: ["Sunburst", "CirclePack", "Chord", "Bump", "Streamgraph", "Ridgeline", "Rose", "Waffle", "Candlestick", "Network"], example: 8 },
   people: { names: ["People", "Podium", "Agenda", "Hero", "Quote", "Tiles"], example: 9 },
   layout: { names: ["Bento", "Panes", "Pane", "Card"], example: 10 }, // Card is the library's, with the plugin's look
+  elements: { names: ["Box", "Text"], example: 11 },
 };
 const PACKED = Object.values(PACKS)
   .flatMap((p) => p.names)
@@ -32,7 +33,7 @@ describe("server/generated.ts", () => {
     expect(readFileSync(SKILL_FILE, "utf8")).toBe(skill);
   });
 
-  it("covers the merged library: the 45 dashboard components plus the plugin's 55, root Dashboard, 88 theme tokens", () => {
+  it("covers the merged library: the 45 dashboard components plus the plugin's 59, root Dashboard, 88 theme tokens", () => {
     expect(Object.keys(dashboard.components)).toHaveLength(45);
     expect(Object.keys(SIGNATURES).sort()).toEqual([...Object.keys(dashboard.components), ...OWN, ...LIVE, ...EXTRAS, ...PACKED].sort());
     for (const [name, line] of Object.entries(SIGNATURES)) expect(line.startsWith(`${name}(`), name).toBe(true); // no two share a props schema
@@ -46,16 +47,16 @@ describe("server/generated.ts", () => {
     const rows = SIGNATURES.Section!.split(" — ")[0]!;
     const content = SIGNATURES.Card!.split(" — ")[0]!;
     expect(SIGNATURES.Row).toMatch(/^Row\(items: Card\[\]/);
-    expect(rows).toContain("rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Panes)[]");
+    expect(rows).toContain("rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
     expect(content.split(" — ")[0]).toMatch(/, look\?: "glass" \| "gradient" \| "tint" \| "edge" \| "glow"\)$/);
     expect(SIGNATURES.Bento).toMatch(/^Bento\(cards: Card\[\], spans\?: string\[\]\)/);
     expect(content).toContain(
-      "| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote)[]",
+      "| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text)[]",
     );
     expect(SIGNATURES.Tab).toContain("rows: (Kpis | Row | Drawer |");
-    expect(SIGNATURES.Tab).toContain("| Collapsible | Tiles | Quote | Hero | Bento | Panes)[]");
-    expect(SIGNATURES.Collapsible).toContain("| Tiles | Quote | Hero | Bento | Panes)[]");
-    expect(SIGNATURES.Pane).toMatch(/^Pane\(items: \(Card \| Kpis \| Row \| [^)]*\bBento\)\[\], sticky\?: boolean, height\?: /); // no Panes in a Pane
+    expect(SIGNATURES.Tab).toContain("| Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
+    expect(SIGNATURES.Collapsible).toContain("| Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
+    expect(SIGNATURES.Pane).toMatch(/^Pane\(items: \(Card \| Kpis \| Row \| [^)]*\bBento \| Box \| Text\)\[\], sticky\?: boolean, height\?: /); // no Panes in a Pane
     expect(SIGNATURES.Collapsible).toContain("rows: (Kpis | Row | Drawer |");
     expect(SIGNATURES.Collapsible).not.toMatch(/rows: \([^)]*\b(Collapsible|Tabs)\b/);
     expect(SIGNATURES.Drawer).toContain("| KeyValues | SearchBox |");

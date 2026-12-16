@@ -74,7 +74,7 @@ sales = [21460, 8940, 4780]
 
 ## More components and detail
 
-Get a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"] (several per call), or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.
+Get a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"], or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.
 - filters: FilterBar, PeriodPicker, DateRangeFilter, ChipFilter, SelectFilter, MultiSelectFilter, CompareToggle
 - metrics: Kpis, Kpi, Trend, Progress, Split, States, Stat, KeyValues, KeyValue, Goal
 - tables: Table, Column
@@ -90,8 +90,9 @@ Get a signature before you use a component beyond these four: dashboard_get with
 - more-charts: Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network: hierarchies, flows, ranks and shapes.
 - people: People, Podium, Agenda, Hero, Quote, Tiles: people, banners and tiles.
 - layout: Bento, Panes, Pane, Card: mixed sizes, columns, Card's look.
-- frame: Frame, your own HTML, CSS and JS for what no component can draw.
-- live-data: data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.
+- elements: Box, Text: your own components, styled by the theme's css.
+- frame: Frame, your own sandboxed HTML, CSS and JS.
+- live-data: Query over files, git, the pull request or data you fetch; Freshness, RefreshButton.
 - mcp: MCP and web API connection sources.
 - scripts: script sources, which only the user can approve.
 - themes: its own colours, fonts, mode, density, card look and presets (dashboard_save's theme).
