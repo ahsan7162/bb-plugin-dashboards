@@ -128,7 +128,7 @@ describe("the authoring guide and its topics", () => {
     const live = TOPICS["live-data"]!;
     for (const kind of ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp"]) expect(live).toContain(`- ${kind}:`);
     expect(live).toContain("on the base branch itself, or with no base branch, only the uncommitted work"); // what readChanges does there
-    expect(live).toContain("file, git, pull_request and mcp sources refresh themselves");
+    expect(live).toContain("file, git, pull_request, mcp and api sources refresh themselves");
     expect(live).toContain("You cannot add or change a connection");
     expect(live).toContain(`at least ${MIN_REFRESH_SECONDS}`);
     expect(live).toContain("keep the data out of the program");

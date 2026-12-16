@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ACTION_STEPS, useTriggerAction } from "@openuidev/react-lang";
 import type { RunAnswer, RunInput } from "../server/run";
 
-export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "agent" | "mcp" | "script";
+export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "agent" | "mcp" | "api" | "script";
 /** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. */
 export type SourceInfo = { name: string; kind: SourceKind; waiting?: string };
 /** A Query statement of the shown program, the source it reads and its refresh interval in seconds, if any. */

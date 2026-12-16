@@ -1,4 +1,4 @@
-// The Connections section of the plugin's page: the plugin's own MCP connections with their status.
+// The Connections section of the plugin's page: the plugin's own MCP and web API connections with their status.
 // Add one, or edit its settings (not its name, which dashboards use); set its secrets in write-only fields that show only "set" or "not set" and are emptied after
 // saving; list the server's read-only tools and confirm them; remove it. "Find existing servers" reads
 // Claude Code's user config and a folder's .mcp.json only on a click, shows names and kinds, and
@@ -11,6 +11,8 @@ type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
 type Check = { readOnly: { name: string; description: string }[]; others: number; confirmed: string[] };
 type Found = { source: "user" | "project"; name: string; kind: string; importable: boolean; reason: string | null };
 
+type Kind = ConnectionView["kind"];
+const KIND_LABEL: Record<Kind, string> = { stdio: "local command", http: "web server", api: "web API" };
 const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent disabled:opacity-50";
 const field = "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground";
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -22,6 +24,7 @@ export const CONNECTIONS_LIMIT =
 function status(c: ConnectionView): string {
   const missing = c.secrets.filter((s) => s.required && !s.set).map((s) => s.label);
   if (missing.length > 0) return `Not ready: ${missing.join(", ")} not set.`;
+  if (c.kind === "api") return "Ready: api sources can GET paths under this address.";
   if (c.tools === null) return "Tools not confirmed yet.";
   if (c.tools.length === 0) return "No tools confirmed.";
   return `Ready: ${c.tools.length === 1 ? "1 read-only tool" : `${c.tools.length} read-only tools`} confirmed (${c.tools.join(", ")}).`;
@@ -51,16 +54,16 @@ export function ConnectionsSection() {
     const result = await rpc.current.call("connection_check", { id }).catch(failed);
     setChecks((c) => ({ ...c, [id]: result.ok ? result : `Could not list its tools: ${result.error}` }));
   };
-  const added = async (id: string) => {
+  const added = async (id: string, kind: Kind = "stdio") => {
     await load();
-    await check(id); // the user sees and confirms the read-only tools right away
+    if (kind !== "api") await check(id); // the user sees and confirms the read-only tools right away
   };
 
   if (data === undefined) return error ? <p role="alert" className="text-destructive">Could not load the connections: {error}</p> : <p className="text-muted-foreground">Loading…</p>;
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground">
-        MCP servers this plugin reaches by itself, so a dashboard refreshes without the agent. Only tools the server marks read-only and you confirm here can be called. Secrets are kept in{" "}
+        MCP servers and web APIs this plugin reaches by itself, so a dashboard refreshes without the agent. Only MCP tools the server marks read-only and you confirm here can be called; a web API gets only GET requests under its address. Secrets are kept in{" "}
         {data.store.label}, never in the plugin's database.
       </p>
       <p role="note" className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">
@@ -110,16 +113,18 @@ function ConnectionRow(props: { connection: ConnectionView; rpc: Rpc; check: Che
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <p className="font-medium text-foreground">
-            {c.name} <span className="text-xs font-normal text-muted-foreground">{c.kind === "stdio" ? "local command" : "web server"}</span>
+            {c.name} <span className="text-xs font-normal text-muted-foreground">{KIND_LABEL[c.kind]}</span>
           </p>
           <p className="break-all font-mono text-xs text-muted-foreground">{c.target}</p>
           {c.variables.length > 0 && <p className="break-all font-mono text-xs text-muted-foreground">{c.variables.map((v) => `${v.name}=${v.value}`).join(" ")}</p>}
           <p className="text-xs text-foreground">{status(c)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} onClick={onCheck} aria-label={`List and confirm the tools of ${c.name}`}>
-            {c.tools === null ? "List tools" : "Test and confirm tools"}
-          </button>
+          {c.kind !== "api" && (
+            <button type="button" className={button} onClick={onCheck} aria-label={`List and confirm the tools of ${c.name}`}>
+              {c.tools === null ? "List tools" : "Test and confirm tools"}
+            </button>
+          )}
           <button type="button" className={button} aria-label={`Edit ${c.name}`} onClick={() => setEditing(true)} disabled={editing}>
             Edit
           </button>
@@ -258,7 +263,7 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<void> }) {
+function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string, kind: Kind) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
@@ -267,11 +272,11 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<
       </button>
     );
   }
-  return <ConnectionForm rpc={rpc} onCancel={() => setOpen(false)} onAdded={async (id) => (setOpen(false), await onAdded(id))} />;
+  return <ConnectionForm rpc={rpc} onCancel={() => setOpen(false)} onAdded={async (id, kind) => (setOpen(false), await onAdded(id, kind))} />;
 }
 
 /** Adds a connection, or with editing changes one's settings: then its name and kind stay, and secrets are set in their own fields. */
-function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: () => void; onAdded?: (id: string) => Promise<void>; onEdited?: (reconfirm: boolean) => Promise<void> }) {
+function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: () => void; onAdded?: (id: string, kind: Kind) => Promise<void>; onEdited?: (reconfirm: boolean) => Promise<void> }) {
   const { rpc, editing, onCancel } = props;
   const initial = (() => {
     const config = editing?.config;
@@ -281,7 +286,7 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
       ? { name: "", command: config.command, args: join(config.args), variables: join(Object.entries(config.env).map(([k, v]) => `${k}=${v}`)), secretVariables: join(config.secretEnv), url: "", token: "", headers: "" }
       : { name: "", command: "", args: "", variables: "", secretVariables: "", url: config.url, token: "", headers: join(config.secretHeaders) };
   })();
-  const [kind, setKind] = useState<"stdio" | "http">(editing?.kind ?? "stdio");
+  const [kind, setKind] = useState<Kind>(editing?.kind ?? "stdio");
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof typeof initial) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -297,10 +302,10 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
     }
     const token = form.token;
     setForm((f) => ({ ...f, token: "" })); // the token is not kept in the page
-    const result = await rpc.call("connection_add", { name: form.name.trim(), config, ...(kind === "http" && token !== "" && { secrets: { token } }) }).catch(failed);
+    const result = await rpc.call("connection_add", { name: form.name.trim(), config, ...(kind !== "stdio" && token !== "" && { secrets: { token } }) }).catch(failed);
     if (!result.ok) return setError(result.error);
     setError(null);
-    await props.onAdded?.(result.id);
+    await props.onAdded?.(result.id, kind);
   };
 
   return (
@@ -318,9 +323,10 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
       ) : (
         <>
           <Labeled label="Kind">
-            <select className={field} value={kind} onChange={(e) => setKind(e.target.value as "stdio" | "http")}>
+            <select className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
               <option value="stdio">Local command (stdio)</option>
               <option value="http">Web server (streamable HTTP)</option>
+              <option value="api">Web API (GET requests for JSON)</option>
             </select>
           </Labeled>
           <Labeled label="Name (letters, digits, _ . -)">
@@ -345,7 +351,7 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
         </>
       ) : (
         <>
-          <Labeled label="Address (https, or http on this machine)">
+          <Labeled label={kind === "api" ? "Address the API's paths go under (https, or http on this machine)" : "Address (https, or http on this machine)"}>
             <input className={field} value={form.url} onChange={set("url")} />
           </Labeled>
           {!editing && (

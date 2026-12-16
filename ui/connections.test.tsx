@@ -33,6 +33,25 @@ async function setup(claudeConfig?: string) {
 }
 const connectionsPage = (rpc: never) => renderSlot(page, { subPath: "connections" }, { rpc, sdk: { threads: { list: async () => [] as never } } });
 
+test("add a web API: no tools to list or confirm, its token is stored write-only, and it is ready", async () => {
+  const { rpc, secrets } = await setup();
+  const slot = connectionsPage(rpc);
+  await slot.findByText(/No connections yet/);
+  fireEvent.click(slot.getByRole("button", { name: "Add a connection" }));
+  const form = slot.getByRole("form", { name: "Add a connection" });
+  fireEvent.change(within(form).getByLabelText("Kind"), { target: { value: "api" } });
+  fireEvent.change(within(form).getByLabelText("Name (letters, digits, _ . -)"), { target: { value: "shop-api" } });
+  fireEvent.change(within(form).getByLabelText(/^Address the API's paths go under/), { target: { value: "https://api.example.com/v1" } });
+  fireEvent.change(within(form).getByLabelText(/^Token/), { target: { value: TOKEN } });
+  fireEvent.click(within(form).getByRole("button", { name: "Add" }));
+  expect(await slot.findByText("Ready: api sources can GET paths under this address.")).toBeTruthy();
+  expect(slot.getByText("web API")).toBeTruthy();
+  expect(slot.queryByRole("button", { name: "List and confirm the tools of shop-api" })).toBeNull();
+  expect(slot.inspection.rpcCalls.some((c) => c.method === "connection_check")).toBe(false);
+  expect([...secrets.entries.values()]).toEqual([TOKEN]);
+  expect(document.body.innerHTML).not.toContain(TOKEN);
+});
+
 test("add a local-command connection, set its secret write-only, confirm its read-only tools, remove it", async () => {
   const { rpc, secrets } = await setup();
   const slot = connectionsPage(rpc);

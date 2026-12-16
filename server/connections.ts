@@ -1,4 +1,5 @@
-// The plugin's own MCP connections (PLAN sections 7 to 9). Records live in its database and never hold
+// The plugin's own MCP connections (PLAN sections 7 to 9), and its web API connections: an address the
+// user added, under which an api source makes GET requests with the connection's token and headers (get). Records live in its database and never hold
 // a secret, only which secrets are set; secrets live in the OS secure store (server/secrets.ts) under
 // "<connection id>.<slot>". Clients open on first use, are reused, close after an idle period or on
 // dispose, and are dropped after any failure. A tool is sent only when the user confirmed it and the
@@ -10,6 +11,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { connect, failure, isReadOnly, listTools, resultData, type Answer, type Client, type Endpoint, type Tool } from "./mcp";
 import type { SecretStore } from "./secrets";
+import { parseCsv } from "./sources";
 
 export const TIMEOUTS = { connectMs: 15_000, listMs: 10_000, callMs: 20_000, idleMs: 5 * 60_000 };
 export type Timeouts = typeof TIMEOUTS;
@@ -59,13 +61,15 @@ export const configSchema = z.discriminatedUnion("kind", [
     .strict()
     .refine((c) => c.secretEnv.every((n) => !(n in c.env)), "a variable is either plain or secret, not both"),
   z.object({ kind: z.literal("http"), url: webAddress, secretHeaders: z.array(headerName).max(20).refine(unique, "each header once") }).strict(),
+  // A web API, not an MCP server: GET requests under url, never anywhere else.
+  z.object({ kind: z.literal("api"), url: webAddress, secretHeaders: z.array(headerName).max(20).refine(unique, "each header once") }).strict(),
 ]);
 export type Config = z.infer<typeof configSchema>;
 export type ConfirmedTool = { name: string; description: string; inputSchema: unknown };
 export type Connection = { id: string; name: string; config: Config; secretsSet: string[]; tools: ConfirmedTool[] | null; createdAt: number };
 export type Slot = { slot: string; label: string; required: boolean };
 
-/** The secrets a connection takes: each secret variable; or the optional token and each secret header. */
+/** The secrets a connection takes: each secret variable; or, for a web server or API, the optional token and each secret header. */
 export function slotsOf(config: Config): Slot[] {
   return config.kind === "stdio"
     ? config.secretEnv.map((name) => ({ slot: `env.${name}`, label: name, required: true }))
@@ -79,6 +83,32 @@ const fail = (error: string): Failure => ({ ok: false, error });
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 /** A sentence meant for the user as it is: a refusal, a missing secret, a failure already described. */
 class Refused extends Error {}
+
+/** `path` under the address `base`, or null when it would leave it (another origin, or above its path). */
+export function under(base: string, path: string): URL | null {
+  const root = new URL(base);
+  const prefix = root.pathname.endsWith("/") ? root.pathname : `${root.pathname}/`;
+  const url = new URL(`${prefix.slice(0, -1)}${path}`, root.origin);
+  url.search = root.search;
+  return url.origin === root.origin && (url.pathname === root.pathname || url.pathname.startsWith(prefix)) ? url : null;
+}
+
+/** The body as text, or null past MAX_RESULT_BYTES: reading stops there. */
+async function capped(response: Response): Promise<string | null> {
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    size += next.value.byteLength;
+    if (size > MAX_RESULT_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(next.value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 /** Known secret values never appear in a message, whatever a server sent back. */
 const redact = (text: string, hidden: string[]) => hidden.reduce((t, secret) => (secret.length >= 4 ? t.split(secret).join("[secret]") : t), text);
@@ -133,11 +163,8 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     return entry.session.then(({ client }) => client.close()).catch(() => {});
   }
 
-  async function start(c: Connection): Promise<Session> {
-    // One stored before https was required: refused before its secrets are read.
-    if (c.config.kind === "http" && !encryptedOrLocal(c.config.url)) {
-      throw new Refused(`"${c.name}" has a plain http address on another machine, where its token would travel unencrypted, so it was not contacted. Remove it and add it again with an https address.`);
-    }
+  /** The connection's secret values by slot, read from the secure store; a missing required one is refused. */
+  async function secretValues(c: Connection): Promise<Record<string, string>> {
     const values: Record<string, string> = {};
     for (const { slot, label, required } of slotsOf(c.config)) {
       if (!c.secretsSet.includes(slot)) {
@@ -150,6 +177,16 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       if (value === null) throw new Refused(`${label} of "${c.name}" is no longer in ${secrets.label}. Set it again on the Connections page.`);
       values[slot] = value;
     }
+    return values;
+  }
+
+  async function start(c: Connection): Promise<Session> {
+    if (c.config.kind === "api") throw new Refused(`"${c.name}" is a web API, not an MCP server: an api source reads it.`);
+    // One stored before https was required: refused before its secrets are read.
+    if (c.config.kind === "http" && !encryptedOrLocal(c.config.url)) {
+      throw new Refused(`"${c.name}" has a plain http address on another machine, where its token would travel unencrypted, so it was not contacted. Edit it to use an https address.`);
+    }
+    const values = await secretValues(c);
     const hidden = Object.values(values);
     const config = c.config;
     const endpoint: Endpoint =
@@ -241,7 +278,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     /** Adds a connection; secrets given here go straight to the secure store. Its tools are confirmed separately. */
     async add(input: { name: string; config: Config; secrets?: Record<string, string> }): Promise<{ ok: true; id: string } | Failure> {
       if (byName(input.name) !== null) return fail(`A connection named "${input.name}" exists already.`);
-      if (input.config.kind === "http" && !encryptedOrLocal(input.config.url)) {
+      if (input.config.kind !== "stdio" && !encryptedOrLocal(input.config.url)) {
         return fail("The address must start with https://. Plain http:// is accepted only for this machine (localhost, 127.0.0.1 or [::1]): to another machine, the token would travel unencrypted.");
       }
       const given = input.secrets ?? {};
@@ -276,7 +313,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     async edit(id: string, config: Config): Promise<{ ok: true; reconfirm: boolean } | Failure> {
       const c = get(id);
       if (c === null) return fail("There is no such connection.");
-      if (config.kind === "http" && !encryptedOrLocal(config.url)) {
+      if (config.kind !== "stdio" && !encryptedOrLocal(config.url)) {
         return fail("The address must start with https://. Plain http:// is accepted only for this machine (localhost, 127.0.0.1 or [::1]): to another machine, the token would travel unencrypted.");
       }
       const kept = slotsOf(config).map((s) => s.slot);
@@ -341,6 +378,49 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
         }
         return answer;
       });
+    },
+
+    /**
+     * A GET of `path` under a web API connection's address, with its token and headers. The address is
+     * checked again (https, or http on this machine) and the request must stay under it; redirects are
+     * refused, the answer is cut at MAX_RESULT_BYTES while it arrives, and known secrets never appear in a message.
+     */
+    async fetchApi(name: string, path: string, query: Record<string, string | number | boolean>): Promise<Answer> {
+      const c = byName(name);
+      if (c === null) return fail(`There is no connection named "${name}".`);
+      if (c.config.kind !== "api") return fail(`"${name}" is an MCP server, not a web API: an mcp source reads it.`);
+      if (!encryptedOrLocal(c.config.url)) return fail(`"${name}" has a plain http address on another machine, where its token would travel unencrypted, so it was not contacted. Edit it to use an https address.`);
+      const url = under(c.config.url, path);
+      if (url === null) return fail(`"${path}" leads outside the address of "${name}".`);
+      for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
+      let values: Record<string, string>;
+      try {
+        values = await secretValues(c);
+      } catch (cause) {
+        return fail(message(cause));
+      }
+      const hidden = Object.values(values);
+      const headers: Record<string, string> = { Accept: "application/json, text/csv;q=0.9, text/plain;q=0.8", ...Object.fromEntries(c.config.secretHeaders.map((h) => [h, values[`header.${h}`]!])) };
+      if (values.token !== undefined) headers.Authorization = `Bearer ${values.token}`;
+      try {
+        const response = await fetch(url, { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(t.callMs) });
+        const body = await capped(response);
+        if (body === null) return fail(`"${name}" answered with more than ${MAX_RESULT_BYTES / 1024 / 1024} MB. Ask it for less: a filter or a smaller page.`);
+        if (!response.ok) return fail(redact(`"${name}" answered with HTTP ${response.status}${body.trim() ? `: ${body.trim().slice(0, 200)}` : "."}`, hidden));
+        const type = response.headers.get("content-type") ?? "";
+        if (/\btext\/csv\b/i.test(type)) {
+          const csv = parseCsv(body);
+          return csv.ok ? { ok: true, data: { rows: csv.rows } } : fail(`"${name}" sent CSV that could not be read: ${csv.error}.`);
+        }
+        try {
+          return { ok: true, data: JSON.parse(body) as unknown };
+        } catch {
+          return /json/i.test(type) ? fail(`"${name}" sent JSON that could not be read.`) : { ok: true, data: body };
+        }
+      } catch (cause) {
+        const why = cause instanceof Error && cause.name === "TimeoutError" ? "did not answer in time" : `could not be reached (${message(cause)})`;
+        return fail(redact(`"${name}" ${why}.`, hidden));
+      }
     },
 
     /** Closes every open client; for plugin dispose. */

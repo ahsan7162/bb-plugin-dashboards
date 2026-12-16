@@ -338,10 +338,11 @@ A dashboard can load its data instead of having it written in. Declare its sourc
 - agent: data you get with your own tools and hand over: {name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"} (description optional, 300 characters at most). Store each result with dashboard_save's data: {incidents: <JSON>}, at most ${MAX_AGENT_BYTES / 1024} KB per source. Saving only id and data stores it and adds no version.
 - script: a script the user approved, for data nothing else reaches (topic scripts).
 - mcp: a read-only tool of an MCP connection the user added and confirmed on the plugin's Connections page (topic mcp). You cannot add or change a connection: when none serves the data, use an agent source or a script source.
+- api: a GET under the address of a web API connection the user added there (topic mcp).
 
 Read a source with its own top-level statement: name = Query("source", {args}, {defaults}, seconds). defaults is what shows until the first answer, in the result's shape with empty lists and no made-up numbers ({rows: []}). seconds is optional and written in: leave it out to load on open and whenever a $variable in args changes, or give at least ${MIN_REFRESH_SECONDS} to reload on a timer too. Read fields with a pluck and the built-ins: orders.rows.total, @Sum(orders.rows.total). A failing source shows a notice and keeps its defaults.
 
-When a source holds the data, keep the data out of the program: no copied rows or numbers, only the Query and what is computed from it. file, git, pull_request and mcp sources refresh themselves; an agent source changes only when you store new data, so the panel says "Refresh asks the agent".
+When a source holds the data, keep the data out of the program: no copied rows or numbers, only the Query and what is computed from it. file, git, pull_request, mcp and api sources refresh themselves; an agent source changes only when you store new data, so the panel says "Refresh asks the agent".
 - Freshness("orders") shows when a source last answered and how it refreshes. Put one near what it feeds.
 - RefreshButton() re-runs every query now; RefreshButton("Refresh incidents", "incidents") one source. For an agent source it asks you in this thread to get the data again: do that with your tools and save only id and data, never a new program.
 Both go where Markdown goes.
@@ -351,10 +352,12 @@ ${sig(["Freshness", "RefreshButton"])}
 Example with invented data, saved with sources: [{name: "orders", kind: "file", path: "data/orders.json"}], where the file holds {"rows": [{"id": "A-1001", "customer": "Corner Bakery", "status": "Late", "total": 42.5}, ...]}:
 ${LIVE_EXAMPLE}`;
 
-const MCP = `## MCP connection sources
+const MCP = `## MCP and web API connection sources
 
 An mcp source reads a read-only tool of an MCP connection the user added and confirmed on the plugin's Connections page: {name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}. args are fixed (${MAX_MCP_ARGS} characters of JSON at most); a Query's args may set only the names in overridable (20 at most). The result is the tool's structured content, else its text parsed as JSON, else the text. It refreshes itself, with no model call; read it with Query like any source (topic live-data).
-dashboard_sources lists the connections with each tool's description and input schema; with connection and tool (and args) it runs one once so you see the real shape. Only the tools the user confirmed as read-only can be called. You cannot add or change a connection: when none serves the data, use an agent source or a script source (topic scripts).`;
+dashboard_sources lists the connections with each tool's description and input schema; with connection and tool (and args) it runs one once so you see the real shape. Only the tools the user confirmed as read-only can be called. You cannot add or change a connection: when none serves the data, use an agent source or a script source (topic scripts).
+
+An api source reads a web API connection: {name: "issues", kind: "api", connection: "shop-api", path: "/v1/issues", query: {state: "open"}, overridable: ["state"]}. It makes a GET request for path under the connection's address (dashboard_sources shows it), with the token and headers the user set; path starts with "/" and has no ? or # part. query is the fixed query string (text, numbers, booleans); a Query's args may set only the names in overridable. A JSON answer comes as written, text/csv as {rows: [...]}, other text as a string; up to 1 MB, 20 s, no redirects. dashboard_sources with connection and path (and args for the query string) makes the request once so you see the real shape.`;
 
 // Script sources: when to use one, how to write it, the approval rule, and one invented example.
 const SCRIPT_SOURCE = {
@@ -464,7 +467,7 @@ export function generate(library: Library): { server: string; skill: string } {
     ...PACKS.map((p) => `- ${p.topic}: ${p.names.join(", ")}: ${p.summary}.`),
     "- frame: Frame, your own HTML, CSS and JS for what no component can draw.",
     "- live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.",
-    "- mcp: sources from MCP connections the user added.",
+    "- mcp: MCP and web API connection sources.",
     "- scripts: script sources, which only the user can approve.",
     "- themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).",
     "- guide: this text.",

@@ -63,6 +63,9 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Connections
 
+- A web API connection sends GET requests only; an API that needs POST to read, or browser sign-in, cannot be used. No real third-party API was used in testing: the tests use an invented one on this machine.
+- An `api` source follows no redirect: an API that answers with one fails, with a message.
+
 - "Find existing servers" reads only the top-level server list of Claude Code's user config file, not the per-project entries inside it, and a folder's `.mcp.json` when you give the folder. It was not clicked in the real app; tests cover it with invented config files.
 - Importing a local-command server makes every one of its environment variables a secret variable. Values written as `${VAR}` are left for you to set.
 - A web connection needs an `https://` address. Plain `http://` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`); a local server reached that way gets its token unencrypted, but it never leaves the machine.

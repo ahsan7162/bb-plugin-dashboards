@@ -61,6 +61,7 @@ A dashboard declares named, read-only sources and reads each with a `Query` stat
 - a JSON or CSV file in the thread's folder or its thread storage;
 - the branch's commits since its base branch, its changed files, and its pull request with checks and review state, read through bb's built-in Git and pull request plugins;
 - a read-only tool of an MCP server you added on the Connections page;
+- a GET request to a web API you added there, with its token and headers;
 - a script you read and approved, run on your machine;
 - data the agent fetches and stores, when nothing else reaches it ("Refresh asks the agent").
 
@@ -230,14 +231,14 @@ What it replaces:
 What makes it different:
 
 - **Checked, declarative programs instead of free HTML.** A dashboard is an OpenUI Lang program. Before it is stored, the plugin checks that it parses, that every component sits where its parent allows, that every `Query` names a declared source, that links are `http` or `https`, and that it contains no `Mutation`. Programs are parsed and drawn by OpenUI's renderer, never run as JavaScript. Free code is possible only inside a `Frame`, which is sandboxed with no network.
-- **No model call to view or refresh.** Opening, filtering, drilling down, switching versions, changing colours and refreshing file, git, pull request, MCP and approved-script sources all happen without the model. Only changes, AskAgent buttons and agent-source refreshes cost a turn.
+- **No model call to view or refresh.** Opening, filtering, drilling down, switching versions, changing colours and refreshing file, git, pull request, MCP, web API and approved-script sources all happen without the model. Only changes, AskAgent buttons and agent-source refreshes cost a turn.
 - **Read-only by design.** Each path has its own guard: no `Mutation`, fixed read functions for built-in sources, only confirmed read-only MCP tools, a sandboxed frame, and an approval dialog for scripts. See [docs/security-and-privacy.md](docs/security-and-privacy.md).
 
 ## Safety and privacy
 
 In brief; the full page is [docs/security-and-privacy.md](docs/security-and-privacy.md).
 
-- **Read-only.** A program cannot write; MCP tools are callable only when the server marks them read-only and you confirmed them; built-in sources use fixed read functions; the `Frame` has no network.
+- **Read-only.** A program cannot write; MCP tools are callable only when the server marks them read-only and you confirmed them; a web API gets only GET requests under the address you added; built-in sources use fixed read functions; the `Frame` has no network.
 - **What runs where.** The save check, source reads, MCP connections and scripts run in bb's server on your machine. The browser only draws, and gets data only by naming a declared source.
 - **Secrets** (tokens, secret variables and headers, script secrets) are kept in the operating system's secure store under the service `bb-dashboards`, passed on standard input, never shown to the page or the agent. A web connection needs `https` (plain `http` only on this machine). Only macOS has been tested.
 - **Callers.** Other plugins are refused on every function the plugin offers. bb's app, its command line and agents cannot be told apart, so all three are accepted.

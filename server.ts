@@ -58,7 +58,7 @@ const done = z.union([z.object({ ok: z.literal(true) }), failure]);
 const connectionView = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(["stdio", "http"]),
+  kind: z.enum(["stdio", "http", "api"]),
   target: z.string(),
   variables: z.array(z.object({ name: z.string(), value: z.string() })),
   secrets: z.array(z.object({ slot: z.string(), label: z.string(), required: z.boolean(), set: z.boolean() })),

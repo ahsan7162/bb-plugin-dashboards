@@ -39,6 +39,7 @@ The agent can see a real result before it writes the program: `dashboard_sources
 | `pull_request` | The branch's pull request with checks, review and mergeability | none | by itself | needs bb's GitHub pull request status plugin |
 | `agent` | Data the agent fetched with its own tools and stored | none | asks the agent (one model turn) | 256 KB per source; latest result only |
 | `mcp` | A confirmed read-only tool of one of the plugin's MCP connections | only the names the declaration allows | by itself | result up to 1 MB; see [connections.md](connections.md) |
+| `api` | A GET of a path under the address of one of the plugin's web API connections | only the query string names the declaration allows | by itself | 1 MB, 20 s, no redirects; see [connections.md](connections.md) |
 | `script` | A script you read and approved, run on your machine | any JSON object, on the script's standard input | by itself, once approved | 20 s, 1 MB output; see [scripts.md](scripts.md) |
 
 The `file`, `git_commits`, `git_changes`, `pull_request` and `script` kinds read through the thread the dashboard was made in, which is recorded when the dashboard is first saved. A later change from another thread does not move it. When that thread is deleted, or its environment folder is gone, those sources fail with a message.
@@ -98,6 +99,14 @@ When the plugin holds connections with confirmed tools and a dashboard has agent
 ```
 
 `args` are fixed (at most 2,000 characters of JSON); a `Query` may set only the argument names listed in `overridable` (at most 20). The result is the tool's structured content, else its text parsed as JSON, else the text, up to 1 MB. Saving refuses a connection name that does not exist or a tool that is not confirmed. Details in [connections.md](connections.md).
+
+### api
+
+```text
+{name: "issues", kind: "api", connection: "shop-api", path: "/v1/issues", query: {state: "open"}, overridable: ["state"]}
+```
+
+A GET request for `path` under the address of a web API connection you added on the Connections page, with that connection's token (`Authorization: Bearer`) and secret headers. `path` starts with `/`, has no `?` or `#` part and no `.` or `..` parts, and the request must stay under the connection's address. `query` is the fixed query string (text, numbers or booleans); a `Query` may set only the names listed in `overridable`. A JSON answer comes as written, `text/csv` as `{rows: [...]}` like a CSV file, other text as a string. Redirects are not followed, the answer is cut off at 1 MB as it arrives, and a request that takes over 20 seconds fails. An error message never holds a secret value. Saving refuses a connection name that does not exist or that is an MCP server.
 
 ### script
 

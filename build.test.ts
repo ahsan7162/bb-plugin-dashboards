@@ -18,9 +18,11 @@ test("app bundle", () => {
 test("server bundle", () => {
   const server = read("server.js");
   expect(server).not.toMatch(/from\s*"react|require\("react/);
-  // lang-core's parser carries usage telemetry that runs only with OPENUI_RUNTIME_TELEMETRY_ENABLED
-  // set (and neither DO_NOT_TRACK nor OPENUI_TELEMETRY_DISABLED); it is the only direct fetch( call.
-  expect(server.match(/fetch\(/g)).toHaveLength(1);
+  // Two direct fetch( calls: lang-core's parser carries usage telemetry that runs only with
+  // OPENUI_RUNTIME_TELEMETRY_ENABLED set (and neither DO_NOT_TRACK nor OPENUI_TELEMETRY_DISABLED), and the
+  // plugin's api source GETs a path under the address of a web API connection the user added.
+  expect(server.match(/fetch\(/g)).toHaveLength(2);
+  expect(server).toMatch(/method: ?"GET",.{0,40}redirect: ?"error"/); // the api source's one request: a GET that follows no redirect
   expect(server).toContain("OPENUI_RUNTIME_TELEMETRY_ENABLED");
   // The MCP SDK is bundled: its client handshake and its streamable HTTP transport, whose fetch calls
   // (written as `(this._fetch??fetch)(`) reach only a web connection's own address. Its OAuth code is

@@ -92,7 +92,7 @@ Get a signature before you use a component beyond these four: dashboard_get with
 - layout: Bento, Card: cards of mixed sizes, and Card's look.
 - frame: Frame, your own HTML, CSS and JS for what no component can draw.
 - live-data: loading data from sources with Query: files, git, the pull request, data you fetch yourself; Freshness and RefreshButton.
-- mcp: sources from MCP connections the user added.
+- mcp: MCP and web API connection sources.
 - scripts: script sources, which only the user can approve.
 - themes: a dashboard's own colours, font, card look and one-word presets (dashboard_save's theme).
 - guide: this text.

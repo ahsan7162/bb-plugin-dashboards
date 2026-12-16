@@ -10,12 +10,15 @@ A dashboard can refresh data from an outside system with no model call when the 
 | --- | --- | --- |
 | Local command (stdio) | A command, its arguments (one per line), plain variables (`NAME=value`, shown on the page) and the names of secret variables | Each secret variable's value, entered after adding |
 | Web server (streamable HTTP) | An `https` address (plain `http` only on this machine) | An optional token, sent as `Authorization: Bearer <token>`, and the names of secret headers, whose values are entered after adding |
+| Web API (GET requests for JSON) | An `https` address that the API's paths go under (plain `http` only on this machine), such as `https://api.example.com/v1` | The same as a web server |
+
+A web API is not an MCP server: it has no tools to list or confirm. A dashboard's `api` source makes GET requests for paths under its address, with its token and headers, and never anywhere else. GET is meant to read, but a badly built API could change something on a GET; add only APIs, and tokens, that you are content for a dashboard to read with.
 
 Rules the page and the server check:
 
 - Name: letters, digits, `_`, `.` and `-`, starting with a letter or digit, at most 40 characters, unique.
 - Local command: command up to 500 characters, at most 50 arguments; `PATH` cannot be set (it comes from bb); a variable is either plain or secret, not both; at most 20 secret variables.
-- Web server: an address up to 2,000 characters with no user name or password in it; at most 20 secret headers; `Authorization` cannot be a secret header name, because the token is sent in it.
+- Web server and web API: an address up to 2,000 characters with no user name or password in it; at most 20 secret headers; `Authorization` cannot be a secret header name, because the token is sent in it.
 - Each secret value is at most 2,048 bytes.
 - A web connection needs `https://`. Plain `http://` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`), because to another machine the token would travel unencrypted. A connection already stored with such an address is refused when used, before its token is read: edit it to use `https://`.
 
@@ -64,13 +67,19 @@ Only the top-level server list of Claude Code's user config file is read, not th
 
 ## Using a connection in a dashboard
 
-The agent sees each connection's name, its kind (local command or web server) and its confirmed tools with their descriptions and input schemas, through `dashboard_sources`. It never sees a command, an address, a variable or a secret. It can run a confirmed tool once to see the shape of its result, then declare an `mcp` source:
+The agent sees each connection's name, its kind (local command, web server or web API) and its confirmed tools with their descriptions and input schemas, through `dashboard_sources`. For a web API it also sees the address, because it writes paths under it. It never sees a command, a variable, a secret or an MCP server's address. It can run a confirmed tool once to see the shape of its result, then declare an `mcp` source:
 
 ```text
 {name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}
 ```
 
-The agent cannot add, change or remove a connection, or confirm a tool. Details of the `mcp` source kind are in [data-sources.md](data-sources.md#mcp).
+For a web API it can make one GET request for a path with `dashboard_sources` (`connection` and `path`), then declare an `api` source:
+
+```text
+{name: "issues", kind: "api", connection: "shop-api", path: "/v1/issues", query: {state: "open"}, overridable: ["state"]}
+```
+
+The agent cannot add, change or remove a connection, or confirm a tool. Details of the `mcp` and `api` source kinds are in [data-sources.md](data-sources.md#mcp).
 
 ## Editing a connection
 

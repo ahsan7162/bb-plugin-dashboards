@@ -18,7 +18,7 @@
 
 ## Requirements and costs
 
-- bb 0.49 or later. No account and no outside service of the plugin's own: the plugin itself contacts only the web MCP servers you add. Pull request data comes through bb's built-in GitHub pull request plugin, and an approved script reaches whatever its text reaches.
+- bb 0.49 or later. No account and no outside service of the plugin's own: the plugin itself contacts only the web MCP servers and web APIs you add. Pull request data comes through bb's built-in GitHub pull request plugin, and an approved script reaches whatever its text reaches.
 - Viewing, filtering and refreshing cost no model call. Each change, Edit request, AskAgent click or agent-source refresh is one agent turn.
 - Tested on macOS only. Scripts are not supported on Windows. Connections with a token need the system's secure store; the Windows and Linux stores are untested, and Linux needs `secret-tool` with a keyring.
 - No telemetry of its own. OpenUI's runtime usage report stays off unless `OPENUI_RUNTIME_TELEMETRY_ENABLED` is set.

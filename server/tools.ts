@@ -63,7 +63,7 @@ function shapeProblems(error: z.ZodError, raw: unknown): string[] {
   };
   const topicOf = ([field, index]: PropertyKey[]) => {
     if (field === "theme") return "themes";
-    if (field === "sources") return kindAt(index) === "mcp" ? "mcp" : kindAt(index) === "script" ? "scripts" : "live-data";
+    if (field === "sources") return kindAt(index) === "mcp" || kindAt(index) === "api" ? "mcp" : kindAt(index) === "script" ? "scripts" : "live-data";
     return field === "data" ? "live-data" : "guide";
   };
   const topics = [...new Set(error.issues.map((issue) => topicOf(issue.path)))].map((t) => `"${t}"`);
@@ -98,16 +98,20 @@ export function capped(text: string, narrow: string): string {
   return text.slice(0, MAX_OUTPUT_CHARS - note.length) + note;
 }
 
-/** Connections for the agent: name, kind and confirmed tools with description and input schema. Never a command, address, variable or secret. */
+/**
+ * Connections for the agent: name, kind and confirmed tools with description and input schema; for a web API
+ * its address, which paths are written against. Never a command, variable or secret, nor an MCP server's address.
+ */
 function describeConnections(list: Connection[]): string {
-  if (list.length === 0) return "Connections: none. The user adds MCP connections on the plugin's Connections page; until then, use the other kinds.";
+  if (list.length === 0) return "Connections: none. The user adds MCP and web API connections on the plugin's Connections page; until then, use the other kinds.";
   const lines = list.map((c) => {
+    if (c.config.kind === "api") return `- ${c.name} (web API at ${c.config.url}): an api source GETs a path under this address, with the connection's own token and headers.`;
     const head = `- ${c.name} (${c.config.kind === "stdio" ? "local command" : "web server"})`;
     if (c.tools === null) return `${head}: its tools are not confirmed yet; the user confirms them on the Connections page.`;
     if (c.tools.length === 0) return `${head}: no confirmed tools.`;
     return `${head}, confirmed read-only tools:\n${c.tools.map((t) => `  - ${t.name}: ${t.description || "no description"} Input schema: ${JSON.stringify(t.inputSchema)}`).join("\n")}`;
   });
-  return `Connections (MCP servers the user added; only these confirmed read-only tools can be called):\n${lines.join("\n")}`;
+  return `Connections (MCP servers and web APIs the user added; only these confirmed read-only tools can be called, and only GET requests under these addresses made):\n${lines.join("\n")}`;
 }
 
 type ScriptState = Pick<Scripts, "isApproved">;
@@ -171,12 +175,14 @@ function sourceProblems(sources: readonly Source[]): string[] {
   return twice.length > 0 ? [`Source names must be unique; declared more than once: ${twice.join(", ")}.`] : [];
 }
 
-/** An mcp source must name a connection and one of its confirmed read-only tools. */
+/** An mcp source must name an MCP connection and one of its confirmed read-only tools; an api source a web API connection. */
 function mcpProblems(sources: readonly Source[], connections: Pick<Connections, "byName">): string[] {
   return sources.flatMap((s) => {
-    if (s.kind !== "mcp") return [];
+    if (s.kind !== "mcp" && s.kind !== "api") return [];
     const c = connections.byName(s.connection);
     if (c === null) return [`Source ${s.name}: there is no connection named "${s.connection}". dashboard_sources lists the connections.`];
+    if ((c.config.kind === "api") !== (s.kind === "api")) return [`Source ${s.name}: "${s.connection}" is ${c.config.kind === "api" ? "a web API: declare it with kind api and a path" : "an MCP server: declare it with kind mcp and a tool"}.`];
+    if (s.kind === "api") return [];
     if (!(c.tools ?? []).some((t) => t.name === s.tool)) return [`Source ${s.name}: "${s.tool}" is not a confirmed read-only tool of "${s.connection}". dashboard_sources with connection: "${s.connection}" lists its tools.`];
     return [];
   });
@@ -230,12 +236,12 @@ export async function restoreVersion(
 /** Said after a save with agent sources while a connection has confirmed tools; nothing is guessed or switched. */
 function connectionHint(sources: readonly Source[], connections: Pick<Connections, "list">): string {
   const agent = sources.filter((s) => s.kind === "agent").map((s) => `"${s.name}"`);
-  const ready = connections.list().filter((c) => (c.tools?.length ?? 0) > 0).map((c) => c.name);
+  const ready = connections.list().filter((c) => c.config.kind === "api" || (c.tools?.length ?? 0) > 0).map((c) => c.name);
   if (agent.length === 0 || ready.length === 0) return "";
-  return `\n\nThis dashboard has agent sources (${agent.join(", ")}), and the plugin holds connections with confirmed read-only tools (${ready.join(", ")}). If one of those tools serves that data, an mcp source would refresh without you: check with dashboard_sources before changing anything. Nothing was switched.`;
+  return `\n\nThis dashboard has agent sources (${agent.join(", ")}), and the plugin holds connections with confirmed read-only tools or web APIs (${ready.join(", ")}). If one of those serves that data, an mcp or api source would refresh without you: check with dashboard_sources before changing anything. Nothing was switched.`;
 }
 
-export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
+export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
   bb.agents.registerTool({
     name: "dashboard_save",
     description: `Checks and saves an OpenUI Lang dashboard the user reopens in bb's side panel; returns the card block for your reply. Create: title and program. Change: id and a patch, program, title, theme or sources (each a new version). ${SKILL_FIRST}`,
@@ -350,11 +356,11 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
   bb.agents.registerTool({
     name: "dashboard_sources",
-    description: `No arguments: the source kinds a dashboard can declare, with samples, and the user's MCP connections with their read-only tools. kind (path for a file) or connection and tool: runs one once for this thread; connection alone: its tools. Cut at 6,000 characters. ${SKILL_FIRST}`,
+    description: `No arguments: the source kinds a dashboard can declare, with samples, and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters. ${SKILL_FIRST}`,
     presentation: { label: { pending: "Reading dashboard sources", completed: "Read dashboard sources" } },
     parameters: z.object({
       kind: z.enum(KINDS).optional(),
-      path: z.string().min(1).max(300).optional().describe("File path, relative"),
+      path: z.string().min(1).max(500).optional().describe("File path, relative; or a web API's path"),
       root: z.enum(["environment", "storage"]).optional(),
       args: z.record(z.string(), z.unknown()).optional().describe("Query args, or the tool's"),
       connection: z.string().min(1).max(40).optional(),
@@ -365,18 +371,30 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const error = (text: string) => answer(text, "", true);
       const fewer = "Pass args that return less, such as a smaller limit or a filter. The panel gets the whole result.";
 
-      if (connection !== undefined || tool !== undefined || kind === "mcp") {
-        if (path !== undefined || root !== undefined) return error("path and root are for file sources.");
+      if (connection !== undefined || tool !== undefined || kind === "mcp" || kind === "api") {
+        if (root !== undefined || (path !== undefined && connection === undefined)) return error("root is for file sources; path goes with a file's kind or a web API's connection.");
         if (connection === undefined) return tool === undefined && args === undefined ? answer(describeConnections(connections.list()), "Call with connection for one connection's tools.") : error("Give connection, a name from the list, with tool.");
         const found = connections.byName(connection);
         if (found === null) return error(`There is no connection named "${connection}". ${describeConnections(connections.list())}`);
+        if (found.config.kind === "api") {
+          if (tool !== undefined) return error(`"${connection}" is a web API: give path, and args for its query string.`);
+          if (path === undefined) return answer(describeConnections([found]), "Call with path to GET one.");
+          const declared = sourceSchema.safeParse({ name: "trial", kind: "api", connection, path });
+          if (!declared.success) return error(`Not a valid api path: ${z.prettifyError(declared.error)}`);
+          const query = ARGS.api.safeParse(args ?? {});
+          if (!query.success) return error(`Wrong args for the query string: ${z.prettifyError(query.error)}`);
+          const result = await connections.fetchApi(connection, path, query.data);
+          return result.ok ? answer(JSON.stringify(result.data, null, 2) ?? "null", fewer) : error(`The request did not succeed: ${result.error}`);
+        }
+        if (path !== undefined) return error(`"${connection}" is an MCP server: give tool, not path.`);
         if (tool === undefined) return args === undefined ? answer(describeConnections([found]), "Call with tool to run one of them.") : error("Give tool with its args.");
         const result = await connections.call(connection, tool, args ?? {});
         return result.ok ? answer(JSON.stringify(result.data, null, 2) ?? "null", fewer) : error(`The tool did not run: ${result.error}`);
       }
       if (kind === undefined) {
         if (path !== undefined || root !== undefined || args !== undefined) return error("Give kind to try a source.");
-        return answer(`${SOURCES_HELP}\n\n${describeConnections(connections.list())}`, "Call with kind for one kind, or with connection for one connection's tools.");
+        // The user's own connections first: when the answer is cut, the general help for each kind is what goes.
+        return answer(`${describeConnections(connections.list())}\n\n${SOURCES_HELP}`, "Call with kind for one kind, or with connection for one connection's tools.");
       }
       if (kind === "agent") return answer("An agent source holds what you store with dashboard_save data; there is nothing to run. Fetch the data with your own tools and look at it there.", "");
       if (kind === "script") {

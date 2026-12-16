@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { createPlugin, type PluginOptions } from "../server";
 import { FIXTURE, TEST_PATH, clearTestService, memorySecrets, startHost } from "../test/host";
-import { encryptedOrLocal } from "./connections";
+import { MAX_RESULT_BYTES, encryptedOrLocal, under } from "./connections";
 import { createSecretStore, type SecretStore } from "./secrets";
 import { MAX_OUTPUT_CHARS } from "./tools";
 
@@ -316,7 +316,7 @@ describe("a web server's address: https, or plain http only on this machine", ()
       .run(id, JSON.stringify({ kind: "http", url: "http://notes.example.com/mcp", secretHeaders: [] }), JSON.stringify([{ name: "list_notes", description: "Lists notes.", inputSchema: { type: "object" } }]));
     await secrets.set(`${id}.token`, TOKEN);
     const get = vi.spyOn(secrets, "get");
-    const refused = '"notes" has a plain http address on another machine, where its token would travel unencrypted, so it was not contacted. Remove it and add it again with an https address.';
+    const refused = '"notes" has a plain http address on another machine, where its token would travel unencrypted, so it was not contacted. Edit it to use an https address.';
 
     expect(await h.rpc("connection_check", { id })).toEqual({ ok: false, error: refused });
     expect(await h.call("dashboard_sources", { connection: "notes", tool: "list_notes" })).toEqual({ text: `The tool did not run: ${refused}`, error: true });
@@ -417,11 +417,91 @@ describe("mcp sources", () => {
 
     const agent = await s.save({ title: "Incidents", program: program(["incidents"]), sources: [{ name: "incidents", kind: "agent" }] });
     expect(agent.error).toBe(false);
-    expect(agent.text).toMatch(/```\n\nThis dashboard has agent sources \("incidents"\), and the plugin holds connections with confirmed read-only tools \(widget-shop\)\. .* Nothing was switched\.$/);
+    expect(agent.text).toMatch(/```\n\nThis dashboard has agent sources \("incidents"\), and the plugin holds connections with confirmed read-only tools or web APIs \(widget-shop\)\. .* Nothing was switched\.$/);
     expect(JSON.parse((s.db().prepare("SELECT sources FROM versions WHERE dashboard_id = ?").get(agent.id) as { sources: string }).sources)).toEqual([{ name: "incidents", kind: "agent" }]);
 
     const none = await host();
     expect((await none.save({ title: "Incidents", program: program(["incidents"]), sources: [{ name: "incidents", kind: "agent" }] })).text).not.toContain("connections");
+  });
+});
+
+describe("web API connections and api sources", () => {
+  const KEY = "invented-shop-key-55d1";
+  /** An invented JSON API on this machine; every request is recorded. */
+  async function shopApi() {
+    const requests: { url: string; method: string; headers: IncomingHttpHeaders }[] = [];
+    const server = createServer((req, res) => {
+      requests.push({ url: req.url!, method: req.method!, headers: req.headers });
+      const path = req.url!.split("?")[0];
+      if (path === "/v1/issues") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([{ id: 31, title: "Checkout slow", state: new URL(req.url!, "http://x").searchParams.get("state") }]));
+      if (path === "/v1/report") return void res.writeHead(200, { "content-type": "text/csv" }).end("day,orders\nMon,12\nTue,9\n");
+      if (path === "/v1/motto") return void res.writeHead(200, { "content-type": "text/plain" }).end("Widgets for everyone");
+      if (path === "/v1/moved") return void res.writeHead(302, { location: "/v1/issues" }).end();
+      if (path === "/v1/fail") return void res.writeHead(500).end(`bad token ${req.headers.authorization}`);
+      if (path === "/v1/big") return void res.writeHead(200, { "content-type": "application/json" }).end(`"${"x".repeat(MAX_RESULT_BYTES)}"`);
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    const h = await host();
+    const added = await h.rpc("connection_add", { name: "shop-api", config: { kind: "api", url, secretHeaders: ["X-Shop-Key"] }, secrets: { token: TOKEN, "header.X-Shop-Key": KEY } });
+    expect(added.ok).toBe(true);
+    return { ...h, url, requests, close: () => new Promise((resolve) => server.close(resolve)), connection: added.id as string };
+  }
+  const program = `root = Dashboard([main])\nissues = Query("issues", {state: "open"}, [])\nmain = Section("Issues", [Kpis([Kpi("Open", @Count(issues), "number")])])`;
+  const source = { name: "issues", kind: "api", connection: "shop-api", path: "/issues", query: { state: "open", per_page: 50 }, overridable: ["state"] };
+
+  test("an api source GETs its path under the connection's address with its token and headers; a Query sets only overridable names", async () => {
+    const api = await shopApi();
+    const { id } = await api.save({ title: "Issues", program, sources: [source] });
+    expect(await api.run({ id, version: 1, source: "issues", args: { state: "closed" } })).toEqual({ ok: true, data: [{ id: 31, title: "Checkout slow", state: "closed" }], fetchedAt: expect.any(Number) });
+    expect(api.requests).toEqual([{ url: "/v1/issues?state=closed&per_page=50", method: "GET", headers: expect.objectContaining({ authorization: `Bearer ${TOKEN}`, "x-shop-key": KEY }) }]);
+    expect(await api.run({ id, version: 1, source: "issues", args: { per_page: 5 } })).toEqual({ ok: false, error: 'Wrong arguments for "issues" (api): per_page cannot be set by the Query; only state can.' });
+    expect(api.requests).toHaveLength(1);
+    await api.close();
+  });
+
+  test("CSV comes as rows and other text as text; a redirect, an error status and an answer over 1 MB fail, with no secret in the message", async () => {
+    const api = await shopApi();
+    const fetchApi = (path: string) => api.call("dashboard_sources", { connection: "shop-api", path });
+    expect(JSON.parse((await fetchApi("/report")).text)).toEqual({ rows: [{ day: "Mon", orders: 12 }, { day: "Tue", orders: 9 }] });
+    expect(JSON.parse((await fetchApi("/motto")).text)).toBe("Widgets for everyone");
+    expect(await fetchApi("/moved")).toEqual({ text: expect.stringContaining('The request did not succeed: "shop-api" could not be reached'), error: true });
+    expect(api.requests.map((r) => r.url)).not.toContain("/v1/issues"); // the redirect was not followed
+    const failed = await fetchApi("/fail");
+    expect(failed).toEqual({ text: 'The request did not succeed: "shop-api" answered with HTTP 500: bad token Bearer [secret]', error: true });
+    expect((await fetchApi("/big")).text).toContain("answered with more than 1 MB");
+    await api.close();
+  });
+
+  test("the request stays under the connection's address; the save check matches source and connection kinds", async () => {
+    for (const path of ["//evil.example/x", "/\\evil.example/x"]) expect(under("https://api.example.com", path), path).toBeNull(); // another host
+    for (const path of ["/%2e%2e/admin", "/a/%2E%2E/%2e%2e/admin"]) expect(under("https://api.example.com/v1", path), path).toBeNull(); // above its path
+    expect(under("https://api.example.com/v1", "//evil.example/x")!.href).toBe("https://api.example.com/v1//evil.example/x"); // under a path, the same host
+    expect(under("https://api.example.com/v1/", "/issues")!.href).toBe("https://api.example.com/v1/issues");
+    expect(under("https://api.example.com/v1?key=a", "/issues")!.href).toBe("https://api.example.com/v1/issues?key=a");
+    expect(under("https://api.example.com", "/issues")!.href).toBe("https://api.example.com/issues");
+
+    const api = await shopApi();
+    const refused = async (sources: unknown[], message: string) => expect((await api.save({ title: "x", program, sources })).text).toContain(message);
+    await refused([{ ...source, path: "/../admin" }], "a path with no . or .. parts");
+    await refused([{ ...source, path: "/issues?state=all" }], 'with no query (?) or # part');
+    await refused([{ ...source, connection: "nope" }], 'there is no connection named "nope"');
+    await refused([{ name: "issues", kind: "mcp", connection: "shop-api", tool: "list" }], '"shop-api" is a web API: declare it with kind api and a path');
+    expect(await api.rpc("connection_check", { id: api.connection })).toEqual({ ok: false, error: '"shop-api" is a web API, not an MCP server: an api source reads it.' });
+    expect(await api.call("dashboard_sources", { connection: "shop-api", path: "/%2e%2e/admin" })).toEqual({ text: expect.stringContaining("a path with no . or .. parts"), error: true });
+    expect(api.requests).toEqual([]);
+    await api.close();
+  });
+
+  test("the agent sees a web API's address, never its secrets; a plain http address to another machine is refused", async () => {
+    const api = await shopApi();
+    const list = await api.call("dashboard_sources", {});
+    expect(list.text).toContain(`- shop-api (web API at ${api.url}): an api source GETs a path under this address`);
+    expect(list.text.indexOf("- shop-api")).toBeLessThan(list.text.indexOf("Sources a dashboard can declare")); // the user's connections come first
+    for (const hidden of [TOKEN, KEY, "X-Shop-Key"]) expect(list.text).not.toContain(hidden);
+    expect(await api.rpc("connection_add", { name: "remote-api", config: { kind: "api", url: "http://api.example.com/v1", secretHeaders: [] } })).toMatchObject({ ok: false, error: expect.stringContaining("must start with https://") });
+    await api.close();
   });
 });
 

@@ -1,10 +1,11 @@
 // The read-only data sources a dashboard can declare (PLAN section 7): a JSON or CSV file in its origin
 // thread's folders, that thread's git commits and changes and its pull request, data the agent stored,
 // a confirmed read-only tool of one of the plugin's MCP connections (run by server/connections.ts
-// through server/run.ts), and a script the user approved (server/scripts.ts, also through server/run.ts).
+// through server/run.ts), a GET under the address of a web API connection the user added (also
+// server/connections.ts), and a script the user approved (server/scripts.ts, also through server/run.ts).
 // Readers return values, never throw: { ok: true, data } or { ok: false, error }.
 // Git and pull requests come from bb's own plugins (bb--git, bb--github-pr-status); only their read
-// methods are called. The plugin itself makes no network call.
+// methods are called. The plugin reaches the network only through connections the user added.
 import path from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -26,6 +27,7 @@ export const MAX_AGENT_BYTES = 256 * 1024;
 export const MAX_COMMITS = 100;
 export const MAX_CHANGED_FILES = 200;
 export const MAX_MCP_ARGS = 2_000;
+export const MAX_API_PATH = 500;
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/, "a source name: a letter, then letters, digits or _ (40 at most)");
 const relativePath = z
@@ -36,6 +38,8 @@ const relativePath = z
   .refine((p) => /\.(json|csv)$/i.test(p), "a .json or .csv file");
 
 const unique = (names: string[]) => new Set(names).size === names.length;
+/** Query string values of an api source: plain text, numbers and booleans. */
+const queryValues = z.record(z.string().min(1).max(64), z.union([z.string().max(500), z.number(), z.boolean()]));
 /** Control, invisible and direction-changing characters: they could make the script the user reads differ from what runs. */
 const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F\u0085\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF]/; // U+2028/9 end a line for node, not for the dialog
 const visible = (text: string) => !HIDDEN.test(text);
@@ -77,6 +81,21 @@ export const sourceSchema = z.discriminatedUnion("kind", [
   z
     .object({
       name,
+      kind: z.literal("api"),
+      connection: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/, "a web API connection name from dashboard_sources"),
+      path: z
+        .string()
+        .max(MAX_API_PATH)
+        .regex(/^\/[^?#\s]*$/, 'a path under the connection\'s address, starting with "/", with no query (?) or # part and no spaces')
+        .refine((p) => !p.split("/").some((part) => /^(\.|%2e){1,2}$/i.test(part)), "a path with no . or .. parts")
+        .describe('Added to the connection\'s address, e.g. "/repos/shop/issues"'),
+      query: queryValues.optional().describe("Fixed query string values"),
+      overridable: z.array(z.string().min(1).max(64)).max(20).optional().describe("Query string names a Query may set, over query"),
+    })
+    .strict(),
+  z
+    .object({
+      name,
       kind: z.literal("script"),
       runner: z.enum(RUNNERS).describe("What runs the code"),
       code: z.string().min(1).max(MAX_SCRIPT_CODE).refine(visible, VISIBLE).describe("The whole script: reads the Query's args as JSON on standard input and prints one JSON value on standard output"),
@@ -94,7 +113,7 @@ export const sourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 export type SourceKind = Source["kind"];
-export const KINDS = ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp", "script"] as const satisfies readonly SourceKind[];
+export const KINDS = ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp", "api", "script"] as const satisfies readonly SourceKind[];
 
 /** A Query's args, per kind. Strict: nothing else, so the browser can never send a path or a thread. */
 export const ARGS = {
@@ -104,6 +123,7 @@ export const ARGS = {
   pull_request: z.object({}).strict(),
   agent: z.object({}).strict(),
   mcp: z.record(z.string(), z.unknown()), // only the declaration's overridable names; server/run.ts checks
+  api: queryValues, // query string values; only the declaration's overridable names, server/run.ts checks
   script: z.record(z.string(), z.unknown()), // any JSON object: it reaches the script on standard input, never its command line
 } satisfies Record<SourceKind, z.ZodType>;
 
@@ -129,7 +149,8 @@ export async function runSource(sdk: Sdk, source: Source, args: Record<string, u
       case "agent":
         return fail("An agent source holds what the agent stored; there is nothing to run.");
       case "mcp":
-        return fail("An mcp source runs through the plugin's connections."); // server/run.ts sends it there
+      case "api":
+        return fail(`An ${source.kind} source runs through the plugin's connections.`); // server/run.ts sends it there
       case "script":
         return fail("A script source runs only from the panel, after the user approved it."); // server/run.ts
     }
@@ -429,6 +450,13 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
     refresh: "refreshes itself",
     sample: { colour: "teal", count: 42 },
   },
+  api: {
+    declare:
+      '{name: "issues", kind: "api", connection: "shop-api", path: "/v1/issues", query: {state: "open"}, overridable: ["state"]}: a GET of path under a web API connection\'s address (listed here), with its token and headers. query is fixed; a Query may set only the overridable names. JSON as written, text/csv as {rows}, else text; 1 MB, 20 s.',
+    args: "only the names in overridable: text, numbers or booleans",
+    refresh: "refreshes itself",
+    sample: [{ id: 31, title: "Checkout slow for card payments", state: "open" }],
+  },
   script: {
     declare: `{name: "jobs", kind: "script", runner: "python3", why: "Open jobs per state from the shop's job queue tool", code: "<the whole script>", secrets: ["QUEUE_READ_TOKEN"]}: a script run on the bb server's own machine in the thread's environment folder, only after the user read and approved it in the panel (never on Windows, never for an environment on another machine). runner is one of ${RUNNERS.join(", ")}; code at most ${MAX_SCRIPT_CODE} characters. It gets the Query's args as JSON on standard input and must print one JSON value on standard output; its environment holds only bb's tool path and the secret variables named, whose values the user enters in the panel. Up to 1 MB of output, ${SCRIPT_TIMEOUT_MS / 1000} s per run, one run at a time, a refresh interval of at least ${SCRIPT_MIN_REFRESH_SECONDS} s. Any change to runner, code or secret names needs the user's approval again. dashboard_sources never runs a script.`,
     args: "any JSON object, given to the script on standard input",
@@ -443,5 +471,5 @@ export const SOURCES_HELP = [
     const s = SAMPLES[kind];
     return `- ${kind} (${s.refresh}). Declare: ${s.declare} Args: ${s.args}. Sample result (invented): ${JSON.stringify(s.sample)}`;
   }),
-  "To see the real result before you write the program, call dashboard_sources with kind (and path, root for a file; args for options). It runs that source once for this thread. For an mcp source call it with connection and tool (and args for the tool) instead.",
+  "To see the real result before you write the program, call dashboard_sources with kind (and path, root for a file; args for options). It runs that source once for this thread. For an mcp source call it with connection and tool (and args for the tool) instead; for an api source with connection and path (and args for the query string).",
 ].join("\n");

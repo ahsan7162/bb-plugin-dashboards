@@ -9,6 +9,7 @@ bb Dashboards is read-only by design: a dashboard can show data but has no way t
 | The program | The save check refuses `Mutation` in any form. No component submits a form or calls anything; the only actions are opening an `http`/`https` link and sending a message to a thread. |
 | Live data from the browser | The browser can only name a declared source of a saved version. The server looks up the declaration, checks the arguments strictly for that kind, and runs it. The browser never sends a path, a command, a tool name or a thread. |
 | Built-in sources | Fixed read functions in the plugin: a file read through bb inside the thread's folder (links that lead outside are refused), and the read methods of bb's built-in Git and GitHub pull request status plugins. |
+| Web API connections | Only GET requests, only for paths under the address you added (checked after the path is resolved, so `..` and another host are refused), with no redirect followed and the answer cut at 1 MB. The token and headers go only to that address. GET is meant to read; whether an API keeps to that is the API's own matter. |
 | MCP connections | Only tools the server marks read-only (`readOnlyHint: true`) and that you confirmed can be called, and the mark is checked again at every call. A refused tool is never sent to the server. No setting allows a write tool. |
 | Frame | Two nested sandboxed frames with no network and no way to navigate away (below). |
 | Scripts | Cannot be enforced by the plugin. The controls are the approval dialog, which makes you read the exact text and flags risky lines, and your choice of read-only commands and credentials. See [scripts.md](scripts.md). |
@@ -84,8 +85,8 @@ The Dashboards page and the panel talk to the plugin's server through functions 
 
 - The plugin has no telemetry of its own and never contacts a server of the plugin's author.
 - The plugin's browser code makes no network requests: a test on the built bundle checks that it contains no `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource` call, no development tool loaded from a CDN, and no math fonts. Fonts are the system's own.
-- The plugin's server contacts only what you connect: the address of a web MCP connection when it is used. Local MCP servers and scripts are processes on your machine and reach whatever they reach. The MCP library's sign-in (OAuth) code is in the bundle but never runs, because the plugin never gives it a sign-in provider.
-- The server bundle contains one other outside address: OpenUI's usage report (below), off unless you turn it on.
+- The plugin's server contacts only what you connect: the address of a web MCP connection when it is used, and GET requests under the address of a web API connection for its `api` sources. Local MCP servers and scripts are processes on your machine and reach whatever they reach. The MCP library's sign-in (OAuth) code is in the bundle but never runs, because the plugin never gives it a sign-in provider.
+- The server bundle has two direct `fetch` calls, which a test on the built bundle counts: the `api` source's GET, and OpenUI's usage report (below), off unless you turn it on.
 - A server test saves and reads dashboards, runs sources and fetches topics with the network blocked and records no call. No capture of real network traffic was made.
 - Markdown text in a dashboard is drawn by bb's own Markdown renderer. Whether that renderer loads a remote image written into the text was not checked.
 
