@@ -25,10 +25,12 @@ export type Live = {
   rerun(ids: string[]): void;
   /** Set by Bridge: how to re-run statements inside the Renderer. */
   runner: MutableRefObject<(ids: string[]) => void>;
+  /** False while the side-panel tab is hidden: ticking components pause. */
+  visible: boolean;
 };
 
 const idle = { current: () => {} };
-export const LiveContext = createContext<Live>({ sources: [], queries: [], states: {}, rerun: () => {}, runner: idle });
+export const LiveContext = createContext<Live>({ sources: [], queries: [], states: {}, rerun: () => {}, runner: idle, visible: true });
 export const useLive = () => useContext(LiveContext);
 
 /** Inside the Renderer: hands the view a way to re-run queries (the library's own run step, one per statement). */
@@ -123,6 +125,6 @@ export function useLiveData(options: {
     [rerun],
   );
 
-  const live = useMemo<Live>(() => ({ sources, queries, states, rerun, runner }), [sources, queries, states, rerun]);
+  const live = useMemo<Live>(() => ({ sources, queries, states, rerun, runner, visible }), [sources, queries, states, rerun, visible]);
   return { toolProvider, live, dataStored };
 }

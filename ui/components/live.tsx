@@ -15,13 +15,16 @@ export function updatedAgo(at: number, now: number): string {
   return `Updated ${n} ${unit}${n === 1 ? "" : "s"} ago`;
 }
 
-/** Re-renders every `ms`, so a relative time moves on without fetching anything. */
+/** Re-renders every `ms`, so a relative time moves on without fetching anything; paused while the tab is hidden, caught up when shown. */
 export function useTick(ms: number) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
+  const { visible } = useLive();
   useEffect(() => {
+    if (!visible) return;
+    tick();
     const timer = setInterval(tick, ms);
     return () => clearInterval(timer);
-  }, [ms]);
+  }, [ms, visible]);
 }
 
 export const Freshness = defineComponent({

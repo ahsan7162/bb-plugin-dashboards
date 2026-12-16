@@ -87,19 +87,29 @@ export const Log = defineComponent({
   name: "Log",
   props: z.object({ lines: z.array(z.string()), levels: z.array(z.string().nullable()).optional(), times: z.array(z.string().nullable()).optional() }),
   description:
-    'Log lines in a monospace box that scrolls and keeps to the newest line: Log(logs.message, logs.level, logs.time). levels colour each line (error, warn, info, debug); times are display text. Filter it with a SearchBox: @Filter(rows, "message", "contains", $q).',
+    'Log lines in a monospace box that scrolls and keeps to the newest line unless the reader scrolled up: Log(logs.message, logs.level, logs.time). levels colour each line (error, warn, info, debug); times are display text. Filter it with a SearchBox: @Filter(rows, "message", "contains", $q).',
   component: ({ props }) => {
     const lines = list(props.lines);
     const levels = list(props.levels);
     const times = list(props.times);
     const box = useRef<HTMLOListElement>(null);
-    // Follow the end, like tail -f, whenever lines arrive.
+    const following = useRef(true); // at the end, or not scrolled yet
+    // Follow the end, like tail -f, whenever lines arrive; not while the reader has scrolled up.
     useLayoutEffect(() => {
-      if (box.current) box.current.scrollTop = box.current.scrollHeight;
+      if (box.current && following.current) box.current.scrollTop = box.current.scrollHeight;
     }, [lines.length]);
     if (lines.length === 0) return <p className="bbd-records-none">No log lines.</p>;
     return (
-      <ol ref={box} className="bbd-log bbd-enter" tabIndex={0} aria-label="Log">
+      <ol
+        ref={box}
+        className="bbd-log bbd-enter"
+        tabIndex={0}
+        aria-label="Log"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          following.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+        }}
+      >
         {lines.map((line, i) => {
           const level = text(levels[i]);
           return (

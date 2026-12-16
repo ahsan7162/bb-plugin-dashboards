@@ -35,7 +35,6 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 - CalendarHeatmap shows only the last 53 weeks of its range. Radar takes 3 to 10 axes and draws up to 4 series. WordCloud shows the 60 heaviest words. Gauge uses at most two thresholds.
 - The extras format numbers with their own copy of the library's `Format` presets, because the library does not export its formatter, so a value can read slightly differently from the same value in a library chart.
-- Countdown ticks every second, also while the panel is hidden. Log jumps to its newest line whenever lines arrive, even when you have scrolled up.
 - Rings nests up to 4 rings, Bump up to 10 series, Streamgraph 8, Ridgeline 12, Waffle 8 parts, Rose 3 to 24 wedges, Podium 10 places, and People's stack shows 6 avatars. Network lays out up to 60 nodes and 200 links. Sunburst, CirclePack and Tree need unique labels; a loop in the parents draws nothing.
 - People, Podium, Quote and Timeline show initials only, never photos, because nothing loads from outside.
 - Motion: LiquidGauge's wave runs three times (under 5 seconds) when it appears and again on hover. Numbers count up once, in under a second, when they first show, and change at once after that. Cards enter one after another when a view mounts. Entrances end 1.5 seconds after a dashboard opens: the library remounts every card's content whenever a query reloads, so content that appears after that (a refresh, another tab) shows at once instead of animating again. All of it is off under the system's reduced-motion setting.

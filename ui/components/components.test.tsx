@@ -2,6 +2,7 @@
 // The plugin's own components, each rendered from an OpenUI Lang program through Renderer with the
 // merged library that ships. Mounted with bb's renderSlot so the SDK's Markdown and UrlLink work.
 import { readFileSync } from "node:fs";
+import { useState } from "react";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
@@ -9,6 +10,7 @@ import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider } from "@openuidev/dashboard-library";
 import { EXAMPLES } from "../../server/generated";
 import { library } from "../library";
+import { LiveContext } from "../live";
 import { BOOT, FRAME_CSP, MESSAGE, RELAY, WRAPPER_CSP, innerDocument, wrapperDocument } from "./frame";
 import { hundredths, settle } from "./plots";
 
@@ -641,6 +643,29 @@ describe("time-based components (Gantt, Countdown, Clock)", () => {
     expect(slot.getByText("Bad: no date.")).toBeTruthy();
   });
 
+  test("Countdown stops ticking while the tab is hidden and catches up when shown", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date("2026-03-01T06:57:00Z") });
+    const program = inCard("", `Countdown("Review", "2026-03-01T07:00:00Z")`);
+    function Hideable() {
+      const [visible, setVisible] = useState(false);
+      return (
+        <LiveContext.Provider value={{ sources: [], queries: [], states: {}, rerun: () => {}, runner: { current: () => {} }, visible }}>
+          <button onClick={() => setVisible(true)}>Show</button>
+          <Harness program={program} />
+        </LiveContext.Provider>
+      );
+    }
+    const slot = renderSlot({ component: Hideable }, {}, {});
+    const timer = await slot.findByRole("timer", { name: "Review" });
+    expect(timer.textContent).toContain("00h 03m 00s");
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(timer.textContent).toContain("00h 03m 00s"); // hidden: no re-render
+    fireEvent.click(slot.getByRole("button", { name: "Show" }));
+    expect(timer.textContent).toContain("00h 02m 55s");
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(timer.textContent).toContain("00h 02m 54s");
+  });
+
   test("Clock shows each zone's time and weekday, dims night hours, and names an unknown zone", async () => {
     at("2026-03-02T22:30:00Z"); // a Monday
     const slot = show(inCard("", `Clock(["Asia/Tokyo", "America/New_York", "Mars/Olympus"], [null, "NYC"])`));
@@ -662,6 +687,26 @@ describe("Log", () => {
     expect(Array.from(log.querySelectorAll("li")).map((l) => l.getAttribute("data-tone"))).toEqual(["info", "warning", "bad"]);
     expect(log.querySelectorAll("li")[2]!.textContent).toBe("10:00:09Errorwrite failed");
     expect(log.tabIndex).toBe(0); // a scrolling box the keyboard can reach
+  });
+
+  test("follows new lines only while the reader is at the end", async () => {
+    const slot = show(inCard(`$more = false`, `Toggle($more, "More"), Log($more ? ["a", "b", "c", "d"] : ["a", "b", "c"])`));
+    const log = await slot.findByRole("list", { name: "Log" });
+    Object.defineProperties(log, { scrollHeight: { get: () => 500 }, clientHeight: { get: () => 100 } }); // jsdom lays nothing out
+    const more = slot.getByRole("switch", { name: "More" });
+    fireEvent.click(more);
+    await waitFor(() => expect(log.querySelectorAll("li")).toHaveLength(4));
+    expect(log.scrollTop).toBe(500); // at the end: follows
+    log.scrollTop = 120; // scrolled up to read
+    fireEvent.scroll(log);
+    fireEvent.click(more);
+    await waitFor(() => expect(log.querySelectorAll("li")).toHaveLength(3));
+    expect(log.scrollTop).toBe(120); // left where the reader is
+    log.scrollTop = 400; // back at the end
+    fireEvent.scroll(log);
+    fireEvent.click(more);
+    await waitFor(() => expect(log.querySelectorAll("li")).toHaveLength(4));
+    expect(log.scrollTop).toBe(500);
   });
 });
 

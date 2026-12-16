@@ -303,7 +303,7 @@ Where they go: all but Collapsible only in a Card's or Drawer's content, like th
 - `format` is the library's `Format`. These components format numbers with their own copy of its presets, because the library does not export its formatter, so an edge case can read slightly differently (for example, the library's `"<0.1%"` for tiny shares).
 - Board takes the same `Record`s as RecordList and writes the picked id the same way, so the [drill-down pattern](#the-drill-down-pattern) works with it unchanged. Its `columns` set the order and show empty columns.
 - Gauge's one or two `thresholds` split the dial into zones. `goodWhen` orders them (`"up"`, the default: high is good; `"down"` for CPU, latency or errors). The value takes its zone's colour.
-- CalendarHeatmap shows the last 53 weeks of its range, Radar up to 4 series, WordCloud the 60 heaviest words. Countdown ticks every second; Clock and Gantt's today line every 15 and 60 seconds.
+- CalendarHeatmap shows the last 53 weeks of its range, Radar up to 4 series, WordCloud the 60 heaviest words. Countdown ticks every second; Clock and Gantt's today line every 15 and 60 seconds. All of them, and Freshness, pause while the dashboard's tab is hidden and catch up when it shows. Log follows its newest line only while you are at the end of it; scroll up to read and it stays where you are.
 - Each has a text alternative: a chart's `aria-label` sums it up, Steps says each state in words, and a Log is a scrolling box the keyboard can reach.
 
 ## Stat cards: big numbers, rings, tanks and meters
