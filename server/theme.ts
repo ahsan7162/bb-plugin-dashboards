@@ -1,6 +1,6 @@
 // A dashboard's optional theme, checked when saved: the library's token names only, and values that
 // cannot load anything (no url()), because the panel will put them into CSS variables. The font is a
-// generic family the panel applies itself (the library has no font token).
+// family the panel applies itself (the library has no font token): a system one or a bundled typeface.
 import { z } from "zod";
 import { CARD_LOOKS, FONTS, PRESET_NAMES, type FontChoice } from "../shared";
 import { THEME_TOKENS } from "./generated";
@@ -17,7 +17,7 @@ export const themeSchema = z
     font: z
       .enum(Object.keys(FONTS) as [FontChoice, ...FontChoice[]])
       .optional()
-      .describe("sans (system sans-serif), serif or mono (monospace); left out, bb's own font"),
+      .describe("sans, serif, mono or rounded (system families), inter (bb's own), or a bundled typeface: archivo (wide grotesque with a width axis), bricolage (quirky grotesque), fraunces (soft display serif), grotesk (Space Grotesk) or jetbrains-mono; left out, bb's own font"),
     preset: z.enum(PRESET_NAMES).optional().describe(`A whole look in one word: ${PRESET_NAMES.join(", ")}; light, dark, font and look go over it`),
     look: z.enum(CARD_LOOKS).optional().describe(`Every card's look: ${CARD_LOOKS.join(", ")}; a Card's own look goes over it`),
   })

@@ -422,7 +422,7 @@ ${FRAME_EXAMPLE}`;
 const COMMON_TOKENS = ["accent", "series1", "series8", "page", "surface", "ink", "radius"];
 const themes = (tokens: string[]) => `## Themes
 
-dashboard_save's theme gives a dashboard its own look: {light: {token: value, ...}, dark: {token: value, ...}, font: "serif"}. Every part is optional. light applies to both modes when dark is left out. font is sans (system sans-serif), serif or mono (monospace); left out, bb's own font. Left out of a save, the current theme is kept; null follows bb's theme again. Without a theme a dashboard follows bb's colours.
+dashboard_save's theme gives a dashboard its own look: {light: {token: value, ...}, dark: {token: value, ...}, font: "serif"}. Every part is optional. light applies to both modes when dark is left out. font is sans, serif, mono or rounded (system families), inter (bb's own), or a typeface bundled with the plugin: archivo (wide grotesque; font-stretch up to 125%), bricolage (quirky grotesque), fraunces (soft display serif), grotesk (Space Grotesk) or jetbrains-mono. Left out, bb's own font. Left out of a save, the current theme is kept; null follows bb's theme again. Without a theme a dashboard follows bb's colours.
 A value is a CSS colour, length or shadow of at most 120 characters: letters, digits, spaces and #%(),./- only, no url(). A name that is not a token is refused.
 preset is a whole look in one word; pick one that fits the subject: ${PRESET_LIST}. The theme's own light, dark, font and look go over it. look gives every card one of ${CARD_LOOKS.join(", ")}; a Card's own look argument goes over it (topic layout).
 Example: {light: {accent: "#1f6f43", series1: "#2a9d8f", radius: "6px"}, dark: {accent: "#5fd39a"}, font: "serif"}, or just {preset: "editorial"}
@@ -432,7 +432,7 @@ The ${tokens.length} tokens: ${tokens.join(", ")}.`;
 /** The text of server/generated.ts and of the skill's SKILL.md for this library. */
 export function generate(library: Library): { server: string; skill: string } {
   if (!examples[0]!.includes("run_sql") || examples.slice(1).some((e) => e.includes("Query("))) throw new Error("stock examples changed, review the guide");
-  if (Object.keys(FONTS).join() !== "sans,serif,mono") throw new Error("font choices changed, review the themes topic");
+  if (Object.keys(FONTS).join() !== "sans,serif,mono,rounded,inter,archivo,bricolage,fraunces,grotesk,jetbrains-mono") throw new Error("font choices changed, review the themes topic");
 
   const lines = library.prompt({ examples: [] }).split("\n");
   const signatures = Object.fromEntries(

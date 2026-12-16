@@ -102,6 +102,8 @@ describe.each(builds)("%s", (_, load) => {
     expect(await read()).toBeNull();
     await save({ id, program: PROGRAM, theme: { preset: "editorial", look: "glow", light: { accent: "#123456" } } });
     expect(await read()).toEqual({ preset: "editorial", look: "glow", light: { accent: "#123456" } });
+    await save({ id, program: PROGRAM, theme: { font: "archivo" } }); // a bundled typeface is a font choice
+    expect(await read()).toEqual({ font: "archivo" });
   });
 
   test("a wrong shape anywhere is refused with every problem, before the program is looked at", async () => {

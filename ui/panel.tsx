@@ -30,6 +30,7 @@ import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
 import { fileName, snapshotHtml } from "./export";
+import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
@@ -292,6 +293,8 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
     const now = new Set(waitingKey.split("\0"));
     live.rerun(queries.filter((q) => was.has(q.source) !== now.has(q.source)).map((q) => q.id));
   }, [waitingKey, live, queries]);
+
+  useFonts(dashboard?.theme?.font); // a bundled typeface loads the first time a dashboard names it
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {

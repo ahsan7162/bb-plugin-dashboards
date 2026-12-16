@@ -85,7 +85,7 @@ The Dashboards page and the panel talk to the plugin's server through functions 
 ## Outside network calls
 
 - The plugin has no telemetry of its own and never contacts a server of the plugin's author.
-- The plugin's browser code makes no network requests: a test on the built bundle checks that it contains no `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource` call, no development tool loaded from a CDN, and no math fonts. Fonts are the system's own.
+- The plugin's browser code makes no network requests: a test on the built bundle checks that it contains no `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource` call, no development tool loaded from a CDN, and no math fonts. Fonts are the system's own, bb's Inter, or one of five open-licence typefaces bundled inside the plugin as data: URLs, each in a chunk of its own that loads only when a dashboard names it; no font comes from outside.
 - The plugin's server contacts only what you connect: the address of a web MCP connection when it is used, and GET requests under the address of a web API connection for its `api` sources. Local MCP servers and scripts are processes on your machine and reach whatever they reach. The MCP library's sign-in (OAuth) code is in the bundle but never runs, because the plugin never gives it a sign-in provider.
 - The server bundle has two direct `fetch` calls, which a test on the built bundle counts: the `api` source's GET, and OpenUI's usage report (below), off unless you turn it on.
 - A server test saves and reads dashboards, runs sources and fetches topics with the network blocked and records no call. No capture of real network traffic was made.

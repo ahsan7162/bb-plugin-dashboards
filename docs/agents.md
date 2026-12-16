@@ -118,7 +118,7 @@ Sources and data:
 - An `mcp` source names an existing connection and one of its confirmed tools, checked when the sources are given.
 - `data` goes only to declared agent sources, at most 256 KB each.
 
-Theme: only the 88 token names, values without `url(`, and one of three fonts (see [themes-and-colours.md](themes-and-colours.md)).
+Theme: only the 88 token names, values without `url(`, and one of the ten fonts (see [themes-and-colours.md](themes-and-colours.md)).
 
 Known gap: OpenUI's parser accepts a little malformed text without reporting it (a stray line, an extra closing bracket). The real-app checks recorded during development (Claude Code provider) report agents' builds passing on their first save; this was not measured systematically.
 

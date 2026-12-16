@@ -20,11 +20,32 @@ export function dashboardIdFrom(value: unknown): string | null {
 /** The block the agent puts in its reply; bb renders it as the dashboard's card. */
 export const cardBlock = (id: string) => "```" + CARD_LANGUAGE + "\n" + id + "\n```";
 
-/** The theme's font choices: generic families only, so the browser never fetches a font. */
+/**
+ * Typefaces bundled with the plugin (open licences, Latin subset): each ships as a data: URL in a chunk of its
+ * own (ui/fonts/, written by scripts/fonts.ts) that loads only when a dashboard names it, so nothing is fetched
+ * from outside. weight and stretch are the font file's variable ranges.
+ */
+export const BUNDLED_FONTS = {
+  archivo: { family: "bbd Archivo", pkg: "archivo", file: "archivo-latin-wdth-normal.woff2", weight: "100 900", stretch: "62% 125%" },
+  bricolage: { family: "bbd Bricolage Grotesque", pkg: "bricolage-grotesque", file: "bricolage-grotesque-latin-wdth-normal.woff2", weight: "200 800", stretch: "75% 100%" },
+  fraunces: { family: "bbd Fraunces", pkg: "fraunces", file: "fraunces-latin-wght-normal.woff2", weight: "100 900", stretch: "100%" },
+  grotesk: { family: "bbd Space Grotesk", pkg: "space-grotesk", file: "space-grotesk-latin-wght-normal.woff2", weight: "300 700", stretch: "100%" },
+  "jetbrains-mono": { family: "bbd JetBrains Mono", pkg: "jetbrains-mono", file: "jetbrains-mono-latin-wght-normal.woff2", weight: "100 800", stretch: "100%" },
+} as const;
+export type BundledFont = keyof typeof BUNDLED_FONTS;
+
+/** The theme's font choices: system families, bb's own Inter, and the bundled typefaces. */
 export const FONTS = {
   sans: "system-ui, sans-serif",
   serif: "ui-serif, serif",
   mono: "ui-monospace, monospace",
+  rounded: "ui-rounded, system-ui, sans-serif",
+  inter: '"Inter Variable", Inter, system-ui, sans-serif',
+  archivo: '"bbd Archivo", system-ui, sans-serif',
+  bricolage: '"bbd Bricolage Grotesque", system-ui, sans-serif',
+  fraunces: '"bbd Fraunces", ui-serif, serif',
+  grotesk: '"bbd Space Grotesk", system-ui, sans-serif',
+  "jetbrains-mono": '"bbd JetBrains Mono", ui-monospace, monospace',
 } as const;
 export type FontChoice = keyof typeof FONTS;
 

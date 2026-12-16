@@ -153,7 +153,7 @@ describe("the authoring guide and its topics", () => {
 
   it("explain the theme: its shape, the value rule and all 88 token names", () => {
     expect(TOPICS.themes).toContain("no url()");
-    expect(TOPICS.themes).toContain("sans (system sans-serif), serif or mono (monospace)");
+    expect(TOPICS.themes).toContain("font is sans, serif, mono or rounded (system families), inter (bb's own), or a typeface bundled with the plugin: archivo");
     expect(TOPICS.themes).toContain(`The 88 tokens: ${THEME_TOKENS.join(", ")}.`);
   });
 

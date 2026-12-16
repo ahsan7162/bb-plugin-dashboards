@@ -24,6 +24,7 @@
   "scripts": {
     "setup": "npm ci && npm rebuild better-sqlite3 --ignore-scripts=false",
     "generate": "node scripts/generate.ts",
+    "fonts": "node scripts/fonts.ts",
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build",
     "test": "bb plugin build && vitest run"
@@ -44,6 +45,11 @@
     "katex": "file:./stubs/katex"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/fraunces": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/better-sqlite3": "^7.6.12",

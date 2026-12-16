@@ -11,6 +11,7 @@ test("app bundle", () => {
   expect(app).not.toMatch(/devtools|cdn\.jsdelivr\.net/); // react-lang's development mode loads devtools from a CDN
   expect(app).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/);
   expect(app + read("app.css")).not.toMatch(/KaTeX_/);
+  expect(app + read("app.css")).not.toMatch(/data:font/); // bundled typefaces load in chunks of their own, only when a dashboard names one
   expect(JSON.parse(read("app.meta.json")).runtimeSlots).toEqual(expect.arrayContaining(["react", "reactDom"]));
   expect(app).not.toMatch(/notifications\/initialized|modelcontextprotocol/);
 });
