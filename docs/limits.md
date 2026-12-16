@@ -23,7 +23,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 ## Not supported in this version
 
 - Writing anywhere. A program cannot contain `Mutation`, no component submits a form, and only MCP tools the server marks read-only can be called.
-- Exporting a dashboard as a web page, or sharing it with other people.
+- Sharing a dashboard with other people, or exporting one that stays interactive. Export saves a static copy: filters, refresh and links to the agent do not work in it.
 - Refreshing a dashboard while no one has it open. Nothing runs on a schedule in the background.
 - Browser sign-in (OAuth) for the plugin's own MCP connections, the older SSE transport, and servers that get their headers from a helper command.
 - Using the agent's own MCP connectors. bb gives plugins no access to them, so the plugin keeps its own connections.
@@ -110,6 +110,13 @@ This page collects every known limit of bb Dashboards and every part that has no
 - An AskAgent button shows its label; the message it sends was written by the agent that built the dashboard, and you see it only once it appears in the thread as your message. Each click costs one model turn.
 - Markdown text is drawn with bb's own Markdown renderer. Whether that renderer loads a remote image written into Markdown text was not checked.
 - A Frame has no network and no links out, shows images only as `data:` URLs, and grows to at most 4,000 pixels high.
+
+## Export
+
+- The copy is the version as it looks at that moment, with the page's styles: no filter, tab, refresh or agent link works in it.
+- A Frame becomes a note, a canvas is copied blank, and remote images, fonts and stylesheet addresses are left out; a Content-Security-Policy in the page blocks anything else from loading or running.
+- Only the dashboard's visible tab and drawer are in it, as shown. Styles from another origin, which the page cannot read, are left out.
+- It was not tried in the real app: the download goes through bb's own download path, which the tests only stub.
 
 ## The Dashboards page
 

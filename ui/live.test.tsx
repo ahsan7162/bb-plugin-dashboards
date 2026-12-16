@@ -217,6 +217,6 @@ describe("the mode label", () => {
     const { id } = await save({ title: "Shop", program: body, sources });
     const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
     await slot.findByRole("heading", { name: "Shop" });
-    expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditColoursWhat changedLatest: version 1`); // the Edit, Colours and What changed buttons sit before the versions
+    expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditColoursWhat changedExportLatest: version 1`); // the Edit, Colours, What changed and Export buttons sit before the versions
   });
 });

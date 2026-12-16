@@ -9,6 +9,7 @@
 // Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version and send a change request.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
+  experimental_saveFile,
   experimental_useCodeTheme,
   experimental_usePluginId,
   experimental_useTabVisible,
@@ -27,6 +28,7 @@ import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
+import { fileName, snapshotHtml } from "./export";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
@@ -367,6 +369,15 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
     void toThread(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`).then((why) => setNotice(why ?? "Sent to the dashboard's thread."));
   };
 
+  /** The shown version as it looks now, saved as a static web page through bb's own download. */
+  const exportPage = async () => {
+    const box = content.current?.parentElement?.parentElement; // the theme's box: it holds the dashboard's colour variables
+    if (!box) return;
+    const html = snapshotHtml(box, dashboard.title, `Version ${dashboard.version} as it looked on ${when(Date.now())}. A static copy: filters, refresh and links to the agent do not work here.`);
+    const outcome = await experimental_saveFile({ fileName: fileName(dashboard.title, dashboard.version), blob: new Blob([html], { type: "text/html" }) }).catch(() => "failed");
+    if (outcome === "started") setNotice("Saved a static copy of this version as a web page."); // on failure bb shows its own message
+  };
+
   const edit = (on: boolean) => {
     setEditing(on);
     if (on) setNotice(null);
@@ -413,6 +424,9 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
             onClick={() => setComparing(!comparing)}
           >
             What changed
+          </button>
+          <button type="button" className={CONTROL} disabled={editing} title="Save this version as it looks now as a static web page" onClick={() => void exportPage()}>
+            Export
           </button>
           <select
             aria-label="Version"

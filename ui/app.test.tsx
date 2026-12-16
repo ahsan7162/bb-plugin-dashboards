@@ -309,6 +309,15 @@ describe("versions", () => {
     expect(slot.queryByRole("region", { name: /What version/ })).toBeNull();
   });
 
+  test("Export saves the shown version as a static web page through bb's download", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    await slot.findByText("Today");
+    fireEvent.click(slot.getByRole("button", { name: "Export" }));
+    expect(await slot.findByText("Saved a static copy of this version as a web page.")).toBeTruthy();
+  });
+
   test("Restore this version saves the old one as the latest, and the view follows it", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
