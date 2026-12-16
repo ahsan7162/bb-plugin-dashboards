@@ -116,11 +116,15 @@ const isWebUrl = (url: unknown) => {
 export const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** The dashboard's side-panel tab. A continue-conversation action goes to the tab's thread. */
+/** The Dashboards page (ui/gallery.tsx), which also shows one dashboard full width at the subPath of its id. */
+export const DASHBOARDS_PAGE = { id: "dashboards", title: "Dashboards", icon: "LayoutDashboard", path: "dashboards" } as const;
+
 export function DashboardTab({ threadId, params }: ExperimentalThreadTabProps & { params: JsonValue | null }) {
   const id = dashboardIdFrom(params);
   const visible = experimental_useTabVisible(); // false outside a panel tab, so only the tab asks
+  const navigate = useBbNavigate();
   if (id === null) return <p className="p-3 text-sm text-muted-foreground">Open a dashboard from its card in a reply.</p>;
-  return <DashboardView key={id} id={id} threadId={threadId} visible={visible} />;
+  return <DashboardView key={id} id={id} threadId={threadId} visible={visible} onFullPage={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: id })} />;
 }
 
 /** The panel header's refresh mode (PLAN section 2, item 7); null without sources. An approved script refreshes itself. */
@@ -136,9 +140,10 @@ const failed = (cause: unknown) => ({ ok: false as const, error: cause instanceo
 /**
  * One dashboard. `threadId` is where a continue-conversation action is sent; null when the thread it was
  * made in no longer exists. `visible` is false while its side-panel tab is hidden: live data then
- * fetches nothing. Render it with `key={id}`: its remembered values belong to one dashboard.
+ * fetches nothing. onFullPage, in the side panel, opens it full width on the Dashboards page. Render it with
+ * `key={id}`: its remembered values belong to one dashboard.
  */
-export function DashboardView({ id, threadId, visible }: { id: string; threadId: string | null; visible: boolean }) {
+export function DashboardView({ id, threadId, visible, onFullPage }: { id: string; threadId: string | null; visible: boolean; onFullPage?: () => void }) {
   const client = useRpc<typeof rpcContract>();
   const rpc = useRef(client); // the SDK does not promise a stable client; load must not change with it
   rpc.current = client;
@@ -449,6 +454,11 @@ export function DashboardView({ id, threadId, visible }: { id: string; threadId:
           <button type="button" className={CONTROL} disabled={editing} title="Save this version as it looks now as a static web page" onClick={() => void exportPage()}>
             Export
           </button>
+          {onFullPage && (
+            <button type="button" className={CONTROL} title="Open this dashboard full width in bb's main area" onClick={onFullPage}>
+              Full page
+            </button>
+          )}
           <select
             aria-label="Version"
             className={`${CONTROL} bg-background text-foreground`} // its own fill: the native list takes it

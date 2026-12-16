@@ -15,9 +15,10 @@ import {
 import { DASHBOARD_SAVED, dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
 import { ConnectionsSection } from "./connections";
-import { DashboardView, forgetDashboard, when } from "./panel";
+import { DASHBOARDS_PAGE, DashboardView, forgetDashboard, when } from "./panel";
 
-export const DASHBOARDS_PAGE = { id: "dashboards", title: "Dashboards", icon: "LayoutDashboard", path: "dashboards" } as const;
+export { DASHBOARDS_PAGE };
+
 export const CONNECTIONS = "connections";
 export const THREADS_PER_CALL = 200;
 

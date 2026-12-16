@@ -123,15 +123,20 @@ describe("the Edit toggle", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  test("Edit, Colours, What changed, Export and the version list sit together in one group, in that order, in one shared box, pressed or not", async () => {
+  test("Edit, Colours, What changed, Export, Full page (in the panel) and the version list sit together in one group, in that order, in one shared box, pressed or not", async () => {
     const host = await setup();
     const onPage = () => renderSlot({ component: DashboardsPage }, { subPath: host.id }, { rpc: host.rpc, sdk: { threads: { send, list: async () => [] as never } } });
-    for (const render of [() => inTab(host), onPage]) {
-      const slot = render(); // the tab, then the Dashboards page: one view, one header
+    for (const [render, inPanel] of [[() => inTab(host), true], [onPage, false]] as const) {
+      const slot = render(); // the tab, then the Dashboards page: one view, one header; already full width there
       await slot.findByText("Revenue by week");
       const group = slot.getByRole("group", { name: "View controls" });
       const controls = Array.from(group.querySelectorAll("button, select"));
-      expect(controls).toEqual([editButton(slot), slot.getByRole("button", { name: "Colours" }), slot.getByRole("button", { name: "What changed" }), slot.getByRole("button", { name: "Export" }), slot.getByLabelText("Version")]);
+      const fullPage = inPanel ? [slot.getByRole("button", { name: "Full page" })] : [];
+      expect(controls).toEqual([editButton(slot), slot.getByRole("button", { name: "Colours" }), slot.getByRole("button", { name: "What changed" }), slot.getByRole("button", { name: "Export" }), ...fullPage, slot.getByLabelText("Version")]);
+      if (inPanel) {
+        fireEvent.click(fullPage[0]!);
+        expect(slot.inspection.navigateCalls.at(-1)).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: host.id } });
+      }
       for (const control of controls) expect(control.className.startsWith(`${CONTROL}`)).toBe(true);
       expect(group.parentElement!.tagName).toBe("HEADER");
       const before = editButton(slot).className;
