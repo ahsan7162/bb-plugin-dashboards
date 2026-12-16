@@ -28,7 +28,6 @@ This page collects every known limit of bb Dashboards and every part that has no
 - Browser sign-in (OAuth) for the plugin's own MCP connections, the older SSE transport, and servers that get their headers from a helper command.
 - Using the agent's own MCP connectors. bb gives plugins no access to them, so the plugin keeps its own connections.
 - Clicking a row of a library table or a bar of a library chart. OpenUI's dashboard library does not report those clicks, so drill-down goes through the plugin's RecordList or Board and a Drawer (see [components.md](components.md)).
-- Restoring an old version from the agent. Old versions are viewed and restored in the panel; the agent's tools read only the latest version.
 - Editing a connection. Remove it and add it again.
 - Running scripts for a thread whose environment is on another machine.
 

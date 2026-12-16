@@ -37,6 +37,7 @@ export const saveInput = z.object({
   theme: themeSchema.nullable().optional(),
   sources: z.array(sourceSchema).max(MAX_SOURCES).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
+  restore: z.number().int().positive().optional(),
 });
 /** What the agent is shown of saveInput: a plain JSON schema, so the host passes the input through for saveInput to check. */
 const SAVE_PARAMETERS = {
@@ -49,6 +50,7 @@ const SAVE_PARAMETERS = {
     theme: { anyOf: [{ type: "object" }, { type: "null" }], description: "Topic themes; null follows bb" },
     sources: { type: "array", items: { type: "object" }, description: "Topic live-data; [] removes all" },
     data: { type: "object", description: "Agent source results by name; with only id, no new version" },
+    restore: { type: "integer", description: "With only id: save this old version again as the latest" },
   },
 } satisfies { type: "object"; properties: Record<keyof z.infer<typeof saveInput>, unknown> };
 
@@ -201,6 +203,30 @@ export async function afterSave(bb: Pick<BbPluginApi, "realtime" | "log">, scrip
   if (!pruned.ok) bb.log.warn(`dashboard ${id}: a script secret no longer declared could not be removed yet`);
 }
 
+/**
+ * Saves an old version's program, theme and sources as a new latest version, through the save check; for the
+ * panel's restore and dashboard_save's restore alike. Its sources are declared again, so its mcp sources are
+ * checked as a save that gives sources. Approvals stay tied to a script's hash: a restored script runs only if
+ * exactly that text is approved now.
+ */
+export async function restoreVersion(
+  bb: Pick<BbPluginApi, "realtime" | "log">,
+  store: Store,
+  connections: Pick<Connections, "byName">,
+  scripts: Pick<Scripts, "keepApprovals" | "prune">,
+  id: string,
+  version: number,
+): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
+  const old = store.get(id, version);
+  const current = store.get(id);
+  if (old === null || current === null) return { ok: false, error: `There is no version ${version} of this dashboard.` };
+  const problems = saveProblems(old.program, old.sources, {}, connections);
+  if (problems.length > 0) return { ok: false, error: `Version ${version} cannot be restored: it no longer passes the save check. ${problems.join(" ")}` };
+  const restored = store.addVersion({ id, title: current.title, program: old.program, theme: old.theme, sources: old.sources, now: Date.now() });
+  await afterSave(bb, scripts, id, restored, old.sources, false);
+  return { ok: true, version: restored };
+}
+
 /** Said after a save with agent sources while a connection has confirmed tools; nothing is guessed or switched. */
 function connectionHint(sources: readonly Source[], connections: Pick<Connections, "list">): string {
   const agent = sources.filter((s) => s.kind === "agent").map((s) => `"${s.name}"`);
@@ -219,6 +245,13 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const parsed = saveInput.safeParse(raw);
       if (!parsed.success) return fail(shapeProblems(parsed.error, raw));
       const input = parsed.data;
+      if (input.restore !== undefined) {
+        if (input.id === undefined || [input.program, input.patch, input.title, input.theme, input.sources, input.data].some((v) => v !== undefined)) return fail(["To restore an old version give only id and restore."]);
+        const restored = await restoreVersion(bb, store, connections, scripts, input.id, input.restore);
+        if (!restored.ok) return fail([restored.error]);
+        const after = store.get(input.id)!;
+        return `Saved version ${input.restore} of "${after.title}" again as dashboard ${after.id}, version ${restored.version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(after.id)}${await scriptNote(after.id, after.origin, after.sources, scripts)}`;
+      }
       if (input.id === undefined && (input.title === undefined || input.program === undefined || input.patch !== undefined)) {
         return fail(["To create a dashboard give title and program (a patch needs an id)."]);
       }
@@ -270,8 +303,10 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       topic: z.string().optional(),
       components: z.array(z.string().min(1).max(40)).min(1).max(20).optional(),
       id: idSchema.optional(),
+      version: z.number().int().positive().optional(),
     }),
-    async execute({ id, components, topic }) {
+    async execute({ id, version, components, topic }) {
+      if (version !== undefined && id === undefined) return { content: [{ type: "text", text: "Give version with the dashboard's id." }], isError: true };
       if (id === undefined && components === undefined && topic === undefined) return GUIDE;
       const parts: string[] = [];
       let isError = false;
@@ -281,9 +316,11 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         parts.push(text ?? `Unknown topic "${topic}". Topics: ${Object.keys(TOPICS).join(", ")}.`);
       }
       if (id !== undefined) {
-        const dashboard = store.get(id);
+        const dashboard = store.get(id, version);
+        const latest = version === undefined ? dashboard : store.get(id);
         if (dashboard === null) isError = true;
-        parts.push(dashboard ? describe(dashboard, store.dataTimes(id), scripts) : `There is no dashboard ${id}.`);
+        const old = dashboard !== null && latest !== null && dashboard.version !== latest.version ? ` This is an old version; the latest is ${latest.version}. To go back to it, dashboard_save with id and restore: ${dashboard.version}.` : "";
+        parts.push(dashboard ? describe(dashboard, store.dataTimes(id), scripts) + old : version === undefined ? `There is no dashboard ${id}.` : `Dashboard ${id} has no version ${version}; dashboard_list shows the latest.`);
       }
       if (components !== undefined) {
         const unknown = components.filter((name) => !(name in SIGNATURES));

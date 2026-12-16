@@ -36,7 +36,7 @@ A save that only stores data for agent sources (`id` and `data`) adds no version
 - A restore keeps the dashboard's current title, and its agent sources show the latest data the agent stored: neither the title nor agent data is versioned.
 - Restoring approves nothing. A script in the restored version runs only if exactly that script is approved now. See [scripts.md](scripts.md#what-an-approval-covers).
 - Like any save, a restore removes the script secrets and approvals its version no longer uses, so going back to a later version can mean entering them again.
-- The agent's tools read only the latest version; restoring is done in the panel.
+- The agent can do the same when you ask it to go back: `dashboard_get` with the id and a `version` reads an old version, and `dashboard_save` with only the id and `restore` saves it again as the latest, through the same check.
 
 ## Remembered choices
 

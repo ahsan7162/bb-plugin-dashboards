@@ -33,8 +33,8 @@ Each tool's description ends with: `Load the dashboards skill first (without ski
 
 | Tool | What it does | Parameters |
 | --- | --- | --- |
-| `dashboard_save` | Checks and saves a dashboard; returns the card block for the reply. Creates (title and program) or changes (id and a patch, program, title, theme or sources), each change a new version. With only id and data, stores agent-source results without a version. | `id`, `title`, `program`, `patch`, `theme`, `sources`, `data` |
-| `dashboard_get` | No arguments: the guide. `topic`: a detail topic. `components`: the signatures of 1 to 20 named components. `id`: a dashboard's current program, theme and sources, for editing. | `topic`, `components`, `id` |
+| `dashboard_save` | Checks and saves a dashboard; returns the card block for the reply. Creates (title and program) or changes (id and a patch, program, title, theme or sources), each change a new version. With only id and data, stores agent-source results without a version. With only id and `restore`, saves that old version again as the latest, through the same check as the panel's Restore. | `id`, `title`, `program`, `patch`, `theme`, `sources`, `data`, `restore` |
+| `dashboard_get` | No arguments: the guide. `topic`: a detail topic. `components`: the signatures of 1 to 20 named components. `id`: a dashboard's current program, theme and sources, for editing; with `version`, an older kept version, marked as old. | `topic`, `components`, `id`, `version` |
 | `dashboard_list` | Every saved dashboard, last changed first: id, title, latest version and when it changed. `search`: only titles that contain it (any case). Cut at 6,000 characters. | `search` |
 | `dashboard_sources` | No arguments: every source kind with its declaration, arguments and an invented sample result, and the user's connections with their confirmed read-only tools. With `kind` (and `path`, `root` for a file) it runs that source once for the current thread; with `connection` and `tool` it runs that tool once. Every answer is cut at 6,000 characters. It never runs a script. | `kind`, `path`, `root`, `args`, `connection`, `tool` |
 

@@ -28,7 +28,7 @@ import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source } from "./server/sources";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
-import { afterSave, idSchema, registerTools, saveProblems } from "./server/tools";
+import { idSchema, registerTools, restoreVersion } from "./server/tools";
 
 /** source_run's args: a Query's evaluated args object, small. */
 const MAX_ARGS_JSON = 1_000;
@@ -262,18 +262,7 @@ export function createPlugin(options: PluginOptions = {}) {
         scripts.stopRuns(id); // its approvals go with it, and so does a run in progress
         return { deleted: store.delete(id) };
       },
-      // The old version's sources are declared again, so its mcp sources are checked as a save that gives sources.
-      // Approvals stay tied to a script's hash: a restored script runs only if exactly that text is approved now.
-      async restore({ id, version }) {
-        const old = store.get(id, version);
-        const current = store.get(id);
-        if (old === null || current === null) return failed(`There is no version ${version} of this dashboard.`);
-        const problems = saveProblems(old.program, old.sources, {}, connections);
-        if (problems.length > 0) return failed(`Version ${version} cannot be restored: it no longer passes the save check. ${problems.join(" ")}`);
-        const restored = store.addVersion({ id, title: current.title, program: old.program, theme: old.theme, sources: old.sources, now: Date.now() });
-        await afterSave(bb, scripts, id, restored, old.sources, false);
-        return { ok: true as const, version: restored };
-      },
+      restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       source_run: (input) => sourceRun(input),
       async scripts({ id, version }) {
         const dashboard = store.get(id, version);

@@ -57,6 +57,35 @@ describe.each(builds)("%s", (_, load) => {
     expect(harness.realtimeSignals).toHaveLength(signals);
   });
 
+  test("the agent reads an old version with dashboard_get and restores it with dashboard_save, through the same check", async () => {
+    const { save, call, harness, db } = await startHost(load);
+    const read = (input: unknown) => harness.behavior.callRpc("read", input) as Promise<Read>;
+    const { id } = await save({ title: "Shop orders", program: PROGRAM });
+    await save({ id, patch: `main = Section("Orders", [])` });
+
+    const old = await call("dashboard_get", { id, version: 1 });
+    expect(old.text).toContain(`Dashboard ${id}: "Shop orders", version 1.`);
+    expect(old.text).toContain(PROGRAM);
+    expect(old.text).toContain(`This is an old version; the latest is 2. To go back to it, dashboard_save with id and restore: 1.`);
+    expect((await call("dashboard_get", { id })).text).not.toContain("old version");
+    expect(await call("dashboard_get", { id, version: 7 })).toEqual({ text: `Dashboard ${id} has no version 7; dashboard_list shows the latest.`, error: true });
+    expect(await call("dashboard_get", { version: 1 })).toEqual({ text: "Give version with the dashboard's id.", error: true });
+
+    const restored = await save({ id, restore: 1 });
+    expect(restored.error).toBe(false);
+    expect(restored.text).toContain(`Saved version 1 of "Shop orders" again as dashboard ${id}, version 3.`);
+    expect(restored.text).toContain("```bb-dashboard\n" + id + "\n```");
+    expect((await read({ id })).dashboard).toMatchObject({ version: 3, program: PROGRAM });
+    expect(harness.realtimeSignals.at(-1)).toEqual({ channel: "dashboard-saved", payload: { dashboardId: id, version: 3 } });
+
+    expect((await save({ id, restore: 1, title: "x" })).text).toContain("To restore an old version give only id and restore.");
+    expect((await save({ restore: 1 })).text).toContain("To restore an old version give only id and restore.");
+    expect((await save({ id, restore: 9 })).text).toContain("There is no version 9 of this dashboard.");
+    db().prepare("UPDATE versions SET program = ? WHERE dashboard_id = ? AND number = 1").run(`${PROGRAM}\nm = Mutation("delete_order", {})`, id);
+    expect((await save({ id, restore: 1 })).text).toMatch(/Version 1 cannot be restored: it no longer passes the save check\. .*Mutation/);
+    expect((await read({ id })).versions).toHaveLength(3);
+  });
+
   test(`only the newest ${KEEP_VERSIONS} versions are kept, and numbers go on from the highest: 105 saves keep 6 to 105, the next is 106`, async () => {
     const { save, harness } = await startHost(load);
     const read = (input: unknown) => harness.behavior.callRpc("read", input) as Promise<Read>;

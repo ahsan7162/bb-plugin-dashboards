@@ -7,7 +7,7 @@ A dashboard (also a report, tracker or small tool) is what the user keeps, reope
 
 Save it with dashboard_save (title and program). The save checks the whole program; on any problem it stores nothing and lists the problems: fix them and save again. On success, put the card block it returns in your reply; it opens the dashboard.
 
-To change a dashboard, get its program with dashboard_get and its id (dashboard_list finds the id by title), then save the id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all.
+To change a dashboard, get its program with dashboard_get and its id (dashboard_list finds it by title), then save the id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all.
 
 ## OpenUI Lang
 
