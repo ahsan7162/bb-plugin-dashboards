@@ -63,6 +63,8 @@ const connectionView = z.object({
   variables: z.array(z.object({ name: z.string(), value: z.string() })),
   secrets: z.array(z.object({ slot: z.string(), label: z.string(), required: z.boolean(), set: z.boolean() })),
   tools: z.array(z.string()).nullable(),
+  /** Its settings, for the edit form: names only, never a secret value. */
+  config: configSchema,
 });
 export type ConnectionView = z.infer<typeof connectionView>;
 
@@ -99,6 +101,7 @@ const view = (c: Connection): ConnectionView => ({
   variables: c.config.kind === "stdio" ? Object.entries(c.config.env).map(([name, value]) => ({ name, value })) : [],
   secrets: slotsOf(c.config).map((s) => ({ ...s, set: c.secretsSet.includes(s.slot) })),
   tools: c.tools?.map((t) => t.name) ?? null,
+  config: c.config,
 });
 
 export const rpcContract = defineRpcContract({
@@ -165,6 +168,11 @@ export const rpcContract = defineRpcContract({
   connection_add: {
     input: z.object({ name: connectionName, config: configSchema, secrets: z.record(slot, secretValue).optional() }).strict(),
     output: z.union([z.object({ ok: z.literal(true), id: z.string() }), failure]),
+  },
+  /** Changes a connection's settings, not its name; removed secrets go, and a changed target needs its tools confirmed again. */
+  connection_edit: {
+    input: z.object({ id: connectionId, config: configSchema }).strict(),
+    output: z.union([z.object({ ok: z.literal(true), reconfirm: z.boolean() }), failure]),
   },
   /** Sets (or with null removes) one secret; write-only, it is never read back. */
   connection_secret: {
@@ -306,6 +314,7 @@ export function createPlugin(options: PluginOptions = {}) {
       },
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
+      connection_edit: ({ id, config }) => connections.edit(id, config),
       connection_secret: ({ id, slot, value }) => connections.setSecret(id, slot, value),
       connection_check: ({ id }) => connections.check(id),
       connection_confirm: ({ id, tools }) => connections.confirm(id, tools),

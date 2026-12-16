@@ -23,7 +23,7 @@ type Host = Awaited<ReturnType<typeof startHost>>;
 const hosts: Host[] = [];
 afterEach(async () => void (await Promise.all(hosts.splice(0).map((h) => h.harness.lifecycle.dispose()))));
 
-const METHODS = ["read", "list", "source_run", "connections_list", "connection_add", "connection_secret", "connection_check", "connection_confirm", "connection_remove", "discover", "discover_import"];
+const METHODS = ["read", "list", "source_run", "connections_list", "connection_add", "connection_edit", "connection_secret", "connection_check", "connection_confirm", "connection_remove", "discover", "discover_import"];
 async function setup(claudeConfig?: string) {
   const secrets = memorySecrets();
   const host = await startHost(async () => createPlugin({ secrets, toolPath: async () => TEST_PATH, claudeConfig: claudeConfig ?? join(dir, "no-such-config.json") }));
@@ -71,6 +71,18 @@ test("add a local-command connection, set its secret write-only, confirm its rea
   for (const name of ["shop_motto", "big_report", "slow_report"]) fireEvent.click(within(offered).getByRole("checkbox", { name: new RegExp(`^${name}`) }));
   fireEvent.click(within(offered).getByRole("button", { name: "Confirm these tools" }));
   expect(await slot.findByText("Ready: 2 read-only tools confirmed (count_widgets, list_orders).")).toBeTruthy();
+
+  // Edit keeps the name and shows the settings; a changed argument means confirming its tools again.
+  fireEvent.click(slot.getByRole("button", { name: "Edit widget-shop" }));
+  const edit = slot.getByRole("form", { name: "Edit widget-shop" });
+  expect(within(edit).queryByLabelText("Name (letters, digits, _ . -)")).toBeNull();
+  expect((within(edit).getByLabelText("Command") as HTMLInputElement).value).toBe(process.execPath);
+  expect((within(edit).getByLabelText(/^Secret variables/) as HTMLTextAreaElement).value).toBe("WIDGET_TOKEN");
+  fireEvent.change(within(edit).getByLabelText("Arguments, one per line"), { target: { value: `${FIXTURE}\n--quiet` } });
+  fireEvent.click(within(edit).getByRole("button", { name: "Save changes" }));
+  expect(await slot.findByText("Saved. It may reach another server now, so confirm its tools again.")).toBeTruthy();
+  expect(slot.getByText("Tools not confirmed yet.")).toBeTruthy();
+  expect([...secrets.entries.values()]).toEqual([TOKEN]); // its secret stays
 
   fireEvent.click(slot.getByRole("button", { name: "Remove widget-shop" }));
   fireEvent.click(within(slot.getByRole("group", { name: "Confirm removing widget-shop" })).getByRole("button", { name: "Remove" }));

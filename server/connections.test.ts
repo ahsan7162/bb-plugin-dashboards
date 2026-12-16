@@ -128,6 +128,32 @@ describe("a connection's tools", () => {
   });
 });
 
+describe("editing a connection", () => {
+  test("a changed target needs its tools confirmed again; a removed secret leaves the store; the name and other secrets stay", async () => {
+    const secrets = memorySecrets();
+    const s = await shop({ secrets, confirm: ["count_widgets"] });
+    const row = () => s.db().prepare("SELECT name, config, secrets, tools FROM connections").get() as { name: string; config: string; secrets: string; tools: string | null };
+    const config = JSON.parse(row().config);
+
+    // A new secret name alone keeps the confirmed tools: it reaches the same server.
+    expect(await s.rpc("connection_edit", { id: s.id, config: { ...config, secretEnv: ["WIDGET_TOKEN", "SHOP_KEY"] } })).toEqual({ ok: true, reconfirm: false });
+    expect(JSON.parse(row().tools!).map((t: { name: string }) => t.name)).toEqual(["count_widgets"]);
+    expect(JSON.parse(row().secrets)).toEqual(["env.WIDGET_TOKEN"]);
+    expect((await s.tryTool("count_widgets")).text).toBe('The tool did not run: SHOP_KEY of "widget-shop" is not set. Set it on the Connections page.');
+
+    // Another variable may mean another server: its tools are confirmed again, and the token it no longer takes is removed.
+    expect(await s.rpc("connection_edit", { id: s.id, config: { ...config, env: { ...config.env, FIXTURE_PAGE: "3" }, secretEnv: [] } })).toEqual({ ok: true, reconfirm: true });
+    expect(row()).toMatchObject({ name: "widget-shop", secrets: "[]", tools: null });
+    expect(secrets.entries.size).toBe(0);
+    expect((await s.tryTool("count_widgets")).text).toContain('"count_widgets" is not a confirmed read-only tool of "widget-shop"');
+    expect((await s.rpc("connection_check", { id: s.id })).ok).toBe(true); // runs with the new settings
+
+    expect(await s.rpc("connection_edit", { id: "0123456789ab", config })).toEqual({ ok: false, error: "There is no such connection." });
+    const web = await s.rpc("connection_add", { name: "web", config: { kind: "http", url: "https://mcp.example.com/mcp", secretHeaders: [] } });
+    expect(await s.rpc("connection_edit", { id: web.id, config: { kind: "http", url: "http://mcp.example.com/mcp", secretHeaders: [] } })).toMatchObject({ ok: false, error: expect.stringContaining("must start with https://") });
+  });
+});
+
 test("the built bundle (dist/server.js, which npm test builds first) does the same: list, confirm, call, refuse", async () => {
   const { createPlugin: built } = (await import(/* @vite-ignore */ join(process.cwd(), "dist/server.js"))) as { createPlugin: typeof createPlugin };
   const log = tempFile("log.jsonl");

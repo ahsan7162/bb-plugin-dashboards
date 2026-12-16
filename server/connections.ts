@@ -100,6 +100,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
   const insert = db.prepare(`INSERT INTO connections (id, name, config, secrets, tools, created_at, updated_at) VALUES (?, ?, ?, '[]', NULL, ?, ?)`);
   const updateSecrets = db.prepare(`UPDATE connections SET secrets = ?, updated_at = ? WHERE id = ?`);
   const updateTools = db.prepare(`UPDATE connections SET tools = ?, updated_at = ? WHERE id = ?`);
+  const updateConfig = db.prepare(`UPDATE connections SET config = ?, secrets = ?, tools = ?, updated_at = ? WHERE id = ?`);
   const deleteRow = db.prepare(`DELETE FROM connections WHERE id = ?`);
 
   const toConnection = (r: Row): Connection => ({
@@ -266,6 +267,32 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
 
     setSecret,
     remove,
+
+    /**
+     * Changes what a connection starts or reaches; its name stays, since mcp sources name it. Secrets of slots
+     * the new settings no longer have are removed. A changed command, arguments, variables or address may be
+     * another server, so its tools must be confirmed again (reconfirm).
+     */
+    async edit(id: string, config: Config): Promise<{ ok: true; reconfirm: boolean } | Failure> {
+      const c = get(id);
+      if (c === null) return fail("There is no such connection.");
+      if (config.kind === "http" && !encryptedOrLocal(config.url)) {
+        return fail("The address must start with https://. Plain http:// is accepted only for this machine (localhost, 127.0.0.1 or [::1]): to another machine, the token would travel unencrypted.");
+      }
+      const kept = slotsOf(config).map((s) => s.slot);
+      const dropped = c.secretsSet.filter((slot) => !kept.includes(slot));
+      try {
+        for (const slot of dropped) await secrets.delete(`${id}.${slot}`);
+      } catch (cause) {
+        return fail(`${message(cause)} Nothing was changed.`);
+      }
+      const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
+      const reconfirm = config.kind !== c.config.kind || target(config) !== target(c.config);
+      const tools = reconfirm ? null : c.tools === null ? null : JSON.stringify(c.tools);
+      updateConfig.run(JSON.stringify(config), JSON.stringify(c.secretsSet.filter((slot) => kept.includes(slot))), tools, Date.now(), id);
+      await close(id); // the next use starts with the new settings
+      return { ok: true, reconfirm };
+    },
 
     /** The server's tools now: the read-only ones by name, and how many others (never callable). */
     async check(id: string) {

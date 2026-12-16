@@ -1,5 +1,5 @@
 // The Connections section of the plugin's page: the plugin's own MCP connections with their status.
-// Add one; set its secrets in write-only fields that show only "set" or "not set" and are emptied after
+// Add one, or edit its settings (not its name, which dashboards use); set its secrets in write-only fields that show only "set" or "not set" and are emptied after
 // saving; list the server's read-only tools and confirm them; remove it. "Find existing servers" reads
 // Claude Code's user config and a folder's .mcp.json only on a click, shows names and kinds, and
 // imports a server only on a second click. A Limits note says plainly what this page cannot stop.
@@ -91,6 +91,7 @@ function ConnectionRow(props: { connection: ConnectionView; rpc: Rpc; check: Che
   const { connection: c, rpc, check, onCheck, onChanged } = props;
   const [note, setNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const confirm = async (names: string[]) => {
     const result = await rpc.call("connection_confirm", { id: c.id, tools: names }).catch(failed);
@@ -119,6 +120,9 @@ function ConnectionRow(props: { connection: ConnectionView; rpc: Rpc; check: Che
           <button type="button" className={button} onClick={onCheck} aria-label={`List and confirm the tools of ${c.name}`}>
             {c.tools === null ? "List tools" : "Test and confirm tools"}
           </button>
+          <button type="button" className={button} aria-label={`Edit ${c.name}`} onClick={() => setEditing(true)} disabled={editing}>
+            Edit
+          </button>
           {confirming ? (
             <span className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Confirm removing ${c.name}`}>
               Remove it and its secrets?
@@ -136,6 +140,18 @@ function ConnectionRow(props: { connection: ConnectionView; rpc: Rpc; check: Che
           )}
         </div>
       </div>
+      {editing && (
+        <ConnectionForm
+          rpc={rpc}
+          editing={c}
+          onCancel={() => setEditing(false)}
+          onEdited={async (reconfirm) => {
+            setEditing(false);
+            setNote(reconfirm ? "Saved. It may reach another server now, so confirm its tools again." : "Saved.");
+            await onChanged();
+          }}
+        />
+      )}
       {c.secrets.map((s) => (
         <SecretField
           key={s.slot}
@@ -243,26 +259,7 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<void> }) {
-  const empty = { name: "", command: "", args: "", variables: "", secretVariables: "", url: "", token: "", headers: "" };
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<"stdio" | "http">("stdio");
-  const [form, setForm] = useState(empty);
-  const [error, setError] = useState<string | null>(null);
-  const set = (key: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
-
-  const submit = async () => {
-    const env = Object.fromEntries(lines(form.variables).map((l) => (l.includes("=") ? [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1)] : [l, ""])));
-    const config = kind === "stdio" ? { kind, command: form.command, args: lines(form.args), env, secretEnv: lines(form.secretVariables) } : { kind, url: form.url.trim(), secretHeaders: lines(form.headers) };
-    const token = form.token;
-    setForm((f) => ({ ...f, token: "" })); // the token is not kept in the page
-    const result = await rpc.call("connection_add", { name: form.name.trim(), config, ...(kind === "http" && token !== "" && { secrets: { token } }) }).catch(failed);
-    if (!result.ok) return setError(result.error);
-    setError(null);
-    setForm(empty);
-    setOpen(false);
-    await onAdded(result.id);
-  };
-
   if (!open) {
     return (
       <button type="button" className={button} onClick={() => setOpen(true)}>
@@ -270,25 +267,67 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<
       </button>
     );
   }
+  return <ConnectionForm rpc={rpc} onCancel={() => setOpen(false)} onAdded={async (id) => (setOpen(false), await onAdded(id))} />;
+}
+
+/** Adds a connection, or with editing changes one's settings: then its name and kind stay, and secrets are set in their own fields. */
+function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: () => void; onAdded?: (id: string) => Promise<void>; onEdited?: (reconfirm: boolean) => Promise<void> }) {
+  const { rpc, editing, onCancel } = props;
+  const initial = (() => {
+    const config = editing?.config;
+    if (config === undefined) return { name: "", command: "", args: "", variables: "", secretVariables: "", url: "", token: "", headers: "" };
+    const join = (l: string[]) => l.join("\n");
+    return config.kind === "stdio"
+      ? { name: "", command: config.command, args: join(config.args), variables: join(Object.entries(config.env).map(([k, v]) => `${k}=${v}`)), secretVariables: join(config.secretEnv), url: "", token: "", headers: "" }
+      : { name: "", command: "", args: "", variables: "", secretVariables: "", url: config.url, token: "", headers: join(config.secretHeaders) };
+  })();
+  const [kind, setKind] = useState<"stdio" | "http">(editing?.kind ?? "stdio");
+  const [form, setForm] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const set = (key: keyof typeof initial) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const title = editing ? `Edit ${editing.name}` : "Add a connection";
+
+  const submit = async () => {
+    const env = Object.fromEntries(lines(form.variables).map((l) => (l.includes("=") ? [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1)] : [l, ""])));
+    const config = kind === "stdio" ? { kind, command: form.command, args: lines(form.args), env, secretEnv: lines(form.secretVariables) } : { kind, url: form.url.trim(), secretHeaders: lines(form.headers) };
+    if (editing) {
+      const result = await rpc.call("connection_edit", { id: editing.id, config }).catch(failed);
+      if (!result.ok) return setError(result.error);
+      return props.onEdited?.(result.reconfirm);
+    }
+    const token = form.token;
+    setForm((f) => ({ ...f, token: "" })); // the token is not kept in the page
+    const result = await rpc.call("connection_add", { name: form.name.trim(), config, ...(kind === "http" && token !== "" && { secrets: { token } }) }).catch(failed);
+    if (!result.ok) return setError(result.error);
+    setError(null);
+    await props.onAdded?.(result.id);
+  };
+
   return (
     <form
       className="space-y-2 rounded-md border border-border p-3"
-      aria-label="Add a connection"
+      aria-label={title}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <p className="font-medium text-foreground">Add a connection</p>
-      <Labeled label="Kind">
-        <select className={field} value={kind} onChange={(e) => setKind(e.target.value as "stdio" | "http")}>
-          <option value="stdio">Local command (stdio)</option>
-          <option value="http">Web server (streamable HTTP)</option>
-        </select>
-      </Labeled>
-      <Labeled label="Name (letters, digits, _ . -)">
-        <input className={field} value={form.name} onChange={set("name")} />
-      </Labeled>
+      <p className="font-medium text-foreground">{title}</p>
+      {editing ? (
+        <p className="text-xs text-muted-foreground">Its name stays: dashboards refer to it by name. Changing the command, arguments, variables or address means confirming its tools again.</p>
+      ) : (
+        <>
+          <Labeled label="Kind">
+            <select className={field} value={kind} onChange={(e) => setKind(e.target.value as "stdio" | "http")}>
+              <option value="stdio">Local command (stdio)</option>
+              <option value="http">Web server (streamable HTTP)</option>
+            </select>
+          </Labeled>
+          <Labeled label="Name (letters, digits, _ . -)">
+            <input className={field} value={form.name} onChange={set("name")} />
+          </Labeled>
+        </>
+      )}
       {kind === "stdio" ? (
         <>
           <Labeled label="Command">
@@ -300,7 +339,7 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<
           <Labeled label="Plain variables, NAME=value per line (shown here; no secrets)">
             <textarea className={field} rows={2} value={form.variables} onChange={set("variables")} />
           </Labeled>
-          <Labeled label="Secret variables, one name per line (values are set after adding)">
+          <Labeled label={`Secret variables, one name per line (values are set ${editing ? "in their own fields" : "after adding"})`}>
             <textarea className={field} rows={2} value={form.secretVariables} onChange={set("secretVariables")} />
           </Labeled>
         </>
@@ -309,10 +348,12 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<
           <Labeled label="Address (https, or http on this machine)">
             <input className={field} value={form.url} onChange={set("url")} />
           </Labeled>
-          <Labeled label="Token, sent as a bearer header (optional)">
-            <input className={field} type="password" autoComplete="off" value={form.token} onChange={set("token")} />
-          </Labeled>
-          <Labeled label="Secret headers, one name per line (values are set after adding)">
+          {!editing && (
+            <Labeled label="Token, sent as a bearer header (optional)">
+              <input className={field} type="password" autoComplete="off" value={form.token} onChange={set("token")} />
+            </Labeled>
+          )}
+          <Labeled label={`Secret headers, one name per line (values are set ${editing ? "in their own fields" : "after adding"})`}>
             <textarea className={field} rows={2} value={form.headers} onChange={set("headers")} />
           </Labeled>
         </>
@@ -320,9 +361,9 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string) => Promise<
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" className={button}>
-          Add
+          {editing ? "Save changes" : "Add"}
         </button>
-        <button type="button" className={button} onClick={() => (setOpen(false), setForm(empty), setError(null))}>
+        <button type="button" className={button} onClick={onCancel}>
           Cancel
         </button>
       </div>

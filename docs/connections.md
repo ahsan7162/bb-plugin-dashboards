@@ -17,7 +17,7 @@ Rules the page and the server check:
 - Local command: command up to 500 characters, at most 50 arguments; `PATH` cannot be set (it comes from bb); a variable is either plain or secret, not both; at most 20 secret variables.
 - Web server: an address up to 2,000 characters with no user name or password in it; at most 20 secret headers; `Authorization` cannot be a secret header name, because the token is sent in it.
 - Each secret value is at most 2,048 bytes.
-- A web connection needs `https://`. Plain `http://` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`), because to another machine the token would travel unencrypted. A connection already stored with such an address is refused when used, before its token is read: remove it and add it again with `https://`.
+- A web connection needs `https://`. Plain `http://` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`), because to another machine the token would travel unencrypted. A connection already stored with such an address is refused when used, before its token is read: edit it to use `https://`.
 
 ## Adding a connection
 
@@ -72,9 +72,18 @@ The agent sees each connection's name, its kind (local command or web server) an
 
 The agent cannot add, change or remove a connection, or confirm a tool. Details of the `mcp` source kind are in [data-sources.md](data-sources.md#mcp).
 
+## Editing a connection
+
+"Edit" opens the connection's settings: the command, arguments, plain variables and secret variable names of a local command, or the address and secret header names of a web server. Its name and kind stay, because dashboards refer to a connection by its name; to change those, remove it and add it again.
+
+- Secret values are not in this form. They keep their own write-only fields; a secret whose name you take out of the settings is deleted from the secure store.
+- Changing the command, arguments, plain variables or address can mean another server, so its confirmed tools are cleared and you confirm them again. Changing only secret names keeps them.
+- A web address is checked as when adding: `https://`, or `http://` only for this machine.
+- The connection closes, and the next use starts with the new settings.
+
 ## Removing a connection
 
-"Remove" closes the connection, deletes its secrets from the secure store, then deletes its record. If a secret cannot be deleted, the connection is kept so that its secrets can be removed later. A connection cannot be edited: remove it and add it again.
+"Remove" closes the connection, deletes its secrets from the secure store, then deletes its record. If a secret cannot be deleted, the connection is kept so that its secrets can be removed later.
 
 ## Where tokens live
 

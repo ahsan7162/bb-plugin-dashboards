@@ -183,7 +183,7 @@ describe.each(builds)("%s", (_, load) => {
     const save = tools.find((t) => t.name === "dashboard_save")!;
     expect(Object.keys((save.inputSchema as { properties: object }).properties).sort()).toEqual(Object.keys(saveInput.shape).sort());
     expect(harness.registrations.rpcMethods.sort()).toEqual([
-      "connection_add", "connection_check", "connection_confirm", "connection_remove", "connection_secret", "connections_list",
+      "connection_add", "connection_check", "connection_confirm", "connection_edit", "connection_remove", "connection_secret", "connections_list",
       "delete", "discover", "discover_import", "list", "read", "restore", "script_approve", "script_secret", "script_withdraw", "scripts", "source_run",
     ]);
     expect(harness.registrations.cli).toBeNull();
