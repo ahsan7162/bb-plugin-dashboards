@@ -963,7 +963,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-width: 84px;
+  min-width: 60px;
   text-align: center;
 }
 .bbd-step + .bbd-step::before {
@@ -1166,7 +1166,8 @@
   color: var(--openui-dashboard-ink-secondary);
 }
 .bbd-countdown-left {
-  font-size: 28px;
+  font-size: clamp(20px, 12cqi, 28px);
+  white-space: nowrap;
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -1325,14 +1326,14 @@
   color: var(--openui-dashboard-ink-secondary);
 }
 .bbd-big {
-  font-size: 30px;
+  font-size: clamp(22px, 14cqi, 30px);
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 .bbd-big-xl {
-  font-size: 44px;
+  font-size: clamp(28px, 20cqi, 44px);
 }
 .bbd-spark-row {
   display: flex;
@@ -1777,7 +1778,12 @@
   background: var(--bbd-series);
   animation: bbd-pop var(--bbd-enter) var(--bbd-ease-out) both;
 }
+.bbd-waffle-cell[data-icon] > svg {
+  width: 100%;
+  height: 100%;
+}
 .bbd-waffle-cell[data-icon] {
+  min-width: 0;
   display: grid;
   place-items: center;
   background: none;
@@ -2263,6 +2269,47 @@
   }
   .bbd-bento-cell:is([data-cols="3"], [data-cols="4"]) {
     grid-column: span 2;
+  }
+}
+
+/* Panel width: bb's side panel gives a dashboard 600 to 900 px, where the library stacks every third and
+   two-thirds card full width. From 520 to 1100 px cards keep the widths the program gave them: thirds beside
+   two-thirds (7 and 5 of 12), halves in pairs, quarters in pairs (a quarter beside three-quarters takes 4 of 12). An orphan half
+   or quarter still fills its line (the library's md-full). Below 520 px the library's stacking stays. */
+@container openui-dashboard (min-width: 520px) and (max-width: 1100px) {
+  .openui-dashboard-row > .openui-dashboard-cell.openui-dashboard-w-third {
+    grid-column: span 4;
+  }
+  .openui-dashboard-row > .openui-dashboard-cell.openui-dashboard-w-two-thirds {
+    grid-column: span 8;
+  }
+  .openui-dashboard-row > .openui-dashboard-cell:is(.openui-dashboard-w-half, .openui-dashboard-w-quarter) {
+    grid-column: span 6;
+  }
+  .openui-dashboard-row > .openui-dashboard-cell.openui-dashboard-md-full:is(.openui-dashboard-w-half, .openui-dashboard-w-quarter) {
+    grid-column: span 12;
+  }
+  .openui-dashboard-row:has(> .openui-dashboard-w-two-thirds) > .openui-dashboard-cell.openui-dashboard-w-two-thirds {
+    grid-column: span 7;
+  }
+  .openui-dashboard-row:has(> .openui-dashboard-w-two-thirds) > .openui-dashboard-cell.openui-dashboard-w-third {
+    grid-column: span 5;
+  }
+  .openui-dashboard-row:has(> .openui-dashboard-w-three-quarters) > .openui-dashboard-cell.openui-dashboard-w-three-quarters {
+    grid-column: span 8;
+  }
+  .openui-dashboard-row:has(> .openui-dashboard-w-three-quarters) > .openui-dashboard-cell.openui-dashboard-w-quarter {
+    grid-column: span 4;
+  }
+}
+
+/* Four or eight Tiles fill whole lines: four across, or two across on a narrow panel. */
+.bbd-tiles:has(> :nth-child(4n):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@container openui-dashboard (max-width: 620px) {
+  .bbd-tiles:has(> :nth-child(4n):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
