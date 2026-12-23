@@ -24,11 +24,7 @@ export const SCRIPT_TIMEOUT_MS = 20_000;
 export const MAX_SCRIPT_OUTPUT = 1024 * 1024;
 export const MAX_SOURCES = 12;
 export const MAX_FILE_BYTES = 1024 * 1024;
-/**
- * The most one agent source may store per save. Every refresh sends the whole result through the agent's
- * chat again, so it is kept small; this one constant sets it everywhere (the guide, the save check, the samples).
- */
-export const MAX_AGENT_BYTES = 64 * 1024;
+export const MAX_AGENT_BYTES = 256 * 1024;
 export const MAX_COMMITS = 100;
 export const MAX_CHANGED_FILES = 200;
 export const MAX_MCP_ARGS = 2_000;

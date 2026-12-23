@@ -119,7 +119,7 @@ Sources and data:
 
 - At most 12 sources, each name used once; each source's own shape (see [data-sources.md](data-sources.md) and [scripts.md](scripts.md)).
 - An `mcp` source names an existing connection and one of its confirmed tools, checked when the sources are given.
-- `data` goes only to declared agent sources, at most 64 KB each.
+- `data` goes only to declared agent sources, at most 256 KB each.
 
 Theme: only the 88 token names, values without `url(`, and one of the ten fonts (see [themes-and-colours.md](themes-and-colours.md)).
 
