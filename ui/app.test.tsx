@@ -137,11 +137,13 @@ describe("panel", () => {
     [2, ["Revenue by channel", "Average order"]],
     [3, ["Where tickets come from", "Priya", "Slowest queues"]],
     [5, ["Revenue by week", "Market stall", "Orders by channel"]],
-    [7, ["Release 2.4", "Offline search", "Crash-free sessions", "Beta log"]],
+    [7, ["Crash-free sessions", "Beta ratings", "Commits per day", "What testers mention"]],
     [8, ["Revenue this month", "Locker storage used", "Calls today"]],
-    [9, ["Sources", "Traffic mix", "Service map", "Share price"]],
-    [10, ["Spring sales push", "Leaders", "April 2027", "What customers say"]],
-    [11, ["Harbor app", "Active users", "Crash-free", "Releases"]],
+    [9, ["Sources", "Team handoffs", "Service map"]],
+    [10, ["Traffic mix", "Store ranking by sales", "Share price"]],
+    [11, ["Spring sales push", "Leaders", "April 2027", "What customers say"]],
+    [12, ["Harbor app", "Active users", "Crash-free", "Releases"]],
+    [14, ["Release 2.4", "Offline search", "Roadmap", "Build log"]],
   ])("renders guide example %i (static data: the shop, the stock examples, the core guide's, the extras') through the shipped library", async (n, texts) => {
     const { save, rpc } = await setup();
     const { id, error } = await save({ title: `Example ${n}`, program: EXAMPLES[n - 1] });

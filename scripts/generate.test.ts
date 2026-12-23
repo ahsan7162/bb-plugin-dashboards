@@ -13,15 +13,17 @@ import { generate, GROUP_DEFINITIONS, SKILL_FILE } from "./generate";
 // The plugin's own components (PLAN section 5): the first release's and live data's (milestone 3).
 const OWN = ["Tabs", "Tab", "Drawer", "SearchBox", "Toggle", "Slider", "RecordList", "Record", "Badge", "LinkOut", "Markdown", "Callout", "Empty", "Frame", "AskAgent"];
 const LIVE = ["Freshness", "RefreshButton"];
-// Charts, trackers, time and folds (the extras topic).
-const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log", "Collapsible"];
-// The stat-cards, more-charts and people topics, with the index of each one's example in EXAMPLES.
+// Dials, calendars, words, trees and folds (the extras topic).
+const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Collapsible"];
+// The topics that come as packs, with the index of each one's example in EXAMPLES.
 const PACKS = {
   "stat-cards": { names: ["SparkCard", "Rings", "LiquidGauge", "Bullet", "Counter", "Compare", "Meter", "Icon"], example: 7 },
-  "more-charts": { names: ["Sunburst", "CirclePack", "Chord", "Bump", "Streamgraph", "Ridgeline", "Rose", "Waffle", "Candlestick", "Network"], example: 8 },
-  people: { names: ["People", "Podium", "Agenda", "Hero", "Quote", "Tiles"], example: 9 },
-  layout: { names: ["Bento", "Panes", "Pane", "Card"], example: 10 }, // Card is the library's, with the plugin's look
-  elements: { names: ["Box", "Text"], example: 11 },
+  "more-charts": { names: ["Sunburst", "CirclePack", "Chord", "Rose", "Waffle", "Network"], example: 8 },
+  "time-charts": { names: ["Bump", "Streamgraph", "Ridgeline", "Candlestick"], example: 9 },
+  people: { names: ["People", "Podium", "Agenda", "Hero", "Quote", "Tiles"], example: 10 },
+  layout: { names: ["Bento", "Panes", "Pane", "Card"], example: 11 }, // Card is the library's, with the plugin's look
+  elements: { names: ["Box", "Text"], example: 12 },
+  plans: { names: ["Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log"], example: 13 },
 };
 const PACKED = Object.values(PACKS)
   .flatMap((p) => p.names)
@@ -93,6 +95,12 @@ describe("the authoring guide and its topics", () => {
     expect(GUIDE.length).toBeLessThanOrEqual(11_000);
     for (const topic of Object.keys(TOPICS)) expect(GUIDE).toContain(`\n- ${topic}: `);
     for (const [, topic] of ALL.matchAll(/\(topic ([a-z-]+)\)/g)) expect(Object.keys(TOPICS)).toContain(topic);
+  });
+
+  it("keep each topic under 6,000 characters, so asking for one costs little", () => {
+    // views and filters go a little over: their pieces are used together and each shows one worked example.
+    const ceiling: Record<string, number> = { guide: 11_000, views: 8_000, filters: 6_300 };
+    for (const [topic, text] of Object.entries(TOPICS)) expect({ topic, length: text.length }).toEqual({ topic, length: Math.min(text.length, ceiling[topic] ?? 6_000) });
   });
 
   it("drop the stock rules against tabs, text blocks and refresh buttons", () => {
@@ -207,13 +215,13 @@ describe("the authoring guide and its topics", () => {
     expect(TOPICS.frame).toContain(SIGNATURES.Frame);
   });
 
-  it("explain the extras: when to pick each, every signature, and an example using most of them", () => {
+  it("explain the extras: when to pick each, every signature, and an example using all of them", () => {
     const extras = TOPICS.extras!;
     for (const name of EXTRAS) expect(extras).toContain(SIGNATURES[name]);
     for (const name of EXTRAS) expect(extras).toContain(`- ${name}: `);
     const example = EXAMPLES[6]!;
     expect(extras).toContain(example);
-    for (const name of EXTRAS.filter((n) => n !== "Tree")) expect(example).toContain(`${name}(`);
+    for (const name of EXTRAS) expect(example).toContain(`${name}(`);
   });
 
   it.each(Object.entries(PACKS))("explain the %s topic: every signature, when to pick each, and an example using all of them", (topic, { names, example }) => {

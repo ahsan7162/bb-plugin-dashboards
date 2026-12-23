@@ -85,12 +85,14 @@ Before you use a component beyond these four, get its signature: dashboard_get w
 - relationships: Scatter, Heatmap, Cohorts
 - maps: GeoMap, PointMap
 - views: Tabs, Tab, RecordList, Record, Drawer, SearchBox, Toggle, Slider, Badge, LinkOut, Markdown, Callout, Empty, AskAgent: tabs, drill-down, search and notes.
-- extras: Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Timeline, Steps, Board, Gantt, Countdown, Clock, Log, Collapsible: dials, trackers, plans, logs and folds.
+- extras: Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Collapsible: dials, calendars, words, trees and folds.
 - stat-cards: SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon: big numbers, rings and meters.
-- more-charts: Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network: hierarchies, flows, ranks and shapes.
+- more-charts: Sunburst, CirclePack, Chord, Rose, Waffle, Network: hierarchies, shares, cycles and links.
+- time-charts: Bump, Streamgraph, Ridgeline, Candlestick: ranks, mixes, spreads and prices over time.
 - people: People, Podium, Agenda, Hero, Quote, Tiles: people, banners and tiles.
 - layout: Bento, Panes, Pane, Card: mixed sizes, columns, Card's look.
 - elements: Box, Text: your own components, styled by the theme's css.
+- plans: Timeline, Steps, Board, Gantt, Countdown, Clock, Log: plans, trackers, time and logs.
 - frame: Frame, your own sandboxed HTML, CSS and JS.
 - live-data: Query over files, git, the pull request or data you fetch; Freshness, RefreshButton.
 - mcp: MCP and web API connection sources.

@@ -263,7 +263,7 @@ Display only. LinkOut and a Record's link open only `http` and `https` addresses
 
 ## Extras: charts, trackers, time and folds
 
-Thirteen more of the plugin's own, for what dashboards, trackers and status pages often need and the library does not draw. Like the rest, they only show data or change what is shown. The agent finds them in the `extras` topic.
+Thirteen more of the plugin's own, for what dashboards, trackers and status pages often need and the library does not draw. Like the rest, they only show data or change what is shown. The agent finds Timeline, Steps, Board, Gantt, Countdown, Clock and Log in the `plans` topic and the rest in the `extras` topic.
 
 | Component | Purpose |
 | --- | --- |
@@ -336,7 +336,7 @@ Where they go: all in a Card's or Drawer's content. Numbers in SparkCard, Counte
 
 ## More charts: hierarchies, flows, ranks and shapes
 
-The agent finds these in the `more-charts` topic.
+The agent finds Bump, Streamgraph, Ridgeline and Candlestick in the `time-charts` topic and the rest in the `more-charts` topic.
 
 | Component | Purpose |
 | --- | --- |

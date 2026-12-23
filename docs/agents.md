@@ -78,16 +78,18 @@ Each tool's description ends with: `Load the dashboards skill first (without ski
 | `flow` | Funnel, Flow | about 1,600 |
 | `relationships` | Scatter, Heatmap, Cohorts | about 2,500 |
 | `maps` | GeoMap, PointMap | about 1,300 |
-| `views` | The plugin's own components for tabs, drill-down, search and notes, with an example | about 8,800 |
-| `extras` | Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Timeline, Steps, Board, Gantt, Countdown, Clock, Log, Collapsible, with an example | about 9,600 |
+| `views` | The plugin's own components for tabs, drill-down, search and notes, with an example | about 7,900 |
+| `extras` | Gauge, Radar, CalendarHeatmap, WordCloud, Tree, Collapsible, with an example | about 4,100 |
 | `stat-cards` | SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare, Meter, Icon, with an example | about 5,600 |
-| `more-charts` | Sunburst, CirclePack, Chord, Bump, Streamgraph, Ridgeline, Rose, Waffle, Candlestick, Network, with an example | about 8,100 |
+| `more-charts` | Sunburst, CirclePack, Chord, Rose, Waffle, Network, with an example | about 5,100 |
+| `time-charts` | Bump, Streamgraph, Ridgeline, Candlestick, with an example | about 3,300 |
 | `people` | People, Podium, Agenda, Hero, Quote, Tiles, with an example | about 5,400 |
-| `layout` | Bento, Panes and Pane, Card's look and the theme presets, with an example | about 5,900 |
-| `elements` | Box and Text: the agent's own components, styled by the theme's css, with an example and its CSS | about 3,700 |
+| `layout` | Bento, Panes and Pane, Card's look and the theme presets, with an example | about 5,000 |
+| `elements` | Box and Text: the agent's own components, styled by the theme's css, with an example and its CSS | about 3,000 |
+| `plans` | Timeline, Steps, Board, Gantt, Countdown, Clock, Log, with an example | about 5,900 |
 | `frame` | Frame: free HTML, CSS and JS in a sandbox, with the dashboard's colours and fonts and a value it can set | about 2,200 |
-| `live-data` | Declaring sources, `Query`, Freshness and RefreshButton | about 4,600 |
-| `mcp` | Sources from the user's MCP connections | about 900 |
+| `live-data` | Declaring sources, `Query`, Freshness and RefreshButton | about 5,700 |
+| `mcp` | Sources from the user's MCP connections | about 1,600 |
 | `scripts` | Script sources and why only the user approves them | about 3,000 |
 | `themes` | A dashboard's own colours, fonts, mode, density, display type, CSS, card look and preset, with what each preset suits | about 3,900 |
 

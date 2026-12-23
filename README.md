@@ -177,13 +177,13 @@ Some bb plugins let an agent draw charts and tables inline in a reply. The `dash
 | Plugin: extras | CalendarHeatmap | A value per day on a calendar of weeks. |
 | Plugin: extras | WordCloud | Words sized by how often they come up. |
 | Plugin: extras | Tree | A hierarchy that folds open, with optional values. |
-| Plugin: extras | Timeline | Dated events down a line, each with a tone. |
-| Plugin: extras | Steps | Ordered stages: done, active, failed or to do. |
-| Plugin: extras | Board | Records in kanban columns by status; picking one writes its id to a `$variable`. |
-| Plugin: extras | Gantt | Tasks as bars from start to end date, with milestones and today. |
-| Plugin: extras | Countdown | Time left until a moment, ticking. |
-| Plugin: extras | Clock | The time now in several time zones. |
-| Plugin: extras | Log | Log lines coloured by level, keeping to the newest. |
+| Plugin: plans | Timeline | Dated events down a line, each with a tone. |
+| Plugin: plans | Steps | Ordered stages: done, active, failed or to do. |
+| Plugin: plans | Board | Records in kanban columns by status; picking one writes its id to a `$variable`. |
+| Plugin: plans | Gantt | Tasks as bars from start to end date, with milestones and today. |
+| Plugin: plans | Countdown | Time left until a moment, ticking. |
+| Plugin: plans | Clock | The time now in several time zones. |
+| Plugin: plans | Log | Log lines coloured by level, keeping to the newest. |
 | Plugin: extras | Collapsible | A fold in a Section for detail most readers skip. |
 | Plugin: stat cards | SparkCard | A headline number over an area chart of its recent values, with its change. |
 | Plugin: stat cards | Rings | Progress toward up to 4 targets as nested rings, or one ring with its percent. |
@@ -196,12 +196,12 @@ Some bb plugins let an agent draw charts and tables inline in a reply. The `dash
 | Plugin: more charts | Sunburst | A hierarchy as rings around the total. |
 | Plugin: more charts | CirclePack | A hierarchy as nested bubbles sized by value. |
 | Plugin: more charts | Chord | Amounts moving between groups, as ribbons around a circle. |
-| Plugin: more charts | Bump | Ranks over time as lines that cross when places change. |
-| Plugin: more charts | Streamgraph | How a mix changes over time, as flowing layers. |
-| Plugin: more charts | Ridgeline | Many distributions or profiles stacked as overlapping ridges. |
+| Plugin: time charts | Bump | Ranks over time as lines that cross when places change. |
+| Plugin: time charts | Streamgraph | How a mix changes over time, as flowing layers. |
+| Plugin: time charts | Ridgeline | Many distributions or profiles stacked as overlapping ridges. |
 | Plugin: more charts | Rose | A polar area chart for cycles such as hours or weekdays. |
 | Plugin: more charts | Waffle | Shares as 100 squares, or as icons (a pictogram). |
-| Plugin: more charts | Candlestick | Open, high, low and close per period. |
+| Plugin: time charts | Candlestick | Open, high, low and close per period. |
 | Plugin: more charts | Network | Things and the links between them, laid out by force. |
 | Plugin: people | People | Initials avatars with name, role and a status dot, as cards or a stack. |
 | Plugin: people | Podium | The top three on a podium with medals, then the next places. |

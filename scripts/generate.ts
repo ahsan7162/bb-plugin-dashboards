@@ -200,57 +200,55 @@ Where they go: Tabs only in a Section's rows. RecordList, Badge and LinkOut only
 
 Drill-down: RecordList writes the picked Record's id to $selected, the Drawer reads $selected, and its values are looked up from the rows with the filter builtins: picked = @First(@Filter(rows, "id", "==", $selected)), then picked.owner. Declare $selected = null. A SearchBox narrows a list the same way: @Filter(rows, "title", "contains", $q) (case-sensitive; an empty $q keeps every row), or pass $q as a Table's search.`;
 
-// The plugin's other charts, trackers and time components, and one invented release tracker using most of them.
-const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log", "Collapsible"];
-const EXTRAS_EXAMPLE = `root = Dashboard([lead, plan, health, notes])
-$picked = null
-lead = Section("", [Row([Card("Release 2.4", [Steps(["Build", "Test", "Beta", "Store review", "Launch"], ["done", "done", "active", "todo", "todo"], ["12 min", "418 passed", "1,240 testers", null, null])], "two-thirds"), Card("Launch", [Countdown("Store launch", "2027-03-02T09:00:00Z", "Launched")], "third")])])
-plan = Section("Plan", [Row([Card("Roadmap", [Gantt(tasks.name, tasks.start, tasks.end, tasks.team)], "full")]), Row([Card("Work", [Board(@Each(work, "w", Record(w.id, w.title, w.status, w.owner, w.age)), $picked, ["To do", "Doing", "Done"], {"Doing": "info", "Done": "good"})], "full")]), details])
-health = Section("Health", [Row([Card("Crash-free sessions", [Gauge("Crash-free", 99.2, 95, 100, "percent", [98, 99.5])], "third"), Card("Beta ratings", [Radar(["Speed", "Design", "Stability", "Battery", "Search"], [Series("2.3", [3.4, 3.9, 4.1, 3.2, 3]), Series("2.4 beta", [4.2, 4, 3.8, 3.6, 4.1])], "number", 5)], "third"), Card("Commits per day", [CalendarHeatmap(days.date, days.commits, "number")], "third")]), Row([Card("What testers mention", [WordCloud(["search", "faster", "battery", "dark mode", "crash", "widgets"], [42, 35, 18, 15, 9, 7])], "half"), Card("Team", [Clock(["Europe/Lisbon", "Asia/Singapore", "America/Toronto"])], "half")])])
-notes = Section("Notes", [Collapsible("Beta log", [Row([Card("Events", [Timeline(events.when, events.title, events.detail, events.tone)], "half"), Card("Build log", [Log(logs.text, logs.level, logs.time)], "half")])], false)])
-details = Drawer(item.id + " · " + item.title, $picked, [KeyValues([KeyValue("Owner", item.owner), KeyValue("Status", item.status), KeyValue("Open for", item.age)])])
-item = @First(@Filter(work, "id", "==", $picked))
-tasks = [{name: "Design", start: "2027-01-04", end: "2027-01-22", team: "Design"}, {name: "Build", start: "2027-01-18", end: "2027-02-12", team: "Engineering"}, {name: "Beta", start: "2027-02-08", end: "2027-02-24", team: "QA"}, {name: "Store launch", start: "2027-03-02", end: "2027-03-02", team: "Marketing"}]
-work = [{id: "H-31", title: "Offline search", status: "Doing", owner: "Ines", age: "4d"}, {id: "H-34", title: "Widget sizes", status: "To do", owner: "Ravi", age: "1d"}, {id: "H-29", title: "Dark mode icons", status: "Done", owner: "Mei", age: "6d"}]
-days = [{date: "2027-01-04", commits: 6}, {date: "2027-01-05", commits: 9}, {date: "2027-01-07", commits: 4}, {date: "2027-01-11", commits: 12}, {date: "2027-01-12", commits: 7}, {date: "2027-01-18", commits: 15}, {date: "2027-01-19", commits: 11}, {date: "2027-01-25", commits: 3}]
-events = [{when: "Feb 8, 09:00", title: "Beta opened", detail: "1,240 testers invited.", tone: "info"}, {when: "Feb 11, 16:40", title: "Crash on older phones", detail: "Fixed in build b3.", tone: "bad"}, {when: "Feb 14, 10:15", title: "Build b4 out to testers", tone: "good"}]
-logs = [{time: "10:14:02", level: "info", text: "Uploading build b4"}, {time: "10:14:40", level: "warn", text: "Two strings have no translation"}, {time: "10:15:03", level: "info", text: "Build b4 ready for testers"}]`;
+// The plugin's other charts and the fold, and one invented app health page using all of them. Its plans,
+// trackers and time components are the plans topic (PLANS below), so a topic stays small enough to read whole.
+const EXTRAS = ["Gauge", "Radar", "CalendarHeatmap", "WordCloud", "Tree", "Collapsible"];
+const EXTRAS_EXAMPLE = `root = Dashboard([health, code])
+health = Section("Health", [Row([Card("Crash-free sessions", [Gauge("Crash-free", 99.2, 95, 100, "percent", [98, 99.5])], "third"), Card("Beta ratings", [Radar(["Speed", "Design", "Stability", "Battery", "Search"], [Series("2.3", [3.4, 3.9, 4.1, 3.2, 3]), Series("2.4 beta", [4.2, 4, 3.8, 3.6, 4.1])], "number", 5)], "third"), Card("Commits per day", [CalendarHeatmap(days.date, days.commits, "number")], "third")]), Row([Card("What testers mention", [WordCloud(["search", "faster", "battery", "dark mode", "crash", "widgets"], [42, 35, 18, 15, 9, 7])], "full")])])
+code = Section("Code", [Collapsible("Lines of code by folder", [Row([Card("Folders", [Tree(["app", "ui", "sync", "widgets", "settings"], [null, "app", "app", "ui", "ui"], [21900, 13700, 8200, 9100, 4600], "number")], "full")])], false)])
+days = [{date: "2027-01-04", commits: 6}, {date: "2027-01-05", commits: 9}, {date: "2027-01-07", commits: 4}, {date: "2027-01-11", commits: 12}, {date: "2027-01-12", commits: 7}, {date: "2027-01-18", commits: 15}, {date: "2027-01-19", commits: 11}, {date: "2027-01-25", commits: 3}]`;
 
-const EXTRAS_TEXT = (sig: Sig) => `## Extras: dials, trackers, time and folds
+const EXTRAS_TEXT = (sig: Sig) => `## Extras: dials, calendars, words, trees and folds
 
 These components are this plugin's own. All but Collapsible go in a Card's or Drawer's content, like the library's charts; Collapsible goes in a Section's or Tab's rows.
 - Gauge: one value on a dial with good, warning and bad zones (utilisation, an SLO, a score). For progress to a target use Goal; for a number with its change, Kpi.
 - Radar: a few items compared across 3 to 10 measures on one scale (vendor scores, team health).
-- CalendarHeatmap: a value per day over weeks or months (commits, orders, incidents). For weekday by hour use Heatmap.
+- CalendarHeatmap: a value per day over weeks or months (commits, orders, incidents), dates as "YYYY-MM-DD". For weekday by hour use Heatmap.
 - WordCloud: the words that come up most, sized by count.
 - Tree: a hierarchy that folds open (org chart, budget, file tree), with optional values. For sizes alone use Treemap.
-- Timeline: dated events in order (incidents, releases, a changelog).
-- Steps: ordered stages and where each stands (a release, a pipeline, an onboarding).
-- Board: Records in kanban columns by status. Picking one writes its id to a $variable, as RecordList does, for a Drawer (topic views).
-- Gantt: tasks as bars from start to end date, with milestones and today marked (a roadmap, a project plan).
-- Countdown: time left until a moment, ticking (a launch, a deadline).
-- Clock: the time now in several time zones (a team or customers spread across them).
-- Log: log lines with their levels, keeping to the newest; narrow it with a SearchBox.
 - Collapsible: a fold for detail most readers skip. It holds what a Section holds.
-CalendarHeatmap and Gantt take dates as "YYYY-MM-DD", Countdown an ISO date-time; Timeline and Log show their times as written.
 
 ${sig(EXTRAS)}
 
 Example with invented data:
 ${EXTRAS_EXAMPLE}`;
 
+// Plans, trackers and time, and one invented release tracker using all of them.
+const PLANS_EXAMPLE = `root = Dashboard([lead, plan, beta])
+$picked = null
+lead = Section("", [Row([Card("Release 2.4", [Steps(["Build", "Test", "Beta", "Store review", "Launch"], ["done", "done", "active", "todo", "todo"], ["12 min", "418 passed", "1,240 testers", null, null])], "two-thirds"), Card("Launch", [Countdown("Store launch", "2027-03-02T09:00:00Z", "Launched")], "third")])])
+plan = Section("Plan", [Row([Card("Roadmap", [Gantt(tasks.name, tasks.start, tasks.end, tasks.team)], "full")]), Row([Card("Work", [Board(@Each(work, "w", Record(w.id, w.title, w.status, w.owner, w.age)), $picked, ["To do", "Doing", "Done"], {"Doing": "info", "Done": "good"})], "two-thirds"), Card("Team", [Clock(["Europe/Lisbon", "Asia/Singapore", "America/Toronto"])], "third")]), details])
+beta = Section("Beta", [Row([Card("Events", [Timeline(events.when, events.title, events.detail, events.tone)], "half"), Card("Build log", [Log(logs.text, logs.level, logs.time)], "half")])])
+details = Drawer(item.id + " · " + item.title, $picked, [KeyValues([KeyValue("Owner", item.owner), KeyValue("Status", item.status), KeyValue("Open for", item.age)])])
+item = @First(@Filter(work, "id", "==", $picked))
+tasks = [{name: "Design", start: "2027-01-04", end: "2027-01-22", team: "Design"}, {name: "Build", start: "2027-01-18", end: "2027-02-12", team: "Engineering"}, {name: "Beta", start: "2027-02-08", end: "2027-02-24", team: "QA"}, {name: "Store launch", start: "2027-03-02", end: "2027-03-02", team: "Marketing"}]
+work = [{id: "H-31", title: "Offline search", status: "Doing", owner: "Ines", age: "4d"}, {id: "H-34", title: "Widget sizes", status: "To do", owner: "Ravi", age: "1d"}, {id: "H-29", title: "Dark mode icons", status: "Done", owner: "Mei", age: "6d"}]
+events = [{when: "Feb 8, 09:00", title: "Beta opened", detail: "1,240 testers invited.", tone: "info"}, {when: "Feb 11, 16:40", title: "Crash on older phones", detail: "Fixed in build b3.", tone: "bad"}, {when: "Feb 14, 10:15", title: "Build b4 out to testers", tone: "good"}]
+logs = [{time: "10:14:02", level: "info", text: "Uploading build b4"}, {time: "10:14:40", level: "warn", text: "Two strings have no translation"}, {time: "10:15:03", level: "info", text: "Build b4 ready for testers"}]`;
+
 // The stat cards, more charts and people packs: one topic each, with when to pick which and an invented example.
 type Pack = { topic: string; title: string; summary: string; names: string[]; where: string; advice: string[]; example: string };
 const STATS_EXAMPLE = `root = Dashboard([lead, targets])
 lead = Section("", [Tiles(["Members", "Bookings", "Revenue", "Classes"], [2184, 1840, 48210, 236], ["users", "calendar", "dollar", "activity"], "compact", [2090, 1610, 43900, 241]), Row([Card("Revenue this month", [SparkCard("Revenue", 48210, [31200, 33800, 36100, 35400, 39900, 43900, 48210], "currency", 43900)], "half"), Card("Today's goals", [Rings(["Classes", "Check-ins", "Sign-ups"], [18, 342, 9], [20, 400, 12], "number")], "half")]), Row([Card("Lockers", [LiquidGauge("Locker storage used", 72, 100, "percent", "warning")], "third"), Card("Since opening", [Counter("Visits", 128400, "compact", "Across 3 studios")], "third"), Card("Week on week", [Compare("Bookings", 1840, 1610, "number", "up", "This week", "Last week")], "third")])])
 targets = Section("Targets", [Row([Card("This quarter", [Bullet(["Revenue (k)", "Memberships", "Classes run"], [131, 410, 236], [150, 400, 260], "number", [60, 90, 110])], "two-thirds"), Card("Booking API quota", [Meter("Calls today", 7400, 10000, "number", 10, "down"), Icon("zap", "Resets at midnight", "info")], "third")])])`;
-const CHARTS_EXAMPLE = `root = Dashboard([mix, time, systems])
+const CHARTS_EXAMPLE = `root = Dashboard([mix, systems])
 mix = Section("Where visits come from", [Row([Card("Sources", [Sunburst(src.name, src.parent, src.visits, "compact")], "half"), Card("Sales by category", [CirclePack(cats.name, cats.parent, cats.sales, "currency-compact")], "half")]), Row([Card("Device share", [Waffle(["Mobile", "Desktop", "Tablet"], [6200, 3100, 700], "number", "user")], "half"), Card("Orders by weekday", [Rose(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [120, 98, 130, 142, 180, 260, 210], "number")], "half")])])
-time = Section("Over time", [Row([Card("Traffic mix", [Streamgraph(weeks, [Series("Search", [420, 460, 510, 480, 530, 600, 640, 610]), Series("Social", [180, 220, 260, 340, 300, 280, 310, 360]), Series("Email", [90, 110, 95, 130, 160, 120, 140, 150]), Series("Direct", [260, 250, 270, 290, 280, 300, 320, 330])], "compact")], "full")]), Row([Card("Store ranking by sales", [Bump(["W1", "W2", "W3", "W4", "W5"], [Series("Harbour St", [52, 48, 61, 58, 66]), Series("Mill Rd", [47, 55, 50, 62, 59]), Series("Old Town", [60, 51, 49, 47, 52]), Series("Station", [41, 44, 57, 53, 48])])], "half"), Card("Checkout time by day", [Ridgeline(["0", "100", "200", "300", "400", "500 ms"], [Series("Mon", [2, 14, 30, 12, 4, 1]), Series("Tue", [1, 10, 34, 16, 5, 2]), Series("Wed", [3, 18, 26, 10, 3, 1]), Series("Thu", [1, 8, 22, 24, 9, 3])])], "half")])])
-systems = Section("Systems", [Row([Card("Team handoffs", [Chord(["Sales", "Sales", "Support", "Support", "Product"], ["Support", "Product", "Product", "Sales", "Support"], [120, 45, 80, 30, 25], "number")], "half"), Card("Service map", [Network(["web", "web", "api", "api", "api", "worker"], ["api", "auth", "db", "queue", "auth", "db"], [120, 40, 300, 80, 60, 90], ["edge", "edge", "core", "core", "core", "jobs"])], "half")]), Row([Card("Share price", [Candlestick(days.day, days.open, days.high, days.low, days.close, "currency-precise")], "full")])])
-weeks = ["Jan 6", "Jan 13", "Jan 20", "Jan 27", "Feb 3", "Feb 10", "Feb 17", "Feb 24"]
+systems = Section("Systems", [Row([Card("Team handoffs", [Chord(["Sales", "Sales", "Support", "Support", "Product"], ["Support", "Product", "Product", "Sales", "Support"], [120, 45, 80, 30, 25], "number")], "half"), Card("Service map", [Network(["web", "web", "api", "api", "api", "worker"], ["api", "auth", "db", "queue", "auth", "db"], [120, 40, 300, 80, 60, 90], ["edge", "edge", "core", "core", "core", "jobs"])], "half")])])
 src = [{name: "Search", parent: null, visits: 0}, {name: "Social", parent: null, visits: 0}, {name: "Direct", parent: null, visits: 2100}, {name: "Organic", parent: "Search", visits: 3400}, {name: "Ads", parent: "Search", visits: 1500}, {name: "Video", parent: "Social", visits: 900}, {name: "Forums", parent: "Social", visits: 600}]
-cats = [{name: "Bikes", parent: null, sales: 0}, {name: "Parts", parent: null, sales: 0}, {name: "Road", parent: "Bikes", sales: 42000}, {name: "City", parent: "Bikes", sales: 31000}, {name: "Cargo", parent: "Bikes", sales: 12000}, {name: "Tyres", parent: "Parts", sales: 18000}, {name: "Lights", parent: "Parts", sales: 9000}, {name: "Locks", parent: "Parts", sales: 7000}]
+cats = [{name: "Bikes", parent: null, sales: 0}, {name: "Parts", parent: null, sales: 0}, {name: "Road", parent: "Bikes", sales: 42000}, {name: "City", parent: "Bikes", sales: 31000}, {name: "Cargo", parent: "Bikes", sales: 12000}, {name: "Tyres", parent: "Parts", sales: 18000}, {name: "Lights", parent: "Parts", sales: 9000}, {name: "Locks", parent: "Parts", sales: 7000}]`;
+const TIME_CHARTS_EXAMPLE = `root = Dashboard([time])
+time = Section("Over time", [Row([Card("Traffic mix", [Streamgraph(weeks, [Series("Search", [420, 460, 510, 480, 530, 600, 640, 610]), Series("Social", [180, 220, 260, 340, 300, 280, 310, 360]), Series("Email", [90, 110, 95, 130, 160, 120, 140, 150]), Series("Direct", [260, 250, 270, 290, 280, 300, 320, 330])], "compact")], "full")]), Row([Card("Store ranking by sales", [Bump(["W1", "W2", "W3", "W4", "W5"], [Series("Harbour St", [52, 48, 61, 58, 66]), Series("Mill Rd", [47, 55, 50, 62, 59]), Series("Old Town", [60, 51, 49, 47, 52]), Series("Station", [41, 44, 57, 53, 48])])], "half"), Card("Checkout time by day", [Ridgeline(["0", "100", "200", "300", "400", "500 ms"], [Series("Mon", [2, 14, 30, 12, 4, 1]), Series("Tue", [1, 10, 34, 16, 5, 2]), Series("Wed", [3, 18, 26, 10, 3, 1]), Series("Thu", [1, 8, 22, 24, 9, 3])])], "half")]), Row([Card("Share price", [Candlestick(days.day, days.open, days.high, days.low, days.close, "currency-precise")], "full")])])
+weeks = ["Jan 6", "Jan 13", "Jan 20", "Jan 27", "Feb 3", "Feb 10", "Feb 17", "Feb 24"]
 days = [{day: "Mon", open: 41.2, high: 42.9, low: 40.8, close: 42.5}, {day: "Tue", open: 42.5, high: 43.1, low: 41.6, close: 41.9}, {day: "Wed", open: 41.9, high: 44.2, low: 41.7, close: 43.8}, {day: "Thu", open: 43.8, high: 44.0, low: 42.2, close: 42.6}, {day: "Fri", open: 42.6, high: 45.3, low: 42.4, close: 45.0}]`;
 const PEOPLE_EXAMPLE = `root = Dashboard([top, team])
 top = Section("", [Hero("Spring sales push", "Six weeks · all regions", "On track", "good", "trophy"), Tiles(["Deals won", "Pipeline", "Win rate"], [86, 1240000, 31], ["trophy", "wallet", "percent"], "compact", [71, 1100000, 28])])
@@ -278,19 +276,31 @@ const PACKS: Pack[] = [
   },
   {
     topic: "more-charts",
-    title: "More charts: hierarchies, flows, ranks and shapes over time",
-    summary: "hierarchies, flows, ranks and shapes",
-    names: ["Sunburst", "CirclePack", "Chord", "Bump", "Streamgraph", "Ridgeline", "Rose", "Waffle", "Candlestick", "Network"],
+    title: "More charts: hierarchies, shares, cycles and links",
+    summary: "hierarchies, shares, cycles and links",
+    names: ["Sunburst", "CirclePack", "Chord", "Rose", "Waffle", "Network"],
     where: "All go in a Card's or Drawer's content, like the library's charts.",
     advice: [
       "Sunburst and CirclePack: a hierarchy sized by value, as rings or nested bubbles. They take labels, parents and values like Tree; give leaves their values (a parent's size is the sum of its leaves). For a flat list of sizes use Treemap.",
       "Chord: amounts moving between the same groups both ways (handoffs between teams). For stages that run one way use Flow.",
-      "Bump: who ranks where each period, from scores. Streamgraph: how a mix changes over time, as shape. Ridgeline: many distributions or daily profiles stacked to compare their shape.",
       "Rose: a value per slot of a cycle (hour, weekday, month). Waffle: shares out of 100, optionally as icons.",
-      "Candlestick: open, high, low and close per period. Network: things and the links between them, such as services.",
-      "Pick these when the shape is the message; when exact values matter, a library chart or a Table reads better.",
+      "Network: things and the links between them, such as services.",
+      "Pick these when the shape is the message; when exact values matter, a library chart or a Table reads better. Ranks, mixes and prices over time are in topic time-charts.",
     ],
     example: CHARTS_EXAMPLE,
+  },
+  {
+    topic: "time-charts",
+    title: "Time charts: ranks, mixes, spreads and prices over time",
+    summary: "ranks, mixes, spreads and prices over time",
+    names: ["Bump", "Streamgraph", "Ridgeline", "Candlestick"],
+    where: "All go in a Card's or Drawer's content, like the library's charts.",
+    advice: [
+      "Bump: who ranks where each period, from scores. Streamgraph: how a mix changes over time, as shape. Ridgeline: many distributions or daily profiles stacked to compare their shape.",
+      "Candlestick: open, high, low and close per period.",
+      "Pick these when the shape is the message; when exact values matter, TimeSeries or a Table reads better.",
+    ],
+    example: TIME_CHARTS_EXAMPLE,
   },
   {
     topic: "people",
@@ -355,6 +365,24 @@ PACKS.push({
     'The example\'s theme.css: .bbu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px} .bbu-court{padding:12px;border:1px solid var(--openui-dashboard-border);border-radius:10px;cursor:pointer} .bbu-court[data-picked]{border-color:var(--openui-dashboard-accent)} .bbu-pct{display:block;font-size:28px;font-weight:800} .bbu-track{height:6px;border-radius:3px;background:var(--openui-dashboard-surface-subtle)} .bbu-fill{height:100%;width:var(--w);border-radius:3px;background:var(--openui-dashboard-accent)}. The dashboard\'s colours are var(--openui-dashboard-<token>), e.g. ink, ink-secondary, accent, surface, border, series-1.',
   ],
   example: ELEMENTS_EXAMPLE,
+});
+PACKS.push({
+  topic: "plans",
+  title: "Plans and time: steps, boards, roadmaps, timelines and logs",
+  summary: "plans, trackers, time and logs",
+  names: ["Timeline", "Steps", "Board", "Gantt", "Countdown", "Clock", "Log"],
+  where: "All go in a Card's or Drawer's content.",
+  advice: [
+    "Timeline: dated events in order (incidents, releases, a changelog).",
+    "Steps: ordered stages and where each stands (a release, a pipeline, an onboarding).",
+    "Board: Records in kanban columns by status. Picking one writes its id to a $variable, as RecordList does, for a Drawer (topic views).",
+    "Gantt: tasks as bars from start to end date, with milestones and today marked (a roadmap, a project plan).",
+    "Countdown: time left until a moment, ticking (a launch, a deadline).",
+    "Clock: the time now in several time zones (a team or customers spread across them).",
+    "Log: log lines with their levels, keeping to the newest; narrow it with a SearchBox.",
+    'Gantt takes dates as "YYYY-MM-DD", Countdown an ISO date-time; Timeline and Log show their times as written.',
+  ],
+  example: PLANS_EXAMPLE,
 });
 const pack = (p: Pack, sig: Sig) => `## ${p.title}\n\nThese components are this plugin's own. ${p.where}\n${p.advice.map((a) => `- ${a}`).join("\n")}\n\n${sig(p.names)}\n\nExample with invented data:\n${p.example}`;
 
@@ -515,7 +543,7 @@ export function generate(library: Library): { server: string; skill: string } {
   const more = [
     ...groups.map((g) => `- ${topicOf(g)}: ${g.components.join(", ")}`),
     `- views: ${VIEWS.join(", ")}: tabs, drill-down, search and notes.`,
-    `- extras: ${EXTRAS.join(", ")}: dials, trackers, plans, logs and folds.`,
+    `- extras: ${EXTRAS.join(", ")}: dials, calendars, words, trees and folds.`,
     ...PACKS.map((p) => `- ${p.topic}: ${p.names.join(", ")}: ${p.summary}.`),
     "- frame: Frame, your own sandboxed HTML, CSS and JS.",
     "- live-data: Query over files, git, the pull request or data you fetch; Freshness, RefreshButton.",
@@ -573,7 +601,7 @@ export function generate(library: Library): { server: string; skill: string } {
     `export const GUIDE = ${JSON.stringify(guide)};`,
     "/** The detail topics dashboard_get serves by name, guide included; the guide names every one. */",
     `export const TOPICS: Record<string, string> = { guide: GUIDE, ...${JSON.stringify({ ...topics, guide: undefined }, null, 2)} };`,
-    "/** Every static example the guide and its topics show: filters, composition, comparison, views, the guide, frame, extras, stat-cards, more-charts, people, layout. */",
+    "/** Every static example the guide and its topics show: filters, composition, comparison, views, the guide, frame, extras, stat-cards, more-charts, time-charts, people, layout, elements, plans. */",
     `export const EXAMPLES: string[] = ${JSON.stringify([SHOP, examples[1]!, examples[2]!, TICKETS, CORE_EXAMPLE, FRAME_EXAMPLE, EXTRAS_EXAMPLE, ...PACKS.map((p) => p.example)], null, 2)};`,
     "/** The live-data topic's example; it declares one source, orders. */",
     `export const LIVE_EXAMPLE = ${JSON.stringify(LIVE_EXAMPLE)};`,
