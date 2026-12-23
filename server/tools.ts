@@ -10,7 +10,7 @@ import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import { mergeStatements } from "@openuidev/lang-core";
 import { z } from "zod";
 import { DASHBOARD_DATA, DASHBOARD_SAVED, cardBlock } from "../shared";
-import type { Connection, Connections } from "./connections";
+import type { ConfirmedTool, Connection, Connections } from "./connections";
 import { GUIDE, SIGNATURES, SKILL_NAME, TOPICS } from "./generated";
 import type { ScriptSource, Scripts } from "./scripts";
 import { ARGS, KINDS, MAX_AGENT_BYTES, MAX_SOURCES, SCRIPT_MIN_REFRESH_SECONDS, SOURCES_HELP, runSource, sourceSchema, type Source } from "./sources";
@@ -154,20 +154,38 @@ export function closest(name: string, names: readonly string[]): string[] {
   return [...names].sort((a, b) => score(a) - score(b)).slice(0, 3);
 }
 
+/** A tool's description cut to its first line and sentence, at most 120 characters. */
+function oneLine(text: string): string {
+  const line = text.trim().split("\n")[0]!.trim();
+  const sentence = /^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line;
+  return sentence.length <= 120 ? sentence : `${sentence.slice(0, 119).trimEnd()}…`;
+}
+
+/** The option names in a tool's input schema; ? marks an optional one. */
+function optionNames(schema: unknown): string {
+  const properties = isRecord(schema) && isRecord(schema.properties) ? Object.keys(schema.properties) : [];
+  const required = isRecord(schema) && Array.isArray(schema.required) ? schema.required : [];
+  return properties.map((name) => (required.includes(name) ? name : `${name}?`)).join(", ");
+}
+
 /**
- * Connections for the agent: name, kind and confirmed tools with description and input schema; for a web API
- * its address, which paths are written against. Never a command, variable or secret, nor an MCP server's address.
+ * Connections for the agent: name, kind and confirmed tools; for a web API its address, which paths are written
+ * against. In the list of all, each tool is its name, options and description's first sentence; for one connection
+ * (detail), its whole description and input schema. Never a command, variable or secret, nor an MCP server's address.
  */
-function describeConnections(list: Connection[]): string {
+function describeConnections(list: Connection[], detail = false): string {
   if (list.length === 0) return "Connections: none. The user adds MCP and web API connections on the plugin's Connections page; until then, use the other kinds.";
+  const tool = (t: ConfirmedTool) =>
+    detail ? `  - ${t.name}: ${t.description || "no description"} Input schema: ${JSON.stringify(t.inputSchema)}` : `  - ${t.name}(${optionNames(t.inputSchema)}): ${oneLine(t.description) || "no description"}`;
   const lines = list.map((c) => {
     if (c.config.kind === "api") return `- ${c.name} (web API at ${c.config.url}): an api source GETs a path under this address, with the connection's own token and headers.`;
     const head = `- ${c.name} (${c.config.kind === "stdio" ? "local command" : "web server"})`;
     if (c.tools === null) return `${head}: its tools are not confirmed yet; the user confirms them on the Connections page.`;
     if (c.tools.length === 0) return `${head}: no confirmed tools.`;
-    return `${head}, confirmed read-only tools:\n${c.tools.map((t) => `  - ${t.name}: ${t.description || "no description"} Input schema: ${JSON.stringify(t.inputSchema)}`).join("\n")}`;
+    return `${head}, confirmed read-only tools:\n${c.tools.map(tool).join("\n")}`;
   });
-  return `Connections (MCP servers and web APIs the user added; only these confirmed read-only tools can be called, and only GET requests under these addresses made):\n${lines.join("\n")}`;
+  const more = !detail && list.some((c) => (c.tools?.length ?? 0) > 0) ? " dashboard_sources with connection gives each tool's whole description and input schema." : "";
+  return `Connections (MCP servers and web APIs the user added; only these confirmed read-only tools can be called, and only GET requests under these addresses made):${more}\n${lines.join("\n")}`;
 }
 
 type ScriptState = Pick<Scripts, "isApproved">;
@@ -442,7 +460,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         if (found === null) return error(`There is no connection named "${connection}". ${describeConnections(connections.list())}`);
         if (found.config.kind === "api") {
           if (tool !== undefined) return error(`"${connection}" is a web API: give path, and args for its query string.`);
-          if (path === undefined) return answer(describeConnections([found]), "Call with path to GET one.");
+          if (path === undefined) return answer(describeConnections([found], true), "Call with path to GET one.");
           const declared = sourceSchema.safeParse({ name: "trial", kind: "api", connection, path });
           if (!declared.success) return error(`Not a valid api path: ${z.prettifyError(declared.error)}`);
           const query = ARGS.api.safeParse(args ?? {});
@@ -451,7 +469,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
           return result.ok ? answer(resultText(result.data), fewer) : error(`The request did not succeed: ${result.error}`);
         }
         if (path !== undefined) return error(`"${connection}" is an MCP server: give tool, not path.`);
-        if (tool === undefined) return args === undefined ? answer(describeConnections([found]), "Call with tool to run one of them.") : error("Give tool with its args.");
+        if (tool === undefined) return args === undefined ? answer(describeConnections([found], true), "Call with tool to run one of them.") : error("Give tool with its args.");
         const result = await connections.call(connection, tool, args ?? {});
         return result.ok ? answer(resultText(result.data), fewer) : error(`The tool did not run: ${result.error}`);
       }

@@ -512,16 +512,19 @@ describe("web API connections and api sources", () => {
 });
 
 describe("dashboard_sources and connections", () => {
-  test("lists connections and their confirmed tools with schemas; never a command, address, variable or secret", async () => {
+  test("lists connections and their confirmed tools in short, one connection with schemas; never a command, address, variable or secret", async () => {
     const s = await shop({ confirm: ["count_widgets"] });
     await s.rpc("connection_add", { name: "notes", config: { kind: "http", url: "http://127.0.0.1:9/mcp", secretHeaders: [] }, secrets: { token: "invented-notes-token" } });
     const list = await s.call("dashboard_sources", {});
     expect(list.text).toContain('- mcp (refreshes itself). Declare: {name: "stock", kind: "mcp", connection: "widget-shop"');
-    expect(list.text).toContain(
-      '- widget-shop (local command), confirmed read-only tools:\n  - count_widgets: Counts the widgets of one colour in stock. Input schema: {"type":"object","properties":{"colour":{"type":"string"}},"required":["colour"]}',
-    );
+    expect(list.text).toContain("dashboard_sources with connection gives each tool's whole description and input schema.");
+    expect(list.text).toContain("- widget-shop (local command), confirmed read-only tools:\n  - count_widgets(colour): Counts the widgets of one colour in stock.\n");
+    expect(list.text).not.toContain("Input schema");
     expect(list.text).toContain("- notes (web server): its tools are not confirmed yet; the user confirms them on the Connections page.");
     const one = await s.call("dashboard_sources", { connection: "widget-shop" });
+    expect(one.text).toContain(
+      '- widget-shop (local command), confirmed read-only tools:\n  - count_widgets: Counts the widgets of one colour in stock. Input schema: {"type":"object","properties":{"colour":{"type":"string"}},"required":["colour"]}',
+    );
     expect(one.text).not.toContain("notes");
     for (const text of [list.text, one.text]) for (const hidden of [FIXTURE, process.execPath, "FIXTURE_LOG", "WIDGET_TOKEN", TOKEN, "127.0.0.1", "invented-notes-token"]) expect(text).not.toContain(hidden);
 
@@ -529,6 +532,18 @@ describe("dashboard_sources and connections", () => {
     expect(await s.call("dashboard_sources", { tool: "count_widgets" })).toEqual({ text: "Give connection, a name from the list, with tool.", error: true });
     expect(await s.call("dashboard_sources", { kind: "mcp" })).toEqual({ text: expect.stringContaining("- widget-shop (local command)"), error: false });
     expect(s.calls()).toEqual([]);
+  });
+
+  test("in the list of all, a tool is its options (? when optional) and its description's first sentence, at most 120 characters", async () => {
+    const s = await shop({ confirm: ["count_widgets"] });
+    const tools = [
+      { name: "count_widgets", description: "Counts widgets. Pass a colour to narrow it.\nReturns {count}.", inputSchema: { type: "object", properties: { colour: { type: "string" }, size: { type: "number" } }, required: ["size"] } },
+      { name: "long_one", description: "Reads ".repeat(40), inputSchema: { type: "object" } },
+    ];
+    s.db().prepare("UPDATE connections SET tools = ?").run(JSON.stringify(tools));
+    const { text } = await s.call("dashboard_sources", {});
+    expect(text).toContain("  - count_widgets(colour?, size): Counts widgets.\n");
+    expect(text).toContain(`  - long_one(): ${"Reads ".repeat(40).slice(0, 119).trimEnd()}…`);
   });
 
   test("every form of its answer is cut at 6,000 characters and says how to narrow the call", async () => {
