@@ -9,8 +9,8 @@ import { ACTION_STEPS, useTriggerAction } from "@openuidev/react-lang";
 import type { RunAnswer, RunInput } from "../server/run";
 
 export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "agent" | "mcp" | "api" | "script" | "history";
-/** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. */
-export type SourceInfo = { name: string; kind: SourceKind; waiting?: string };
+/** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. description: an agent source's saved note on what it holds. */
+export type SourceInfo = { name: string; kind: SourceKind; waiting?: string; description?: string };
 /** A Query statement of the shown program, the source it reads and its refresh interval in seconds, if any. */
 export type QueryInfo = { id: string; source: string; refresh?: number | null };
 export const WAITING = "waiting for your approval";
@@ -27,10 +27,12 @@ export type Live = {
   runner: MutableRefObject<(ids: string[]) => void>;
   /** False while the side-panel tab is hidden: ticking components pause. */
   visible: boolean;
+  /** The source's last answer in this view, undefined before one: an agent refresh tells its shape. */
+  last(source: string): unknown;
 };
 
 const idle = { current: () => {} };
-export const LiveContext = createContext<Live>({ sources: [], queries: [], states: {}, rerun: () => {}, runner: idle, visible: true });
+export const LiveContext = createContext<Live>({ sources: [], queries: [], states: {}, rerun: () => {}, runner: idle, visible: true, last: () => undefined });
 export const useLive = () => useContext(LiveContext);
 
 /** Inside the Renderer: hands the view a way to re-run queries (the library's own run step, one per statement). */
@@ -66,6 +68,7 @@ export function useLiveData(options: {
   now.current = options;
   const [states, setStates] = useState<Record<string, SourceState>>({});
   const last = useRef(new Map<string, unknown>()); // by version, source and args
+  const lastBySource = useRef(new Map<string, unknown>()); // the newest answer of each source, whatever its args
   const held = useRef<(() => void)[]>([]); // calls made while hidden with no last result, waiting to be shown
   const runner = useRef<(ids: string[]) => void>(() => {});
   const rerun = useCallback((ids: string[]) => runner.current(ids), []);
@@ -88,6 +91,7 @@ export function useLiveData(options: {
             setStates((s) => ({ ...s, [source]: { fetchedAt: answer.ok ? answer.fetchedAt : (s[source]?.fetchedAt ?? null), error: answer.ok ? null : answer.error } }));
             if (!answer.ok) throw new Error(answer.error); // the library shows its notice and keeps the defaults
             last.current.set(key, answer.data);
+            lastBySource.current.set(source, answer.data);
             return answer.data;
           },
         ]),
@@ -125,6 +129,7 @@ export function useLiveData(options: {
     [rerun],
   );
 
-  const live = useMemo<Live>(() => ({ sources, queries, states, rerun, runner, visible }), [sources, queries, states, rerun, visible]);
+  const lastOf = useCallback((source: string) => lastBySource.current.get(source), []);
+  const live = useMemo<Live>(() => ({ sources, queries, states, rerun, runner, visible, last: lastOf }), [sources, queries, states, rerun, visible, lastOf]);
   return { toolProvider, live, dataStored };
 }

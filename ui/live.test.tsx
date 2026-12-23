@@ -9,7 +9,7 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { FOLDER, PROGRAM, startHost, type FakeFiles } from "../test/host";
 import { DashboardsPage } from "./gallery";
 import { DashboardTab, DashboardView } from "./panel";
-import { updatedAgo, refreshMessage } from "./components/live";
+import { updatedAgo, refreshMessage, shapeOf } from "./components/live";
 
 beforeEach(() => {
   localStorage.clear();
@@ -197,7 +197,7 @@ describe("Freshness and RefreshButton", () => {
     const agentProgram = `root = Dashboard([main])
 incidents = Query("incidents", {}, {rows: []})
 main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incidents", @Count(incidents.rows), "number")])])]), Freshness("incidents"), RefreshButton("Refresh incidents", "incidents")])`;
-    const { id } = await save({ title: "Help desk", program: agentProgram, sources: [{ name: "incidents", kind: "agent" }], data: { incidents: { rows: [{ id: "INC-31" }] } } });
+    const { id } = await save({ title: "Help desk", program: agentProgram, sources: [{ name: "incidents", kind: "agent", description: "Open incidents from the help desk tool" }], data: { incidents: { rows: [{ id: "INC-31" }] } } });
     const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc, sdk: { threads: { send } } });
     expect(await slot.findByText("Updated just now · refresh asks the agent")).toBeTruthy();
     expect(slot.getByText("Refresh asks the agent")).toBeTruthy(); // the mode label
@@ -205,7 +205,7 @@ main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incide
 
     fireEvent.click(slot.getByRole("button", { name: "Refresh incidents" }));
     expect(await slot.findByText("Sent to the dashboard's thread.")).toBeTruthy();
-    expect(send).toHaveBeenCalledWith({ threadId: "thread-1", mode: "queue-if-active", input: [{ type: "text", text: `About dashboard "Help desk" (${id}): ${refreshMessage(["incidents"])}`, mentions: [] }] });
+    expect(send).toHaveBeenCalledWith({ threadId: "thread-1", mode: "queue-if-active", input: [{ type: "text", text: `About dashboard "Help desk" (${id}): ${refreshMessage([{ name: "incidents", description: "Open incidents from the help desk tool", shape: "{rows: [{id: text}]}" }])}`, mentions: [] }] });
     expect(runs(slot)).toHaveLength(before);
 
     await advance(180_000);
@@ -215,6 +215,23 @@ main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incide
     expect(runs(slot)).toHaveLength(before + 1);
     expect(slot.getByText("Updated just now · refresh asks the agent")).toBeTruthy();
     expect((slot.getByLabelText("Version") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Latest: version 1");
+  });
+
+  test("the refresh message says what each agent source holds and its shape, so the agent need not read the dashboard first", () => {
+    expect(refreshMessage([{ name: "incidents", description: "Open incidents from the help desk tool", shape: "{rows: [{id: text}]}" }])).toBe(
+      'Refresh the agent source "incidents" (Open incidents from the help desk tool; shape {rows: [{id: text}]}): get the data again with your tools, then call dashboard_save with this dashboard\'s id and data: {"incidents": <the new result>}. Keep that shape. Do not change the program.',
+    );
+    const two = refreshMessage([{ name: "a" }, { name: "b", shape: "[number]" }]);
+    expect(two).toContain('sources "a", "b" (shape [number]):');
+    expect(two).toContain("dashboard_get with this id shows it"); // only when a shape is not known
+    expect(refreshMessage([{ name: "a", description: "x".repeat(400), shape: "[]" }])).toContain(`(${"x".repeat(300)}; shape [])`); // a description is 300 characters at most
+  });
+
+  test("shapeOf keeps the structure and drops the values", () => {
+    expect(shapeOf({ rows: [{ id: "A-1", total: 4.5, open: true, owner: null }], "next page": "x" })).toBe('{rows: [{id: text, total: number, open: true/false, owner: null}], "next page": text}');
+    expect(shapeOf([])).toBe("[]");
+    expect(shapeOf([[[[[1]]]]])).toBe("[[[[[…]]]]]");
+    expect(shapeOf(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`field${i}`, { nested: [{ deep: i }] }]))).length).toBeLessThanOrEqual(300);
   });
 
   test("updatedAgo words", () => {

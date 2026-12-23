@@ -678,7 +678,7 @@ describe("time-based components (Gantt, Countdown, Clock)", () => {
     function Hideable() {
       const [visible, setVisible] = useState(false);
       return (
-        <LiveContext.Provider value={{ sources: [], queries: [], states: {}, rerun: () => {}, runner: { current: () => {} }, visible }}>
+        <LiveContext.Provider value={{ sources: [], queries: [], states: {}, rerun: () => {}, runner: { current: () => {} }, visible, last: () => undefined }}>
           <button onClick={() => setVisible(true)}>Show</button>
           <Harness program={program} />
         </LiveContext.Provider>

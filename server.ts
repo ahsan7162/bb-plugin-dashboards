@@ -40,8 +40,8 @@ const dashboardSchema = z.object({
   version: z.number(),
   program: z.string(),
   theme: themeSchema.nullable(),
-  /** Declared sources, name and kind only: the browser never sees a path. */
-  sources: z.array(z.object({ name: z.string(), kind: z.enum(KINDS) })),
+  /** Declared sources, name and kind only (and an agent source's description, for its refresh message): the browser never sees a path. */
+  sources: z.array(z.object({ name: z.string(), kind: z.enum(KINDS), description: z.string().optional() })),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -275,7 +275,8 @@ export function createPlugin(options: PluginOptions = {}) {
         const versions = store.versions(id);
         if (dashboard === null) return { dashboard: null, versions };
         const { sources, origin: _origin, ...shown } = dashboard; // the panel needs no origin
-        return { dashboard: { ...shown, sources: sources.map(({ name, kind }) => ({ name, kind })) }, versions };
+        const about = (s: Source) => (s.kind === "agent" && s.description ? { description: s.description } : {});
+        return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, ...about(s) })) }, versions };
       },
       list: () => ({ dashboards: store.list() }),
       async delete({ id }) {

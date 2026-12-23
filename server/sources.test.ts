@@ -463,6 +463,12 @@ describe("dashboard_save with sources and data", () => {
     expect(read.dashboard.sources).toEqual([{ name: "incidents", kind: "agent" }]);
   });
 
+  test("the panel gets an agent source's description, for its refresh message, and never a file's path", async () => {
+    const host = await withSources({}, [{ ...INCIDENTS, description: "Open incidents from the help desk tool" }, { name: "orders", kind: "file", path: "data/orders.json" }]);
+    const read = (await host.harness.behavior.callRpc("read", { id: host.id })) as { dashboard: { sources: unknown } };
+    expect(read.dashboard.sources).toEqual([{ name: "incidents", kind: "agent", description: "Open incidents from the help desk tool" }, { name: "orders", kind: "file" }]);
+  });
+
   test("storing data alone adds no version and publishes a data ping, not a save ping", async () => {
     const host = await withSources({}, [INCIDENTS]);
     const signals = host.harness.realtimeSignals.length;
