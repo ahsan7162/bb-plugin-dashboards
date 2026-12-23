@@ -11,7 +11,7 @@ import { saveInput, TOOL_NAMES } from "./tools";
 
 const BUNDLE = join(fileURLToPath(new URL("../", import.meta.url)), "dist/server.js");
 // Characters of each advertised tool definition (name, description, parameter schema): 893, 568, 943 and about 400 when set.
-const [CEILING_SAVE, CEILING_GET, CEILING_LIST, CEILING_SOURCES, CEILING_TOTAL] = [1_000, 650, 450, 1_000, 3_050];
+const [CEILING_SAVE, CEILING_GET, CEILING_LIST, CEILING_SOURCES, CEILING_TOTAL] = [1_000, 650, 300, 900, 2_850];
 const builds: [string, () => Promise<Factory>][] = [
   ["server.ts", async () => (await import("../server")).default],
   ["dist/server.js", async () => (await import(/* @vite-ignore */ BUNDLE)).default],
@@ -191,7 +191,11 @@ describe.each(builds)("%s", (_, load) => {
     const ceilings: Record<string, number> = { dashboard_save: CEILING_SAVE, dashboard_get: CEILING_GET, dashboard_list: CEILING_LIST, dashboard_sources: CEILING_SOURCES };
     for (const t of tools) expect(size(t), t.name).toBeLessThanOrEqual(ceilings[t.name]!);
     expect(tools.reduce((n, t) => n + size(t), 0)).toBeLessThanOrEqual(CEILING_TOTAL);
-    for (const t of tools) expect(t.description).toContain(`Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`);
+    // Only the two tools that write or read programs point to the guide; dashboard_save not for storing data alone.
+    const said = (name: string) => tools.find((t) => t.name === name)!.description;
+    expect(said("dashboard_get")).toContain(`Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`);
+    expect(said("dashboard_save")).toContain(`Load the ${SKILL_NAME} skill before writing a program (without skills: dashboard_get topic "guide").`);
+    for (const name of ["dashboard_list", "dashboard_sources"]) expect(said(name)).not.toContain("skill");
     // dashboard_save advertises every field it checks, and no other.
     const save = tools.find((t) => t.name === "dashboard_save")!;
     expect(Object.keys((save.inputSchema as { properties: object }).properties).sort()).toEqual(Object.keys(saveInput.shape).sort());

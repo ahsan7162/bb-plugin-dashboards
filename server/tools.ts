@@ -21,8 +21,10 @@ import { validateProgram } from "./validate";
 export const MAX_PROGRAM = 100_000;
 export const idSchema = z.string().regex(/^[0-9a-f]{12}$/, "a dashboard id: 12 characters, 0-9 and a-f");
 
-/** Said by every tool's description: where the guide is when skills are and are not available. */
-const SKILL_FIRST = `Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`;
+/** Where the guide is when skills are and are not available: said by dashboard_get, the guide's other home. */
+export const SKILL_FIRST = `Load the ${SKILL_NAME} skill first (without skills: dashboard_get topic "guide").`;
+/** dashboard_save's version: storing agent data needs no guide, so a refresh helper need not load it. */
+export const SKILL_BEFORE_PROGRAM = `Load the ${SKILL_NAME} skill before writing a program (without skills: dashboard_get topic "guide").`;
 export const TOOL_NAMES = ["dashboard_save", "dashboard_get", "dashboard_list", "dashboard_sources"];
 
 /**
@@ -43,14 +45,14 @@ export const saveInput = z.object({
 const SAVE_PARAMETERS = {
   type: "object",
   properties: {
-    id: { type: "string", description: "Dashboard to change; omit to create" },
+    id: { type: "string", description: "Omit to create a dashboard" },
     title: { type: "string" },
     program: { type: "string", description: "Whole OpenUI Lang program" },
     patch: { type: "string", description: "Only new or changed statements" },
     theme: { anyOf: [{ type: "object" }, { type: "null" }], description: "Topic themes; null follows bb" },
     sources: { type: "array", items: { type: "object" }, description: "Topic live-data; [] removes all" },
     data: { type: "object", description: "Agent source results by name; with only id, no new version" },
-    restore: { type: "integer", description: "With only id: save this old version again as the latest" },
+    restore: { type: "integer", description: "With id alone: make this old version the latest" },
   },
 } satisfies { type: "object"; properties: Record<keyof z.infer<typeof saveInput>, unknown> };
 
@@ -324,7 +326,7 @@ function connectionHint(sources: readonly Source[], connections: Pick<Connection
 export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
   bb.agents.registerTool({
     name: "dashboard_save",
-    description: `Checks and saves an OpenUI Lang dashboard the user reopens in bb's side panel; returns the card block for your reply. Create: title and program. Change: id and a patch, program, title, theme or sources (each a new version). ${SKILL_FIRST}`,
+    description: `Checks and saves an OpenUI Lang dashboard the user reopens in bb's side panel; returns the card block for your reply. Create: title and program. Change: id and a patch, program, title, theme or sources (each a new version). ${SKILL_BEFORE_PROGRAM}`,
     presentation: { label: { pending: "Saving dashboard", completed: "Saved dashboard" } },
     parameters: SAVE_PARAMETERS,
     async execute(raw, ctx) {
@@ -424,7 +426,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
   bb.agents.registerTool({
     name: "dashboard_list",
-    description: `Every saved dashboard, last changed first: id, title, latest version, when it changed. search: only titles containing it. ${SKILL_FIRST}`,
+    description: `Every saved dashboard, last changed first: id, title, latest version, when it changed. search: only titles containing it.`,
     presentation: { label: { pending: "Listing dashboards", completed: "Listed dashboards" }, suppress: true },
     parameters: z.object({ search: z.string().trim().min(1).max(120).optional() }),
     async execute({ search }) {
@@ -438,7 +440,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
   bb.agents.registerTool({
     name: "dashboard_sources",
-    description: `No arguments: the source kinds a dashboard can declare and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters. ${SKILL_FIRST}`,
+    description: `No arguments: the source kinds a dashboard can declare and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters.`,
     presentation: { label: { pending: "Reading dashboard sources", completed: "Read dashboard sources" } },
     parameters: z.object({
       kind: z.enum(KINDS).optional(),
