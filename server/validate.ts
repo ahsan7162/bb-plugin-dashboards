@@ -50,9 +50,13 @@ const defs = SCHEMA.$defs as Record<string, { properties?: Record<string, Node> 
 /** Component names a prop's schema accepts: a `$ref` or `anyOf` of `$ref`s, directly or as array items. Data props accept none. */
 function slot(parent: string, prop: string): string[] {
   const schema = defs[parent]?.properties?.[prop];
-  const inner = (schema?.type === "array" ? schema.items : schema) as Node | undefined;
-  const options = (inner?.anyOf as Node[] | undefined) ?? [inner];
-  return options.flatMap((o) => (typeof o?.$ref === "string" ? [o.$ref.split("/").pop()!] : []));
+  return refs((schema?.type === "array" ? schema.items : schema) as Node | undefined);
+}
+
+/** The `$ref` names in a schema, through nested `anyOf`s (Pane's items hold the library's own Kpis | Row union). */
+function refs(schema: Node | undefined): string[] {
+  if (typeof schema?.$ref === "string") return [schema.$ref.split("/").pop()!];
+  return Array.isArray(schema?.anyOf) ? (schema.anyOf as Node[]).flatMap(refs) : [];
 }
 
 // Props that open a link; a written-in address there must be http or https. The components refuse

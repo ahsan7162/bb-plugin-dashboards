@@ -50,6 +50,10 @@ describe("validateProgram accepts", () => {
     ok(query(", every", "\nevery = 30"), ["orders"]); // the parser inlines it as 30
   });
 
+  it("Kpis and Rows in a Pane, as its signature and the layout topic say (the schema nests them in their own anyOf)", () => {
+    ok(`root = Dashboard([Section("x", [Panes([Pane([Kpis([Kpi("a", 1, "number")]), Row([Card("c", [])]), Card("d", [])])])])])`);
+  });
+
   it("the guide's live-data example, with its one source declared", () => ok(LIVE_EXAMPLE, ["orders"]));
 
   it("the guide's script example: its source declaration is valid and its program passes with the script floor", () => {
