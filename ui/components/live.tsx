@@ -2,9 +2,9 @@
 // fetch times, source kinds and the program's queries from the view's LiveContext (ui/live.tsx), not from
 // props, so a program cannot make them claim anything.
 import { useEffect, useReducer } from "react";
-import { defineComponent, useTriggerAction } from "@openuidev/react-lang";
+import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
-import { useLive } from "../live";
+import { useAskGuard, useLive, useSendToAgent } from "../live";
 import { text } from "./bound";
 
 /** "Updated just now", "Updated 1 minute ago", "Updated 3 hours ago". */
@@ -94,11 +94,13 @@ export const RefreshButton = defineComponent({
     'Refreshes data now. RefreshButton() re-runs every query; RefreshButton("Refresh incidents", "incidents") only that source. A file, git or pull request source re-runs at once; an agent source instead asks the agent in this thread to get it again and store it (one model call).',
   component: ({ props }) => {
     const live = useLive();
-    const trigger = useTriggerAction();
+    const send = useSendToAgent();
     const wanted = live.sources.filter((s) => props.source === undefined || props.source === null || s.name === text(props.source));
     const agent = wanted.filter((s) => s.kind === "agent");
     const own = new Set(wanted.filter((s) => s.kind !== "agent").map((s) => s.name));
     const ids = live.queries.filter((q) => own.has(q.source)).map((q) => q.id);
+    // New data for the agent sources it asked about ends the wait.
+    const guard = useAskGuard(agent.map((s) => live.states[s.name]?.fetchedAt ?? "").join(","));
     const click = () => {
       live.rerun(ids);
       if (agent.length === 0) return;
@@ -106,12 +108,12 @@ export const RefreshButton = defineComponent({
         const last = live.last(s.name);
         return { name: s.name, description: s.description, shape: last === undefined ? undefined : shapeOf(last) };
       }));
-      void trigger(message); // the panel's continue-conversation action
+      guard.start(send(message, "refresh"));
     };
     return (
-      <button type="button" className="bbd-ask" disabled={ids.length === 0 && agent.length === 0} onClick={click}>
+      <button type="button" className="bbd-ask" disabled={(ids.length === 0 && agent.length === 0) || guard.busy} aria-busy={guard.busy} onClick={click}>
         <span aria-hidden="true">↻</span>
-        {text(props.label) || "Refresh"}
+        {guard.busy ? "Asked the agent…" : text(props.label) || "Refresh"}
       </button>
     );
   },

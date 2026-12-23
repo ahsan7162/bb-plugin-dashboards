@@ -3,13 +3,14 @@
 // host: Query data on screen, timer re-runs, the hidden-tab pause, the refresh on showing again,
 // failures, Freshness, RefreshButton, the agent-data ping, the mode label and old versions. Only the
 // interval timers and the clock are faked; the server's 10-second floor runs on the same clock.
-import { act, fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { FOLDER, PROGRAM, startHost, type FakeFiles } from "../test/host";
 import { DashboardsPage } from "./gallery";
 import { DashboardTab, DashboardView } from "./panel";
 import { updatedAgo, refreshMessage, shapeOf } from "./components/live";
+import { ASK_GUARD_MS, useAskGuard } from "./live";
 
 beforeEach(() => {
   localStorage.clear();
@@ -207,6 +208,11 @@ main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incide
     expect(await slot.findByText("Sent to the dashboard's thread.")).toBeTruthy();
     expect(send).toHaveBeenCalledWith({ threadId: "thread-1", mode: "queue-if-active", input: [{ type: "text", text: `About dashboard "Help desk" (${id}): ${refreshMessage([{ name: "incidents", description: "Open incidents from the help desk tool", shape: "{rows: [{id: text}]}" }])}`, mentions: [] }] });
     expect(runs(slot)).toHaveLength(before);
+    // Until the data comes back, the button waits: more clicks would only queue more agent turns.
+    const waiting = slot.getByRole("button", { name: "Asked the agent…" }) as HTMLButtonElement;
+    expect(waiting.disabled).toBe(true);
+    fireEvent.click(waiting);
+    expect(send).toHaveBeenCalledTimes(1);
 
     await advance(180_000);
     await save({ id, data: { incidents: { rows: [{ id: "INC-31" }, { id: "INC-32" }, { id: "INC-33" }] } } });
@@ -215,6 +221,38 @@ main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incide
     expect(runs(slot)).toHaveLength(before + 1);
     expect(slot.getByText("Updated just now · refresh asks the agent")).toBeTruthy();
     expect((slot.getByLabelText("Version") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Latest: version 1");
+    expect((slot.getByRole("button", { name: "Refresh incidents" }) as HTMLButtonElement).disabled).toBe(false); // the new data ended the wait
+  });
+
+  test("a refresh that could not be sent frees the button at once", async () => {
+    const send = vi.fn(async () => Promise.reject(new Error("bb is offline")));
+    const { save, rpc } = await setup({});
+    const { id } = await save({ title: "Help desk", program: `root = Dashboard([Section("Incidents", [RefreshButton("Refresh incidents", "incidents")])])`, sources: [{ name: "incidents", kind: "agent" }], data: { incidents: [] } });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc, sdk: { threads: { send } } });
+    fireEvent.click(await slot.findByRole("button", { name: "Refresh incidents" }));
+    expect(await slot.findByText("Not sent: bb is offline")).toBeTruthy();
+    expect((slot.getByRole("button", { name: "Refresh incidents" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("useAskGuard: busy from the click until the send fails, the awaited data changes or the time runs out", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pending = () => new Promise<string | null>(() => {});
+    const { result, rerender } = renderHook(({ done }) => useAskGuard(done), { initialProps: { done: "1" } });
+    act(() => result.current.start(Promise.resolve(null))); // sent: wait
+    await act(async () => {});
+    expect(result.current.busy).toBe(true);
+    act(() => void vi.advanceTimersByTime(ASK_GUARD_MS - 1));
+    expect(result.current.busy).toBe(true);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(result.current.busy).toBe(false);
+
+    act(() => result.current.start(pending()));
+    rerender({ done: "2" }); // new data
+    expect(result.current.busy).toBe(false);
+
+    act(() => result.current.start(Promise.resolve("Not sent: no thread")));
+    await act(async () => {});
+    expect(result.current.busy).toBe(false);
   });
 
   test("the refresh message says what each agent source holds and its shape, so the agent need not read the dashboard first", () => {

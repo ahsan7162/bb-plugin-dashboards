@@ -33,7 +33,7 @@ import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
 import { library } from "./library";
-import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type QueryInfo, type SourceInfo } from "./live";
+import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
@@ -282,6 +282,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     visible,
     renderKey: pinnedVersion === undefined ? "latest" : `version-${pinnedVersion}`,
   });
+  // AskAgent and RefreshButton send through here and learn whether it went (their click guard waits on it).
+  // Set below, after the early returns; the context value keeps one function so it does not change each render.
+  const toAgentNow = useRef<(text: string, purpose: AgentPurpose) => Promise<string | null>>(async () => "Not sent: the dashboard is still loading.");
+  const toAgent = useCallback((text: string, purpose: AgentPurpose) => toAgentNow.current(text, purpose), []);
+  const liveValue = useMemo<Live>(() => ({ ...live, toAgent }), [live, toAgent]);
   useRealtime(DASHBOARD_DATA, (payload) => {
     const stored = typeof payload === "object" && payload !== null && "sources" in payload && Array.isArray(payload.sources) ? payload.sources.filter((s) => typeof s === "string") : [];
     if (dashboardIdFrom(payload) === id) dataStored(stored);
@@ -400,6 +405,12 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       () => null,
       (cause: unknown) => `Not sent: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
+  };
+
+  toAgentNow.current = async (text) => {
+    const why = await toThread(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`);
+    setNotice(why ?? "Sent to the dashboard's thread.");
+    return why;
   };
 
   // Only two kinds of action do anything; every other kind is ignored.
@@ -577,7 +588,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined} // nothing in it paints outside it
             >
               <PartsContext.Provider value={parts}>
-                <LiveContext.Provider value={live}>
+                <LiveContext.Provider value={liveValue}>
                   <Renderer
                     key={pinned ? `version-${pinned.version}` : "latest"} // a new version keeps the live state; switching starts fresh
                     response={dashboard.program}

@@ -1,7 +1,8 @@
 // View controls bound to a $variable (SearchBox, Toggle, Slider) and AskAgent. They change what the
 // page shows and nothing else; AskAgent only raises an OpenUI action for the panel to handle.
 import { useId } from "react";
-import { defineComponent, reactive, useTriggerAction } from "@openuidev/react-lang";
+import { defineComponent, reactive } from "@openuidev/react-lang";
+import { useAskGuard, useSendToAgent } from "../live";
 import { z } from "zod/v4";
 import { text, useBound } from "./bound";
 
@@ -72,12 +73,13 @@ export const AskAgent = defineComponent({
   description:
     'A button that asks the agent about what is on screen, e.g. AskAgent("Explain this spike", "Why did checkout errors rise on Tuesday?"). Clicking sends message to the agent in this thread; it costs a model call, so offer it only for questions the page cannot answer itself.',
   component: ({ props }) => {
-    const triggerAction = useTriggerAction();
-    // A plain message is delivered to Renderer's onAction as a continue_conversation event; the panel decides what to do.
+    // Through the panel when it is there; else a continue_conversation event to the Renderer's onAction.
+    const send = useSendToAgent();
+    const guard = useAskGuard();
     return (
-      <button type="button" className="bbd-ask" onClick={() => void triggerAction(text(props.message))}>
+      <button type="button" className="bbd-ask" disabled={guard.busy} aria-busy={guard.busy} onClick={() => guard.start(send(text(props.message), "ask"))}>
         <span aria-hidden="true">✦</span>
-        {text(props.label)}
+        {guard.busy ? "Asked the agent…" : text(props.label)}
       </button>
     );
   },

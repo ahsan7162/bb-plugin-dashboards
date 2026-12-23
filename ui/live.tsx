@@ -29,7 +29,14 @@ export type Live = {
   visible: boolean;
   /** The source's last answer in this view, undefined before one: an agent refresh tells its shape. */
   last(source: string): unknown;
+  /**
+   * Set by the panel: sends a message about this dashboard to an agent, resolving null when sent, else why not.
+   * Unset (outside the panel), the buttons raise the Renderer's continue-conversation action instead.
+   */
+  toAgent?: (text: string, purpose: AgentPurpose) => Promise<string | null>;
 };
+/** ask: AskAgent's question; refresh: an agent source's refresh. */
+export type AgentPurpose = "ask" | "refresh";
 
 const idle = { current: () => {} };
 export const LiveContext = createContext<Live>({ sources: [], queries: [], states: {}, rerun: () => {}, runner: idle, visible: true, last: () => undefined });
@@ -45,6 +52,55 @@ export function Bridge() {
     };
   }, [trigger, runner]);
   return null;
+}
+
+/** How long a button that asked an agent stays disabled, unless its send fails or new data arrives first. */
+export const ASK_GUARD_MS = 30_000;
+
+/**
+ * For a button that asks an agent: busy from the click until the send fails, `done` changes (new data for
+ * what it asked about) or ASK_GUARD_MS pass, so repeated clicks do not queue more agent turns.
+ */
+export function useAskGuard(done = "") {
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef(done);
+  latest.current = done;
+  const asked = useRef<string | null>(null); // `done` as it was at the click
+  const stop = useCallback(() => {
+    clearTimeout(timer.current);
+    asked.current = null;
+    setBusy(false);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (asked.current !== null && done !== asked.current) stop();
+  }, [done, stop]);
+  const start = useCallback(
+    (sent: Promise<string | null>) => {
+      asked.current = latest.current;
+      setBusy(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(stop, ASK_GUARD_MS);
+      sent.then((why) => why !== null && stop(), stop);
+    },
+    [stop],
+  );
+  return { busy, start };
+}
+
+/** Sends through the panel when it is there, else raises the continue-conversation action (treated as sent). */
+export function useSendToAgent() {
+  const { toAgent } = useLive();
+  const trigger = useTriggerAction();
+  return useCallback(
+    (text: string, purpose: AgentPurpose): Promise<string | null> => {
+      if (toAgent) return toAgent(text, purpose);
+      void trigger(text);
+      return Promise.resolve(null);
+    },
+    [toAgent, trigger],
+  );
 }
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));

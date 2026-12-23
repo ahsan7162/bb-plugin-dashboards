@@ -450,6 +450,24 @@ describe("AskAgent", () => {
     expect(slot.inspection.sdkCalls).toEqual([]);
     expect(slot.inspection.navigateCalls).toEqual([]);
   });
+
+  test("in the panel it sends through the panel and waits, so a second click sends nothing", async () => {
+    const toAgent = vi.fn(async () => null);
+    const program = page(`$region = "North"`, `AskAgent("Explain this spike", "Why did errors rise on Tuesday?")`);
+    function InPanel() {
+      return (
+        <LiveContext.Provider value={{ sources: [], queries: [], states: {}, rerun: () => {}, runner: { current: () => {} }, visible: true, last: () => undefined, toAgent }}>
+          <Harness program={program} />
+        </LiveContext.Provider>
+      );
+    }
+    const slot = renderSlot({ component: InPanel }, {}, {});
+    fireEvent.click(await slot.findByRole("button", { name: /Explain this spike/ }));
+    const waiting = (await slot.findByRole("button", { name: "Asked the agent…" })) as HTMLButtonElement;
+    expect(waiting.disabled).toBe(true);
+    fireEvent.click(waiting);
+    expect(toAgent.mock.calls).toEqual([["Why did errors rise on Tuesday?", "ask"]]);
+  });
 });
 
 describe("motion", () => {
