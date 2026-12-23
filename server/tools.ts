@@ -13,7 +13,7 @@ import { DASHBOARD_DATA, DASHBOARD_SAVED, cardBlock } from "../shared";
 import type { ConfirmedTool, Connection, Connections } from "./connections";
 import { GUIDE, SIGNATURES, SKILL_NAME, TOPICS } from "./generated";
 import type { ScriptSource, Scripts } from "./scripts";
-import { ARGS, KINDS, MAX_AGENT_BYTES, MAX_SOURCES, SCRIPT_MIN_REFRESH_SECONDS, SOURCES_HELP, runSource, sourceSchema, type Source } from "./sources";
+import { ARGS, KINDS, MAX_AGENT_BYTES, MAX_SOURCES, SCRIPT_MIN_REFRESH_SECONDS, SOURCES_HELP, patchSources, runSource, sourcePatchSchema, sourceSchema, type Source } from "./sources";
 import type { Dashboard, Origin, Store } from "./store";
 import { themeSchema } from "./theme";
 import { validateProgram } from "./validate";
@@ -38,6 +38,7 @@ export const saveInput = z.object({
   patch: z.string().min(1).max(MAX_PROGRAM).optional(),
   theme: themeSchema.nullable().optional(),
   sources: z.array(sourceSchema).max(MAX_SOURCES).optional(),
+  sourcePatch: sourcePatchSchema.optional(),
   data: z.record(z.string(), z.unknown()).optional(),
   restore: z.number().int().positive().optional(),
 });
@@ -51,6 +52,7 @@ const SAVE_PARAMETERS = {
     patch: { type: "string", description: "Only new or changed statements" },
     theme: { anyOf: [{ type: "object" }, { type: "null" }], description: "Topic themes; null follows bb" },
     sources: { type: "array", items: { type: "object" }, description: "Topic live-data; [] removes all" },
+    sourcePatch: { type: "array", items: { type: "object" }, description: "Only new or changed sources" },
     data: { type: "object", description: "Agent source results by name; with only id, no new version" },
     restore: { type: "integer", description: "With id alone: make this old version the latest" },
   },
@@ -58,14 +60,17 @@ const SAVE_PARAMETERS = {
 
 /** Each problem as `path: message`, as bb's host words a refused tool argument, then the topic that has the shapes. */
 function shapeProblems(error: z.ZodError, raw: unknown): string[] {
-  const kindAt = (index: unknown) => {
-    const sources = typeof raw === "object" && raw !== null ? (raw as { sources?: unknown }).sources : undefined;
+  const kindAt = (field: PropertyKey, index: unknown) => {
+    const sources = typeof raw === "object" && raw !== null ? (raw as Record<PropertyKey, unknown>)[field] : undefined;
     const source = Array.isArray(sources) && typeof index === "number" ? (sources[index] as unknown) : undefined;
     return typeof source === "object" && source !== null ? (source as { kind?: unknown }).kind : undefined;
   };
   const topicOf = ([field, index]: PropertyKey[]) => {
     if (field === "theme") return "themes";
-    if (field === "sources") return kindAt(index) === "mcp" || kindAt(index) === "api" ? "mcp" : kindAt(index) === "script" ? "scripts" : "live-data";
+    if (field === "sources" || field === "sourcePatch") {
+      const kind = kindAt(field, index);
+      return kind === "mcp" || kind === "api" ? "mcp" : kind === "script" ? "scripts" : "live-data";
+    }
     return field === "data" ? "live-data" : "guide";
   };
   const topics = [...new Set(error.issues.map((issue) => topicOf(issue.path)))].map((t) => `"${t}"`);
@@ -334,11 +339,14 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       if (!parsed.success) return fail(shapeProblems(parsed.error, raw));
       const input = parsed.data;
       if (input.restore !== undefined) {
-        if (input.id === undefined || [input.program, input.patch, input.title, input.theme, input.sources, input.data].some((v) => v !== undefined)) return fail(["To restore an old version give only id and restore."]);
+        if (input.id === undefined || [input.program, input.patch, input.title, input.theme, input.sources, input.sourcePatch, input.data].some((v) => v !== undefined)) return fail(["To restore an old version give only id and restore."]);
         const restored = await restoreVersion(bb, store, connections, scripts, input.id, input.restore);
         if (!restored.ok) return fail([restored.error]);
         const after = store.get(input.id)!;
         return `Saved version ${input.restore} of "${after.title}" again as dashboard ${after.id}, version ${restored.version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(after.id)}${await scriptNote(after.id, after.origin, after.sources, scripts)}`;
+      }
+      if (input.sourcePatch !== undefined && (input.id === undefined || input.sources !== undefined)) {
+        return fail(["sourcePatch changes some sources of a saved dashboard: give it with id, and not with sources (the whole list)."]);
       }
       if (input.id === undefined && (input.title === undefined || input.program === undefined || input.patch !== undefined)) {
         return fail(["To create a dashboard give title and program (a patch needs an id)."]);
@@ -346,9 +354,9 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       if (input.id !== undefined && input.program !== undefined && input.patch !== undefined) {
         return fail(["To change a dashboard give its id and either program (replace) or patch, not both."]);
       }
-      const changes = [input.program, input.patch, input.title, input.theme, input.sources].some((v) => v !== undefined);
+      const changes = [input.program, input.patch, input.title, input.theme, input.sources, input.sourcePatch].some((v) => v !== undefined);
       if (input.id !== undefined && !changes && input.data === undefined) {
-        return fail(["To change a dashboard give its id and a program, patch, title, theme or sources; or its id and data alone to store agent results."]);
+        return fail(["To change a dashboard give its id and a program, patch, title, theme, sources or sourcePatch; or its id and data alone to store agent results."]);
       }
       const current = input.id === undefined ? null : store.get(input.id);
       if (input.id !== undefined && current === null) return fail([`There is no dashboard ${input.id}. Leave id out to create a new one.`]);
@@ -365,8 +373,11 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       }
 
       const program = current !== null && input.patch !== undefined ? mergeStatements(current.program, input.patch) : (input.program ?? current!.program);
-      const sources = input.sources ?? current?.sources ?? [];
-      const problems = saveProblems(program, sources, input.data ?? {}, input.sources === undefined ? null : connections);
+      const patched = current !== null && input.sourcePatch !== undefined ? patchSources(current.sources, input.sourcePatch) : null;
+      if (patched !== null && !patched.ok) return fail(patched.problems);
+      const sources = patched?.sources ?? input.sources ?? current?.sources ?? [];
+      const declared = input.sources !== undefined || patched !== null; // sources given now: their connections are checked
+      const problems = saveProblems(program, sources, input.data ?? {}, declared ? connections : null);
       if (problems.length > 0) return fail(problems);
 
       const title = input.title ?? current!.title;

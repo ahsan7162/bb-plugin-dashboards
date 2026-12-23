@@ -138,6 +138,32 @@ export const sourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 export type SourceKind = Source["kind"];
+
+/**
+ * dashboard_save's sourcePatch: only the new or changed sources of a saved dashboard, each replacing the one with
+ * its name or added; {name, kind: null} removes one, as `name = null` removes a statement in a program's patch.
+ */
+export const sourcePatchSchema = z
+  .array(z.discriminatedUnion("kind", [...sourceSchema.options, z.object({ name, kind: z.null() }).strict()]))
+  .min(1)
+  .max(MAX_SOURCES);
+export type SourcePatch = z.infer<typeof sourcePatchSchema>;
+
+/** The saved sources with a sourcePatch applied, in their order with new ones at the end; or what is wrong with it. */
+export function patchSources(current: readonly Source[], patch: SourcePatch): { ok: true; sources: Source[] } | { ok: false; problems: string[] } {
+  const sources = [...current];
+  const problems: string[] = [];
+  for (const item of patch) {
+    const at = sources.findIndex((s) => s.name === item.name);
+    if (item.kind === null) {
+      if (at === -1) problems.push(`sourcePatch: there is no source named "${item.name}" to remove. Sources: ${current.map((s) => s.name).join(", ") || "none"}.`);
+      else sources.splice(at, 1);
+    } else if (at === -1) sources.push(item);
+    else sources[at] = item;
+  }
+  if (sources.length > MAX_SOURCES) problems.push(`sourcePatch leaves ${sources.length} sources; the limit is ${MAX_SOURCES}.`);
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, sources };
+}
 export const KINDS = ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp", "api", "script", "history"] as const satisfies readonly SourceKind[];
 
 /** A Query's args, per kind. Strict: nothing else, so the browser can never send a path or a thread. */
@@ -505,7 +531,7 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
 
 export const SOURCES_HELP = [
   "Sources a dashboard can declare. See a source's real result before you write the program: dashboard_sources with kind (and path, root for a file; args for its options) runs it once for this thread; for an mcp source give connection and tool (and args for the tool), for an api source connection and path (and args for the query string).",
-  `Pass them as dashboard_save's sources (saved with each version; left out, the current list stays). Read one with its own statement: name = Query("name", {args}, {defaults}, seconds). seconds is optional and written in, at least ${MIN_REFRESH_SECONDS} (${SCRIPT_MIN_REFRESH_SECONDS} for a script source). Failures come back as a message, never as made-up data.`,
+  `Pass them as dashboard_save's sources (saved with each version; left out, the current list stays), or only the new or changed ones as sourcePatch with id ({name, kind: null} removes one). Read one with its own statement: name = Query("name", {args}, {defaults}, seconds). seconds is optional and written in, at least ${MIN_REFRESH_SECONDS} (${SCRIPT_MIN_REFRESH_SECONDS} for a script source). Failures come back as a message, never as made-up data.`,
   ...KINDS.map((kind) => {
     const s = SAMPLES[kind];
     const sample = s.sample === undefined ? "" : ` Sample result (invented): ${JSON.stringify(s.sample)}`;

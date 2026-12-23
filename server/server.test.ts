@@ -11,7 +11,7 @@ import { saveInput, TOOL_NAMES } from "./tools";
 
 const BUNDLE = join(fileURLToPath(new URL("../", import.meta.url)), "dist/server.js");
 // Characters of each advertised tool definition (name, description, parameter schema): 893, 568, 943 and about 400 when set.
-const [CEILING_SAVE, CEILING_GET, CEILING_LIST, CEILING_SOURCES, CEILING_TOTAL] = [1_000, 650, 300, 900, 2_850];
+const [CEILING_SAVE, CEILING_GET, CEILING_LIST, CEILING_SOURCES, CEILING_TOTAL] = [1_100, 650, 300, 900, 2_920];
 const builds: [string, () => Promise<Factory>][] = [
   ["server.ts", async () => (await import("../server")).default],
   ["dist/server.js", async () => (await import(/* @vite-ignore */ BUNDLE)).default],
@@ -71,7 +71,7 @@ describe.each(builds)("%s", (_, load) => {
     expect((await save({ title: "x", patch: PROGRAM })).text).toContain("give title and program");
     const { id } = await save({ title: "Shop orders", program: PROGRAM });
     expect((await save({ id, program: PROGRAM, patch: PROGRAM })).text).toContain("either program (replace) or patch, not both");
-    expect((await save({ id })).text).toContain("give its id and a program, patch, title, theme or sources; or its id and data alone");
+    expect((await save({ id })).text).toContain("give its id and a program, patch, title, theme, sources or sourcePatch; or its id and data alone");
     expect((await save({ id: "0123456789ab", program: PROGRAM })).text).toContain("There is no dashboard 0123456789ab");
   });
 

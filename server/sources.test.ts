@@ -508,6 +508,34 @@ describe("dashboard_save with sources and data", () => {
     expect((await host.save({ id, sources: [] })).text).toContain('"incidents" is not a declared source. No sources are declared.');
   });
 
+  test("sourcePatch changes one source by name, adds one or removes one, and keeps the rest and their order", async () => {
+    const ORDERS = { name: "orders", kind: "file", path: "data/orders.json" };
+    const host = await withSources({}, [INCIDENTS, ORDERS, { name: "commits", kind: "git_commits" }], ["incidents", "orders"]);
+    const sourcesOf = () => (host.db().prepare("SELECT sources FROM versions ORDER BY number DESC LIMIT 1").get() as { sources: string }).sources;
+    const changed = await host.save({ id: host.id, sourcePatch: [{ ...ORDERS, path: "data/orders-2026.json" }, { name: "pr", kind: "pull_request" }, { name: "commits", kind: null }] });
+    expect(changed.error, changed.text).toBe(false);
+    expect(changed.text).toContain("version 2");
+    expect(JSON.parse(sourcesOf())).toEqual([INCIDENTS, { ...ORDERS, path: "data/orders-2026.json" }, { name: "pr", kind: "pull_request" }]);
+    const programs = host.db().prepare("SELECT program FROM versions ORDER BY number").all() as { program: string }[];
+    expect(programs[1]!.program).toBe(programs[0]!.program); // the program stays
+  });
+
+  test("sourcePatch needs an id and no sources; it cannot remove an unknown source, one the program reads, or go over the limit", async () => {
+    const host = await withSources({}, [INCIDENTS]);
+    const refused = (text: string) => ({ text: expect.stringContaining(text), error: true });
+    const alone = "sourcePatch changes some sources of a saved dashboard: give it with id, and not with sources (the whole list).";
+    expect(await host.save({ title: "x", program: reading("incidents"), sourcePatch: [INCIDENTS] })).toMatchObject(refused(alone));
+    expect(await host.save({ id: host.id, sources: [INCIDENTS], sourcePatch: [INCIDENTS] })).toMatchObject(refused(alone));
+    expect(await host.save({ id: host.id, sourcePatch: [{ name: "orders", kind: null }] })).toMatchObject(refused('sourcePatch: there is no source named "orders" to remove. Sources: incidents.'));
+    expect(await host.save({ id: host.id, sourcePatch: [{ name: "incidents", kind: null }] })).toMatchObject(refused('"incidents" is not a declared source. No sources are declared.'));
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: `s${i}`, kind: "agent" }));
+    expect(await host.save({ id: host.id, sourcePatch: many })).toMatchObject(refused("sourcePatch leaves 13 sources; the limit is 12."));
+    const shape = await host.save({ id: host.id, sourcePatch: [{ name: "orders", kind: "file" }] });
+    expect(shape).toMatchObject(refused("sourcePatch.0.path:"));
+    expect(shape.text).toContain('dashboard_get with topic "live-data"');
+    expect(host.db().prepare("SELECT COUNT(*) AS n FROM versions").get()).toEqual({ n: 1 });
+  });
+
   test("deleting the dashboard deletes its stored data", async () => {
     const host = await withSources({}, [INCIDENTS]);
     await host.save({ id: host.id, data: { incidents: [] } });
