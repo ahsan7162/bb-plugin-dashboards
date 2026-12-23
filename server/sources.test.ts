@@ -7,7 +7,7 @@ import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
 import { RATE_LIMIT } from "./run";
 import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, SOURCES_HELP, inside, parseCsv } from "./sources";
-import { MAX_OUTPUT_CHARS } from "./tools";
+import { MAX_OUTPUT_CHARS, resultText } from "./tools";
 
 const load = async () => (await import("../server")).default;
 type Host = Awaited<ReturnType<typeof startHost>>;
@@ -550,12 +550,39 @@ describe("dashboard_sources", () => {
     const big = JSON.stringify({ rows: Array.from({ length: 400 }, (_, i) => ({ id: `A-${1000 + i}`, customer: "Corner Bakery" })) });
     const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON, [`${FOLDER}/data/big.json`]: big });
     plugins(host, gitAnswers());
-    expect((await host.call("dashboard_sources", { kind: "file", path: "data/orders.json" })).text).toBe(JSON.stringify(JSON.parse(ORDERS_JSON), null, 2));
+    expect((await host.call("dashboard_sources", { kind: "file", path: "data/orders.json" })).text).toBe(ORDERS_JSON); // compact JSON, not indented
     expect(JSON.parse((await host.call("dashboard_sources", { kind: "git_commits", args: { limit: 1 } })).text).commits).toHaveLength(1);
     expect(JSON.parse((await host.call("dashboard_sources", { kind: "pull_request" })).text).number).toBe(128);
     const shortened = (await host.call("dashboard_sources", { kind: "file", path: "data/big.json" })).text;
     expect(shortened.length).toBeLessThan(MAX_OUTPUT_CHARS + 1);
     expect(shortened).toMatch(/… cut: \d+ characters in all, 6000 shown\. Pass args that return less/);
+  });
+
+  test("a list of objects with the same keys comes as a table: the keys once, then one line of values per object", async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({ id: `A-${1001 + i}`, customer: "Corner Bakery", total: 20 + i }));
+    const host = await startHost(load, { [`${FOLDER}/data/rows.json`]: JSON.stringify({ source: "till", rows }), [`${FOLDER}/data/list.json`]: JSON.stringify(rows.slice(0, 3)) });
+    const { text } = await host.call("dashboard_sources", { kind: "file", path: "data/rows.json" });
+    expect(text.split("\n").slice(0, 5)).toEqual([
+      '{"source":"till","rows":"(40 rows below)"}',
+      "",
+      'rows: 40 objects with the keys ["id","customer","total"]; one per line, values in that key order:',
+      '["A-1001","Corner Bakery",20]',
+      '["A-1002","Corner Bakery",21]',
+    ]);
+    expect(text.length).toBeLessThan(JSON.stringify({ source: "till", rows }).length * 0.7); // and well under half the indented JSON it was
+    expect(text.length).toBeLessThan(JSON.stringify({ source: "till", rows }, null, 2).length / 2);
+    expect((await host.call("dashboard_sources", { kind: "file", path: "data/list.json" })).text).toBe(
+      'The result: 3 objects with the keys ["id","customer","total"]; one per line, values in that key order:\n["A-1001","Corner Bakery",20]\n["A-1002","Corner Bakery",21]\n["A-1003","Corner Bakery",22]',
+    );
+  });
+
+  test("lists that are short or whose objects differ stay as JSON", () => {
+    expect(resultText({ rows: [{ a: 1 }, { a: 2 }] })).toBe('{"rows":[{"a":1},{"a":2}]}');
+    expect(resultText([{ a: 1 }, { b: 2 }, { a: 3 }])).toBe('[{"a":1},{"b":2},{"a":3}]');
+    expect(resultText([1, 2, 3])).toBe("[1,2,3]");
+    expect(resultText("plain text")).toBe('"plain text"');
+    expect(resultText(undefined)).toBe("null");
+    expect(resultText({ a: [{ x: 1, y: [1] }, { y: [2], x: 2 }, { x: 3, y: null }] })).toBe('{"a":"(3 rows below)"}\n\na: 3 objects with the keys ["x","y"]; one per line, values in that key order:\n[1,[1]]\n[2,[2]]\n[3,null]');
   });
 
   test("a long changed-file list is cut to 6,000 characters too, with how to ask for less", async () => {

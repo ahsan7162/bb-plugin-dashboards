@@ -98,6 +98,44 @@ export function capped(text: string, narrow: string): string {
   return text.slice(0, MAX_OUTPUT_CHARS - note.length) + note;
 }
 
+/** A list written as a table: at least this many objects that all have the same keys. */
+const TABLE_ROWS = 3;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The keys every object in the list shares, in the first one's order, when it is a list to write as a table. */
+function tableKeys(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < TABLE_ROWS || !value.every(isRecord)) return null;
+  const keys = Object.keys(value[0] as Record<string, unknown>);
+  if (keys.length === 0) return null;
+  return value.every((row: Record<string, unknown>) => Object.keys(row).length === keys.length && keys.every((key) => Object.hasOwn(row, key))) ? keys : null;
+}
+
+/**
+ * A source's result for the agent: compact JSON, without indenting, and each list of objects that share their
+ * keys written once as a table below it (the keys once, then one line of values per object), so the keys are
+ * not repeated on every row.
+ */
+export function resultText(data: unknown): string {
+  const tables: string[] = [];
+  const cell = (value: unknown) => JSON.stringify(value) ?? "null";
+  const walk = (value: unknown, path: string): unknown => {
+    const keys = tableKeys(value);
+    if (keys !== null) {
+      const rows = value as Record<string, unknown>[];
+      const lines = rows.map((row) => `[${keys.map((key) => cell(row[key])).join(",")}]`);
+      tables.push(`${path || "The result"}: ${rows.length} objects with the keys ${cell(keys)}; one per line, values in that key order:\n${lines.join("\n")}`);
+      return `(${rows.length} rows below)`;
+    }
+    if (Array.isArray(value)) return value.map((item, i) => walk(item, `${path}[${i}]`));
+    if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item, path ? `${path}.${key}` : key)]));
+    return value;
+  };
+  const top = walk(data, "");
+  if (tables.length === 1 && typeof top === "string" && tableKeys(data) !== null) return tables[0]!; // the result is the list itself
+  return [cell(top), ...tables].join("\n\n");
+}
+
 /** Edit distance between two names, ignoring case. */
 function distance(a: string, b: string): number {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
@@ -410,12 +448,12 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
           const query = ARGS.api.safeParse(args ?? {});
           if (!query.success) return error(`Wrong args for the query string: ${z.prettifyError(query.error)}`);
           const result = await connections.fetchApi(connection, path, query.data);
-          return result.ok ? answer(JSON.stringify(result.data, null, 2) ?? "null", fewer) : error(`The request did not succeed: ${result.error}`);
+          return result.ok ? answer(resultText(result.data), fewer) : error(`The request did not succeed: ${result.error}`);
         }
         if (path !== undefined) return error(`"${connection}" is an MCP server: give tool, not path.`);
         if (tool === undefined) return args === undefined ? answer(describeConnections([found]), "Call with tool to run one of them.") : error("Give tool with its args.");
         const result = await connections.call(connection, tool, args ?? {});
-        return result.ok ? answer(JSON.stringify(result.data, null, 2) ?? "null", fewer) : error(`The tool did not run: ${result.error}`);
+        return result.ok ? answer(resultText(result.data), fewer) : error(`The tool did not run: ${result.error}`);
       }
       if (kind === undefined) {
         if (path !== undefined || root !== undefined || args !== undefined) return error("Give kind to try a source.");
@@ -433,7 +471,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const parsed = ARGS[kind].safeParse(args ?? {});
       if (!parsed.success) return error(`Wrong args for ${kind}: ${z.prettifyError(parsed.error)}`);
       const result = await runSource(bb.sdk, declared.data, parsed.data, ctx.threadId);
-      return result.ok ? answer(JSON.stringify(result.data, null, 2) ?? "null", fewer) : error(`The ${kind} source failed: ${result.error}`);
+      return result.ok ? answer(resultText(result.data), fewer) : error(`The ${kind} source failed: ${result.error}`);
     },
   });
 
