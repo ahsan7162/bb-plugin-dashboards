@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
 import { RATE_LIMIT } from "./run";
-import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, inside, parseCsv } from "./sources";
+import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, SOURCES_HELP, inside, parseCsv } from "./sources";
 import { MAX_OUTPUT_CHARS } from "./tools";
 
 const load = async () => (await import("../server")).default;
@@ -528,7 +528,7 @@ describe("dashboard_save with sources and data", () => {
 });
 
 describe("dashboard_sources", () => {
-  test("with no arguments: every kind with its parameters and an invented sample", async () => {
+  test("with no arguments: every kind with its parameters, how to try one first, and invented samples only for kinds it cannot run", async () => {
     const host = await startHost(load);
     const { text, error } = await host.call("dashboard_sources", {});
     expect(error).toBe(false);
@@ -536,8 +536,14 @@ describe("dashboard_sources", () => {
     expect(text).toContain("on the base branch itself, or with no base branch, only the uncommitted work");
     expect(text).toContain("Connections: none.");
     expect(text).toContain(`at least ${MIN_REFRESH_SECONDS}`);
-    expect(text).toContain('"customer":"Corner Bakery"');
+    expect(text).not.toContain('"customer":"Corner Bakery"'); // a file is tried for real, so it has no invented sample
+    for (const kind of ["agent", "script", "history"]) expect(text.split("\n").find((l) => l.startsWith(`- ${kind} (`))).toContain("Sample result (invented)");
+    expect(text.indexOf("dashboard_sources with kind")).toBeLessThan(text.indexOf("- file ("));
     expect(host.harness.sdk.calls).toEqual([]); // ran nothing
+  });
+
+  test("the kinds' help leaves at least 1,000 of the 6,000 characters for the user's connections", () => {
+    expect(SOURCES_HELP.length).toBeLessThanOrEqual(MAX_OUTPUT_CHARS - 1_000);
   });
 
   test("with a kind: runs it once for the calling thread and returns the real result, shortened", async () => {

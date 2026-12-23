@@ -382,7 +382,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
   bb.agents.registerTool({
     name: "dashboard_sources",
-    description: `No arguments: the source kinds a dashboard can declare, with samples, and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters. ${SKILL_FIRST}`,
+    description: `No arguments: the source kinds a dashboard can declare and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters. ${SKILL_FIRST}`,
     presentation: { label: { pending: "Reading dashboard sources", completed: "Read dashboard sources" } },
     parameters: z.object({
       kind: z.enum(KINDS).optional(),

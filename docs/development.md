@@ -104,7 +104,7 @@ Run `npm run generate` after upgrading `@openuidev/*`, after editing a component
 
 ## Adding a source kind
 
-1. In `server/sources.ts`: add a strict schema to `sourceSchema`, its name to `KINDS`, a strict argument schema to `ARGS`, and an entry with an invented sample to the help the agent reads. A reader returns `{ok: true, data}` or `{ok: false, error}` and never throws.
+1. In `server/sources.ts`: add a strict schema to `sourceSchema`, its name to `KINDS`, a strict argument schema to `ARGS`, and an entry to the help the agent reads (with an invented sample only if dashboard_sources cannot run the kind). A reader returns `{ok: true, data}` or `{ok: false, error}` and never throws.
 2. Read only. Reach the system through bb's SDK or another read-only path, take any path or target from the declaration (never from the browser), and cap the size of what comes back.
 3. In `server/run.ts`, route the kind if it does not go through `runSource` (as `mcp` and `script` do not). The refresh floor, cache and rate limit apply to every kind.
 4. In `ui/live.tsx`, add the kind to `SourceKind`. If it refreshes through the agent, check the header label in `ui/panel.tsx` and the Freshness wording in `ui/components/live.tsx`.

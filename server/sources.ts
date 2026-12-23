@@ -448,32 +448,28 @@ async function readPullRequest(sdk: Sdk, threadId: string): Promise<Answer> {
   };
 }
 
-// --- what dashboard_sources lists, with invented samples
+// --- what dashboard_sources lists. Only the kinds it cannot run carry an invented sample; the rest are tried for real.
 
-const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: string; sample: unknown }> = {
+const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: string; sample?: unknown }> = {
   file: {
     declare: '{name: "orders", kind: "file", path: "data/orders.json"}; path is relative to the thread\'s folder; add root: "storage" for its thread storage folder. A .json file comes as written; a .csv file as {rows: [...]}, one object per line keyed by the header. Up to 1 MB.',
     args: "none",
     refresh: "refreshes itself",
-    sample: { rows: [{ id: "A-1001", customer: "Corner Bakery", status: "Late", total: 42.5 }, { id: "A-1002", customer: "Blue Kettle Cafe", status: "Packed", total: 18 }] },
   },
   git_commits: {
     declare: '{name: "commits", kind: "git_commits"}: the branch\'s commits since it left its base branch, newest first. There are none on the base branch itself.',
     args: `{limit}: 1 to ${MAX_COMMITS}, default 20`,
     refresh: "refreshes itself",
-    sample: { branch: "feature/checkout-tax", base: "main", ahead: 2, behind: 0, commits: [{ sha: "9f2c1e7a4b", shortSha: "9f2c1e7", subject: "Round tax per line", author: "Mina", authoredAt: 1767225600000 }], total: 2 },
   },
   git_changes: {
     declare: '{name: "changes", kind: "git_changes"}: changed files with lines added and deleted.',
     args: '{scope}: "branch" (default: everything since the base branch, uncommitted work included; on the base branch itself, or with no base branch, only the uncommitted work) or "uncommitted"',
     refresh: "refreshes itself",
-    sample: { scope: "branch", branch: "feature/checkout-tax", base: "main", files: [{ path: "src/tax.ts", previousPath: null, kind: "modified", additions: 24, deletions: 6, binary: false }], totals: { files: 1, additions: 24, deletions: 6 }, truncated: false },
   },
   pull_request: {
     declare: '{name: "pr", kind: "pull_request"}: the branch\'s pull request with checks, review and mergeability.',
     args: "none",
     refresh: "refreshes itself",
-    sample: { exists: true, number: 128, title: "Round tax per line", url: "https://git.example.com/shop/pull/128", state: "open", base: "main", head: "feature/checkout-tax", updatedAt: "2026-01-01T09:30:00Z", checks: { state: "passing", passed: 6, failed: 0, pending: 0, total: 6 }, review: { state: "approved", requests: 0 }, mergeability: "mergeable", attention: "ready_to_merge" },
   },
   agent: {
     declare: `{name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}: data you fetch with your own tools. Store each result with dashboard_save data: {incidents: <JSON>}, at most ${MAX_AGENT_BYTES / 1024} KB per source; id and data alone add no version.`,
@@ -483,17 +479,15 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
   },
   mcp: {
     declare:
-      '{name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}: a confirmed read-only tool of a connection the user added on the plugin\'s Connections page (the list below). args are fixed; a Query may set only the names in overridable, over them. The result is the tool\'s structured content, else its text parsed as JSON, else the text; up to 1 MB.',
+      '{name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}: a confirmed read-only tool of a connection the user added on the plugin\'s Connections page (listed here). args are fixed; a Query may set only the names in overridable, over them. The result is the tool\'s structured content, else its text parsed as JSON, else the text; up to 1 MB.',
     args: "only the names in overridable",
     refresh: "refreshes itself",
-    sample: { colour: "teal", count: 42 },
   },
   api: {
     declare:
       '{name: "issues", kind: "api", connection: "shop-api", path: "/v1/issues", query: {state: "open"}, overridable: ["state"]}: a GET of path under a web API connection\'s address (listed here), with its token and headers. query is fixed; a Query may set only the overridable names. JSON as written, text/csv as {rows}, else text; 1 MB, 20 s.',
     args: "only the names in overridable: text, numbers or booleans",
     refresh: "refreshes itself",
-    sample: [{ id: 31, title: "Checkout slow for card payments", state: "open" }],
   },
   history: {
     declare: `{name: "failingTrend", kind: "history", of: "pr", value: "checks.failed", every: 600, keep: 144}: a number from another declared source over time. Each time that source answers while the dashboard is open, its value at the dotted path (a number; a list counts as its length) is kept as a point, at most one every ${HISTORY_EVERY} s by default (every, at least ${MIN_REFRESH_SECONDS}), the newest ${HISTORY_KEEP} by default (keep, at most ${MAX_HISTORY}). Nothing is recorded while no one has the dashboard open, so there are gaps.`,
@@ -510,10 +504,11 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
 };
 
 export const SOURCES_HELP = [
-  `Sources a dashboard can declare. Pass them as dashboard_save's sources (saved with each version; left out, the current list stays). Read one with its own statement: name = Query("name", {args}, {defaults}, seconds). seconds is optional and written in, at least ${MIN_REFRESH_SECONDS} (${SCRIPT_MIN_REFRESH_SECONDS} for a script source). Failures come back as a message, never as made-up data.`,
+  "Sources a dashboard can declare. See a source's real result before you write the program: dashboard_sources with kind (and path, root for a file; args for its options) runs it once for this thread; for an mcp source give connection and tool (and args for the tool), for an api source connection and path (and args for the query string).",
+  `Pass them as dashboard_save's sources (saved with each version; left out, the current list stays). Read one with its own statement: name = Query("name", {args}, {defaults}, seconds). seconds is optional and written in, at least ${MIN_REFRESH_SECONDS} (${SCRIPT_MIN_REFRESH_SECONDS} for a script source). Failures come back as a message, never as made-up data.`,
   ...KINDS.map((kind) => {
     const s = SAMPLES[kind];
-    return `- ${kind} (${s.refresh}). Declare: ${s.declare} Args: ${s.args}. Sample result (invented): ${JSON.stringify(s.sample)}`;
+    const sample = s.sample === undefined ? "" : ` Sample result (invented): ${JSON.stringify(s.sample)}`;
+    return `- ${kind} (${s.refresh}). Declare: ${s.declare} Args: ${s.args}.${sample}`;
   }),
-  "To see the real result before you write the program, call dashboard_sources with kind (and path, root for a file; args for options). It runs that source once for this thread. For an mcp source call it with connection and tool (and args for the tool) instead; for an api source with connection and path (and args for the query string).",
 ].join("\n");
