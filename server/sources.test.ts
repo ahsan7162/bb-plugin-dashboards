@@ -493,7 +493,7 @@ describe("dashboard_save with sources and data", () => {
     expect(refused.error).toBe(true);
     expect(refused.text).toContain('data.commits: "commits" is a git_commits source, which reads its own data; only agent sources take data.');
     expect(refused.text).toContain('data.customers: "customers" is not a declared source.');
-    expect(refused.text).toContain("data.incidents is 257 KB; the limit is 256 KB per source.");
+    expect(refused.text).toContain(`data.incidents is ${MAX_AGENT_BYTES / 1024 + 1} KB; the limit is ${MAX_AGENT_BYTES / 1024} KB per source.`);
     expect(host.db().prepare("SELECT COUNT(*) AS n FROM agent_data").get()).toEqual({ n: 0 });
     const withProgram = await host.save({ id: host.id, patch: `main = Section("x", [])`, data: { incidents: big } });
     expect(withProgram.error).toBe(true);

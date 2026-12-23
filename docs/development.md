@@ -69,7 +69,7 @@ Constants that decide behaviour, and where they live:
 | `SCRIPT_MIN_REFRESH_SECONDS` | 30 | `shared.ts` |
 | `RATE_LIMIT` | 20 runs per 60 s, per dashboard and source | `server/run.ts` |
 | `MAX_SOURCES` | 12 | `server/sources.ts` |
-| `MAX_FILE_BYTES`, `MAX_AGENT_BYTES` | 1 MB, 256 KB | `server/sources.ts` |
+| `MAX_FILE_BYTES`, `MAX_AGENT_BYTES` | 1 MB, 64 KB | `server/sources.ts` |
 | `MAX_COMMITS`, `MAX_CHANGED_FILES` | 100, 200 | `server/sources.ts` |
 | `SCRIPT_TIMEOUT_MS`, `MAX_SCRIPT_OUTPUT`, `MAX_SCRIPT_CODE` | 20 s, 1 MB, 20,000 characters | `server/sources.ts` |
 | `RUNNERS` | `sh`, `bash`, `python3`, `node` | `server/sources.ts` |

@@ -24,7 +24,11 @@ export const SCRIPT_TIMEOUT_MS = 20_000;
 export const MAX_SCRIPT_OUTPUT = 1024 * 1024;
 export const MAX_SOURCES = 12;
 export const MAX_FILE_BYTES = 1024 * 1024;
-export const MAX_AGENT_BYTES = 256 * 1024;
+/**
+ * The most one agent source may store per save. Every refresh sends the whole result through the agent's
+ * chat again, so it is kept small; this one constant sets it everywhere (the guide, the save check, the samples).
+ */
+export const MAX_AGENT_BYTES = 64 * 1024;
 export const MAX_COMMITS = 100;
 export const MAX_CHANGED_FILES = 200;
 export const MAX_MCP_ARGS = 2_000;
@@ -472,7 +476,7 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
     sample: { exists: true, number: 128, title: "Round tax per line", url: "https://git.example.com/shop/pull/128", state: "open", base: "main", head: "feature/checkout-tax", updatedAt: "2026-01-01T09:30:00Z", checks: { state: "passing", passed: 6, failed: 0, pending: 0, total: 6 }, review: { state: "approved", requests: 0 }, mergeability: "mergeable", attention: "ready_to_merge" },
   },
   agent: {
-    declare: '{name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}: data you fetch with your own tools. Store each result with dashboard_save data: {incidents: <JSON>}, at most 256 KB per source; id and data alone add no version.',
+    declare: `{name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}: data you fetch with your own tools. Store each result with dashboard_save data: {incidents: <JSON>}, at most ${MAX_AGENT_BYTES / 1024} KB per source; id and data alone add no version.`,
     args: "none",
     refresh: "refresh asks an agent (a whole agent turn)",
     sample: { rows: [{ id: "INC-31", title: "Checkout slow for card payments", severity: "high", opened: "2026-01-01" }] },
