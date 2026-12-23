@@ -101,9 +101,10 @@ describe("validateProgram refuses", () => {
     const problems = validateProgram(`root = Dashboard([Section("x", [Row([${cards.join(", ")}])]), Kpis([Kpi("C", 3)])])`, []);
     expect(problems.filter((p) => p.includes("cannot go in"))).toHaveLength(2);
     const card = problems.find((p) => p.includes("Card.content"))!;
-    expect(card).toMatch(/^Kpis \(2 times\), Row cannot go in Card\.content; it takes Stat \| /);
-    expect(card.match(/TimeSeries/g)).toHaveLength(1);
+    // A long list of what the place takes is a group the guide defines, then where each one does go.
+    expect(card).toBe("Kpis (2 times), Row cannot go in Card.content; it takes CardItem. Kpis goes in Section.rows, Tab.rows, Collapsible.rows and 1 more place. Row goes in Section.rows, Tab.rows, Collapsible.rows and 1 more place.");
     expect(problems).toContain("Kpis cannot go in Dashboard.children; it takes FilterBar | Section.");
+    expect(refused(`root = Dashboard([Section("x", [Drawer("a", $s, [Drawer("b", $s, [])])])])\n$s = null`)).toContain("Drawer cannot go in Drawer.content; it takes CardItem except Drawer.");
   });
 
   it.each([

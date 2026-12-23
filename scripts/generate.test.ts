@@ -7,7 +7,8 @@ import { EXAMPLES, GUIDE, LIVE_EXAMPLE, SCHEMA, SCRIPT_EXAMPLE, SIGNATURES, SKIL
 import { MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS } from "../server/sources";
 import { library } from "../ui/library";
 import manifest from "../package.json";
-import { generate, OWN_PLACEHOLDER, SKILL_FILE } from "./generate";
+import { groupsOf, slotOf } from "../server/unions";
+import { generate, GROUP_DEFINITIONS, SKILL_FILE } from "./generate";
 
 // The plugin's own components (PLAN section 5): the first release's and live data's (milestone 3).
 const OWN = ["Tabs", "Tab", "Drawer", "SearchBox", "Toggle", "Slider", "RecordList", "Record", "Badge", "LinkOut", "Markdown", "Callout", "Empty", "Frame", "AskAgent"];
@@ -44,23 +45,23 @@ describe("server/generated.ts", () => {
   });
 
   it("puts the new components in Card.content and Section.rows (and Drawer.content, Tab.rows), never in a Row", () => {
-    const rows = SIGNATURES.Section!.split(" — ")[0]!;
-    const content = SIGNATURES.Card!.split(" — ")[0]!;
+    // What each container holds, from the schema the save check reads; the signatures name it as a group.
+    const holds = (parent: string, prop: string) => slotOf(SCHEMA.$defs as never, parent, prop);
+    const { CardItem: card, SectionItem: section } = groupsOf(SCHEMA.$defs as never) as Record<string, string[]>;
     expect(SIGNATURES.Row).toMatch(/^Row\(items: Card\[\]/);
-    expect(rows).toContain("rows: (Kpis | Row | Tabs | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
-    expect(content.split(" — ")[0]).toMatch(/, look\?: "glass" \| "gradient" \| "tint" \| "edge" \| "glow"\)$/);
+    expect(section).toEqual(["Kpis", "Row", "Tabs", "Drawer", "SearchBox", "Toggle", "Slider", "Markdown", "Callout", "Empty", "Frame", "AskAgent", "Freshness", "RefreshButton", "Collapsible", "Tiles", "Quote", "Hero", "Bento", "Box", "Text", "Panes"]);
+    expect(SIGNATURES.Card!.split(" — ")[0]).toMatch(/, look\?: "glass" \| "gradient" \| "tint" \| "edge" \| "glow"\)$/);
     expect(SIGNATURES.Bento).toMatch(/^Bento\(cards: Card\[\], spans\?: string\[\]\)/);
-    expect(content).toContain(
-      "| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text)[]",
+    expect(card.join(" | ")).toContain(
+      "| KeyValues | Drawer | SearchBox | Toggle | Slider | Markdown | Callout | Empty | Frame | AskAgent | Freshness | RefreshButton | RecordList | Badge | LinkOut | Gauge | Radar | CalendarHeatmap | WordCloud | Tree | Timeline | Steps | Board | Gantt | Countdown | Clock | Log | Icon | SparkCard | Rings | LiquidGauge | Bullet | Counter | Compare | Meter | Sunburst | CirclePack | Chord | Bump | Streamgraph | Ridgeline | Rose | Waffle | Candlestick | Network | People | Podium | Agenda | Tiles | Quote | Box | Text",
     );
-    expect(SIGNATURES.Tab).toContain("rows: (Kpis | Row | Drawer |");
-    expect(SIGNATURES.Tab).toContain("| Collapsible | Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
-    expect(SIGNATURES.Collapsible).toContain("| Tiles | Quote | Hero | Bento | Box | Text | Panes)[]");
-    expect(SIGNATURES.Pane).toMatch(/^Pane\(items: \(Card \| Kpis \| Row \| [^)]*\bBento \| Box \| Text\)\[\], sticky\?: boolean, height\?: /); // no Panes in a Pane
-    expect(SIGNATURES.Collapsible).toContain("rows: (Kpis | Row | Drawer |");
-    expect(SIGNATURES.Collapsible).not.toMatch(/rows: \([^)]*\b(Collapsible|Tabs)\b/);
-    expect(SIGNATURES.Drawer).toContain("| KeyValues | SearchBox |");
-    expect(SIGNATURES.Drawer).not.toMatch(/content: \([^)]*\bDrawer\b/);
+    expect(holds("Tab", "rows")).toEqual(section.filter((n) => n !== "Tabs"));
+    expect(holds("Collapsible", "rows")).toEqual(section.filter((n) => n !== "Tabs" && n !== "Collapsible"));
+    expect(holds("Pane", "items")).toEqual(["Card", ...section.filter((n) => !["Tabs", "Collapsible", "Panes"].includes(n))]); // no Panes in a Pane
+    expect(holds("Drawer", "content")).toEqual(card.filter((n) => n !== "Drawer"));
+    expect(holds("Box", "children")).toEqual(card.filter((n) => n !== "Drawer"));
+    expect(SIGNATURES.Collapsible).toContain("rows: (SectionItem except Tabs, Collapsible)[]");
+    expect(SIGNATURES.Box).toContain("children: (CardItem except Drawer)[]");
   });
 });
 
@@ -222,12 +223,18 @@ describe("the authoring guide and its topics", () => {
     for (const name of names) expect(EXAMPLES[example]).toContain(`${name}(`);
   });
 
-  it("list only the library's members in the core guide's Section and Card unions, the plugin's own behind one placeholder", () => {
+  it("write what Section and Card hold as a group the guide defines once, in the guide and every signature", () => {
     const line = (name: string) => GUIDE.split("\n").find((l) => l.startsWith(`${name}(`))!;
-    expect(line("Section")).toContain(`rows: (Kpis | Row | ${OWN_PLACEHOLDER})[]`);
-    expect(line("Card")).toContain(`| KeyValues | ${OWN_PLACEHOLDER})[]`);
+    expect(GUIDE).toContain(`Arguments marked ? are optional. ${GROUP_DEFINITIONS}`);
+    expect(line("Section")).toContain("rows: SectionItem[]");
+    expect(line("Card")).toContain("content: CardItem[]");
     expect(line("Card")).toContain("controls?: (ChipFilter | SelectFilter)[]");
     for (const name of [...OWN, ...EXTRAS, ...PACKED]) expect(line("Card")).not.toMatch(new RegExp(`\\b${name}\\b`));
+    expect(SIGNATURES.Drawer).toContain("content: (CardItem except Drawer)[]");
+    expect(SIGNATURES.Tab).toContain("rows: (SectionItem except Tabs)[]");
+    expect(SIGNATURES.Pane).toContain("items: (Card | SectionItem except Tabs, Collapsible, Panes)[]");
+    // No signature or topic spells out a long list of components any more.
+    for (const text of [...Object.values(SIGNATURES), ...Object.values(TOPICS)]) expect(text).not.toMatch(/\((?:[A-Z]\w* \| ){7,}[A-Z]\w*\)/);
   });
 
   it("name every component in the core guide and how to get its signature", () => {

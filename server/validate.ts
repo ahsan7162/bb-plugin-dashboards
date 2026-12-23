@@ -3,6 +3,7 @@
 import { createParser, tokenize, type ElementNode, type ParseResult } from "@openuidev/lang-core";
 import { ROOT, SCHEMA } from "./generated";
 import { MIN_REFRESH_SECONDS } from "./sources";
+import { groupsOf, shortList, slotOf } from "./unions";
 
 // lang-core's token kinds are a const enum it does not export at runtime. validate.test.ts pins
 // these numbers against lang-core's tokenizer, so a renumbering fails the tests instead of this check.
@@ -47,17 +48,17 @@ type Node = Record<string, unknown>;
 const isObject = (v: unknown): v is Node => typeof v === "object" && v !== null;
 const defs = SCHEMA.$defs as Record<string, { properties?: Record<string, Node> }>;
 
-/** Component names a prop's schema accepts: a `$ref` or `anyOf` of `$ref`s, directly or as array items. Data props accept none. */
-function slot(parent: string, prop: string): string[] {
-  const schema = defs[parent]?.properties?.[prop];
-  return refs((schema?.type === "array" ? schema.items : schema) as Node | undefined);
-}
+const slot = (parent: string, prop: string) => slotOf(defs, parent, prop);
+const groups = groupsOf(defs);
 
-/** The `$ref` names in a schema, through nested `anyOf`s (Pane's items hold the library's own Kpis | Row union). */
-function refs(schema: Node | undefined): string[] {
-  if (typeof schema?.$ref === "string") return [schema.$ref.split("/").pop()!];
-  return Array.isArray(schema?.anyOf) ? (schema.anyOf as Node[]).flatMap(refs) : [];
+/** Where a component may go, as Parent.prop: the hint after a misplaced one when what its place takes is a group. */
+function homes(name: string): string {
+  const all = Object.entries(defs).flatMap(([parent, def]) => Object.keys(def.properties ?? {}).flatMap((prop) => (slot(parent, prop).includes(name) ? [`${parent}.${prop}`] : [])));
+  if (all.length === 0) return "";
+  const more = all.length - MAX_HOMES;
+  return ` ${name} goes in ${all.slice(0, MAX_HOMES).join(", ")}${more > 0 ? ` and ${more} more place${more > 1 ? "s" : ""}` : ""}.`;
 }
+const MAX_HOMES = 3;
 
 // Props that open a link; a written-in address there must be http or https. The components refuse
 // any other scheme again when they render, which also covers addresses that come from data.
@@ -78,7 +79,8 @@ function isWebUrl(value: string): boolean {
  * written inside a ternary or @Each in a slot, which the parser leaves as AST nodes ({k: "Comp"}); a
  * named statement used there is written out in place as such a node, so it is checked too
  * (validate.test.ts pins this). A component in a data prop is reported too. Misplaced components are
- * reported once per place, so a long list of what the place takes is not repeated for each one.
+ * reported once per place, so what the place takes is not repeated for each one; a long list of it is a
+ * group the guide defines (server/unions.ts), followed by where each misplaced component does go.
  */
 function misplaced(result: ParseResult): string[] {
   const found: string[] = [];
@@ -113,7 +115,9 @@ function misplaced(result: ParseResult): string[] {
   if (result.root) for (const [prop, child] of Object.entries(result.root.props)) walk(child, `${result.root.typeName}.${prop}`, slot(result.root.typeName, prop));
   const wrong = [...places].map(([where, { allowed, names }]) => {
     const list = [...names].map(([name, times]) => (times > 1 ? `${name} (${times} times)` : name)).join(", ");
-    return `${list} cannot go in ${where}${allowed.length > 0 ? `; it takes ${allowed.join(" | ")}` : ", which takes data, not a component"}.`;
+    const short = shortList(allowed, groups);
+    const hints = short === null ? "" : [...names.keys()].map(homes).join("");
+    return `${list} cannot go in ${where}${allowed.length > 0 ? `; it takes ${short ?? allowed.join(" | ")}` : ", which takes data, not a component"}.${hints}`;
   });
   return [...wrong, ...found];
 }

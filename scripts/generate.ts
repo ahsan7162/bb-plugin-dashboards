@@ -13,12 +13,13 @@ import { createLibrary, type Library } from "@openuidev/react-lang";
 import { ThemeProvider, componentGroups, examples, promptOptions } from "@openuidev/dashboard-library";
 // With their extension: `npm run generate` runs this file in plain Node, which needs one.
 import { CARD_LOOKS, FONTS, PRESET_NAMES } from "../shared.ts";
+import { GROUPS as ITEM_GROUPS, groupsOf, shortList } from "../server/unions.ts";
 import { HISTORY_EVERY, HISTORY_KEEP, MAX_AGENT_BYTES, MAX_HISTORY, MAX_MCP_ARGS, MAX_SCRIPT_CODE, MAX_SCRIPT_OUTPUT, MAX_SOURCES, MIN_REFRESH_SECONDS, RUNNERS, SCRIPT_MIN_REFRESH_SECONDS, SCRIPT_TIMEOUT_MS } from "../server/sources.ts";
 
 const CORE = ["Dashboard", "Section", "Row", "Card"];
 
-/** What stands for the plugin's own components in the core guide's Section and Card unions. */
-export const OWN_PLACEHOLDER = "a plugin component whose topic puts it here";
+/** The guide's definition of each group the long child lists are written as (server/unions.ts). */
+export const GROUP_DEFINITIONS = Object.entries(ITEM_GROUPS).map(([name, { meaning }]) => `${name} = ${meaning}.`).join(" ");
 
 /** The skill's folder and frontmatter name; bb's configure selects it by this name. */
 export const SKILL_NAME = "dashboards";
@@ -456,12 +457,20 @@ export function generate(library: Library): { server: string; skill: string } {
   if (!examples[0]!.includes("run_sql") || examples.slice(1).some((e) => e.includes("Query("))) throw new Error("stock examples changed, review the guide");
   if (Object.keys(FONTS).join() !== "sans,serif,mono,rounded,inter,archivo,bricolage,fraunces,grotesk,jetbrains-mono") throw new Error("font choices changed, review the themes topic");
 
+  // A long list of what a component holds is written as a group the guide defines once: Card's
+  // content as CardItem[], Drawer's as (CardItem except Drawer)[], Tab's as (SectionItem except Tabs)[].
+  const itemGroups = groupsOf(library.toJSONSchema().$defs as Parameters<typeof groupsOf>[0]);
+  const grouped = (text: string) =>
+    text.replace(/\(([A-Z]\w*(?: \| [A-Z]\w*)+)\)\[\]/g, (union, members: string) => {
+      const short = shortList(members.split(" | "), itemGroups);
+      return short === null ? union : short.includes(" ") ? `(${short})[]` : `${short}[]`;
+    });
   const lines = library.prompt({ examples: [] }).split("\n");
   const signatures = Object.fromEntries(
     Object.keys(library.components).map((name) => {
       const line = lines.find((l) => l.startsWith(`${name}(`));
       if (!line) throw new Error(`no signature for ${name}`);
-      return [name, line];
+      return [name, grouped(line)];
     }),
   );
   const sig: Sig = (names) => names.map((name) => signatures[name]!).join("\n");
@@ -491,22 +500,16 @@ export function generate(library: Library): { server: string; skill: string } {
   const layout = edit(
     section(stock, "Component Signatures"),
     "## Component Signatures\n\nArguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming.\nProps marked `$binding<type>` accept a `$variable` reference for two-way binding.\n\n### Structure",
-    "## Layout components\n\nArguments marked ? are optional.",
+    `## Layout components\n\nArguments marked ? are optional. ${GROUP_DEFINITIONS}`,
   );
   const designed = edit(
     edit(edit(edit(layout, STOCK_STORY, STORY), STOCK_GROUPS, GROUPS), ": 400 for charts, 560 for tables, GeoMap and Flow, 480 for PointMap and Cohorts, 320 for summaries (Stat, KeyValues, SegmentedBar).", "."),
     ', e.g. Card("Top sources", [Leaderboard(...)], "half", "Visitors", [ChipFilter($sourceBy, [{value: "channel", label: "Channel"}, {value: "domain", label: "Domain"}])])',
     " (topic filters)",
   );
-  // The plugin's own components are named once, in the topic list; in Section's and Card's unions they
-  // stand behind one placeholder, so the always-loaded guide does not grow with each one. The save check
-  // names every allowed component when one is misplaced.
-  const stockNames = new Set(componentGroups.flatMap((g) => g.components));
-  const own = new Set(Object.keys(library.components).filter((name) => !stockNames.has(name)));
-  const layoutGuide = designed.replace(/\(([A-Z]\w*(?: \| [A-Z]\w*)+)\)\[\]/g, (union, members: string) => {
-    const kept = members.split(" | ").filter((m) => !own.has(m));
-    return kept.length === members.split(" | ").length ? union : `(${kept.join(" | ")} | ${OWN_PLACEHOLDER})[]`;
-  });
+  // What Section and Card hold is a group defined in the first line, so the always-loaded guide does not
+  // grow with each new component; each topic says where its own components go.
+  const layoutGuide = grouped(designed);
   const placed = rules();
   const bullets = (list: string[] = []) => list.map((rule) => `- ${rule}`).join("\n");
   const more = [

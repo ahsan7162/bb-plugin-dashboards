@@ -18,7 +18,7 @@ The skill's body is the core authoring guide, about 11,000 characters. It holds:
 
 - what a dashboard is, and how to save and change one;
 - OpenUI Lang in brief: statements, expressions, `$variables` and operators;
-- the four layout components (`Dashboard`, `Section`, `Row`, `Card`) and the shared argument types. In Section's and Card's lists of what they hold, the plugin's own components stand behind one placeholder ("a plugin component whose topic puts it here"), so the always-loaded guide does not grow with each new component. Each topic says where its components go, and the save check names every allowed component when one is misplaced;
+- the four layout components (`Dashboard`, `Section`, `Row`, `Card`) and the shared argument types. What Section and Card hold is written as two groups the guide defines once, `SectionItem` and `CardItem`, so the always-loaded guide does not grow with each new component. Every signature uses them too: Card's content is `CardItem[]`, Drawer's `(CardItem except Drawer)[]`, Tab's `(SectionItem except Tabs)[]` (`server/unions.ts`), instead of naming some 70 components each time. Each topic says where its components go. When components are misplaced, the save check writes one sentence per place, names what the place takes once (as a group when the list is long) and says where each misplaced one does go;
 - the built-in functions (`@Count`, `@Filter`, `@Each` and the rest);
 - the rules every program needs;
 - "Read-only and safe": the dashboard only shows data, every source is read with its own `Query`, links open only `http` and `https`, no secret goes into a program, and the agent cannot add a connection or approve a script;
