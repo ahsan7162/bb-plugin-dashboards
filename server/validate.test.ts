@@ -92,6 +92,16 @@ describe("validateProgram refuses", () => {
     expect(refused(program)).toContain(message);
   });
 
+  it("several misplaced components in one kind of place in one sentence, naming what the place takes once", () => {
+    const cards = ['Kpis([Kpi("A", 1)])', 'Row([Card("x", [])])', 'Kpis([Kpi("B", 2)])'].map((wrong, i) => `Card("c${i}", [${wrong}])`);
+    const problems = validateProgram(`root = Dashboard([Section("x", [Row([${cards.join(", ")}])]), Kpis([Kpi("C", 3)])])`, []);
+    expect(problems.filter((p) => p.includes("cannot go in"))).toHaveLength(2);
+    const card = problems.find((p) => p.includes("Card.content"))!;
+    expect(card).toMatch(/^Kpis \(2 times\), Row cannot go in Card\.content; it takes Stat \| /);
+    expect(card.match(/TimeSeries/g)).toHaveLength(1);
+    expect(problems).toContain("Kpis cannot go in Dashboard.children; it takes FilterBar | Section.");
+  });
+
   it.each([
     ["a top-level statement", `m = Mutation("delete_order", {id: 1})`, 2],
     ["run by @Run in an action", `m = Mutation("delete_order", {})\na = Action([@Run(m)])`, 2],

@@ -73,12 +73,18 @@ function isWebUrl(value: string): boolean {
  * written-in links that are not http or https. Parsed elements are walked, and so are components
  * written inside a ternary or @Each in a slot, which the parser leaves as AST nodes ({k: "Comp"}); a
  * named statement used there is written out in place as such a node, so it is checked too
- * (validate.test.ts pins this). A component in a data prop is reported too.
+ * (validate.test.ts pins this). A component in a data prop is reported too. Misplaced components are
+ * reported once per place, so a long list of what the place takes is not repeated for each one.
  */
 function misplaced(result: ParseResult): string[] {
   const found: string[] = [];
+  const places = new Map<string, { allowed: string[]; names: Map<string, number> }>();
   const check = (name: string, where: string, allowed: string[], link: unknown) => {
-    if (!allowed.includes(name)) found.push(`${name} cannot go in ${where}${allowed.length > 0 ? `; it takes ${allowed.join(" | ")}` : ", which takes data, not a component"}.`);
+    if (!allowed.includes(name)) {
+      const place = places.get(where) ?? { allowed, names: new Map<string, number>() };
+      place.names.set(name, (place.names.get(name) ?? 0) + 1);
+      places.set(where, place);
+    }
     if (typeof link === "string" && !isWebUrl(link)) found.push(`${name}.${LINKS[name]} "${link.slice(0, 60)}": only http and https links can open. Remove it or give the item's web address.`);
   };
   const walk = (value: unknown, where: string, allowed: string[]): void => {
@@ -101,7 +107,11 @@ function misplaced(result: ParseResult): string[] {
     for (const child of Object.values(value)) walk(child, where, allowed);
   };
   if (result.root) for (const [prop, child] of Object.entries(result.root.props)) walk(child, `${result.root.typeName}.${prop}`, slot(result.root.typeName, prop));
-  return found;
+  const wrong = [...places].map(([where, { allowed, names }]) => {
+    const list = [...names].map(([name, times]) => (times > 1 ? `${name} (${times} times)` : name)).join(", ");
+    return `${list} cannot go in ${where}${allowed.length > 0 ? `; it takes ${allowed.join(" | ")}` : ", which takes data, not a component"}.`;
+  });
+  return [...wrong, ...found];
 }
 
 const HOW_TO_QUERY = 'write it as its own statement, name = Query("source", {args}, {defaults}, seconds), with the source name in quotes';
