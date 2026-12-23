@@ -45,13 +45,18 @@ const rpc = {
   list: () => ({ dashboards: [{ id: ID, title: "Help desk", version: 2, versions: 2, updatedAt: 2, threadId: "thread-7" }] }),
 } as never;
 const send = vi.fn(async () => ({ delivery: "sent" as const, ok: true as const }));
+let tokens = 20_000; // the size bb reports for the tab's thread
+const context = vi.fn(async () => ({ usage: { usedTokens: tokens, modelContextWindow: 400_000, estimated: false } }) as never);
 
 beforeEach(() => {
   localStorage.clear();
   send.mockClear();
+  tokens = 20_000;
 });
 
-const inTab = () => renderSlot({ component: DashboardTab }, { threadId: "thread-1", environment: null, params: { dashboardId: ID } }, { rpc, sdk: { threads: { send } }, openUrl: () => true });
+const inTab = (more: object = {}) =>
+  renderSlot({ component: DashboardTab }, { threadId: "thread-1", environment: null, params: { dashboardId: ID } }, { rpc, sdk: { threads: { send, context, ...more } }, openUrl: () => true });
+const sized = (threadId: string) => ({ method: "threads.context", args: [{ threadId }] });
 const message = (threadId: string) => ({
   method: "threads.send",
   args: [{ threadId, mode: "queue-if-active", input: [{ type: "text", text: `About dashboard "Help desk" (${ID}): Explain the dip on Tuesday`, mentions: [] }] }],
@@ -62,7 +67,29 @@ describe("in the side-panel tab", () => {
     const slot = inTab();
     fireEvent.click(await slot.findByRole("button", { name: "Explain" }));
     expect(await slot.findByText("Sent to the dashboard's thread.")).toBeTruthy();
-    expect(slot.inspection.sdkCalls).toEqual([message("thread-1")]);
+    expect(slot.inspection.sdkCalls).toEqual([sized("thread-1"), message("thread-1")]); // reading its size costs no model call
+  });
+
+  test("when the thread is very long, it goes to the dashboard's helper chat instead and says why", async () => {
+    tokens = 200_000;
+    const owner = { id: "thread-1", projectId: "project-1", environmentId: "env-1", providerId: "claude", sectionId: "section-1", archivedAt: null, deletedAt: null };
+    const spawn = vi.fn(async () => ({ id: "helper-1" }) as never);
+    const slot = inTab({ get: async () => owner as never, defaultExecutionOptions: async () => ({ model: "opus", reasoningLevel: "high", permissionMode: "auto", serviceTier: "default", source: "client/turn/start" }), spawn });
+    fireEvent.click(await slot.findByRole("button", { name: "Explain" }));
+    expect(await slot.findByText(/^Sent to this dashboard's helper chat: the dashboard's thread is very long/)).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+    expect(spawn).toHaveBeenCalledWith({
+      projectId: "project-1",
+      environment: { type: "reuse", environmentId: "env-1" },
+      providerId: "claude",
+      model: "opus",
+      reasoningLevel: "high",
+      permissionMode: "auto",
+      lifecycleOwnerThreadId: "thread-1",
+      sectionId: "section-1",
+      title: "Dashboard helper: Help desk",
+      prompt: `About dashboard "Help desk" (${ID}): Explain the dip on Tuesday`,
+    });
   });
 
   test("open-url opens http and https links through bb's navigation, and refuses every other scheme", async () => {
@@ -96,7 +123,7 @@ describe("in the side-panel tab", () => {
 
 describe("on the Dashboards page", () => {
   const onPage = (found: { id: string; title: string }[]) =>
-    renderSlot({ component: DashboardsPage }, { subPath: ID }, { rpc, sdk: { threads: { send, list: async () => found as never } } });
+    renderSlot({ component: DashboardsPage }, { subPath: ID }, { rpc, sdk: { threads: { send, context, list: async () => found as never } } });
 
   test("continue-conversation goes to the dashboard's origin thread while it exists", async () => {
     const slot = onPage([{ id: "thread-7", title: "Help desk numbers" }]);

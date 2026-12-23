@@ -37,7 +37,7 @@ The agent can see a real result before it writes the program: `dashboard_sources
 | `git_commits` | The branch's commits since it left its base branch, newest first | `{limit}`: 1 to 100, default 20 | by itself | none on the base branch itself |
 | `git_changes` | Changed files with lines added and deleted | `{scope}`: `"branch"` (default) or `"uncommitted"` | by itself | 200 files listed; totals count all |
 | `pull_request` | The branch's pull request with checks, review and mergeability | none | by itself | needs bb's GitHub pull request status plugin |
-| `agent` | Data the agent fetched with its own tools and stored | none | asks the agent (one model turn) | 256 KB per source; the latest result, and the last one per version |
+| `agent` | Data the agent fetched with its own tools and stored | none | asks an agent in the dashboard's helper chat | 256 KB per source; the latest result, and the last one per version |
 | `mcp` | A confirmed read-only tool of one of the plugin's MCP connections | only the names the declaration allows | by itself | result up to 1 MB; see [connections.md](connections.md) |
 | `api` | A GET of a path under the address of one of the plugin's web API connections | only the query string names the declaration allows | by itself | 1 MB, 20 s, no redirects; see [connections.md](connections.md) |
 | `history` | A number from another of the dashboard's sources over time | none | with the source it records, while the dashboard is open | newest 200 points by default (1,000 at most); gaps while closed |
@@ -89,7 +89,16 @@ Read through bb's built-in GitHub pull request status plugin. The result is `{ex
 
 For data only the agent can reach. The agent fetches it with its own tools and stores it with `dashboard_save`, passing the dashboard's `id` and `data: {incidents: <JSON>}`. A save with only `id` and `data` stores the result and adds no version. Each result replaces the source's last one, up to 256 KB per source. Each version also keeps the last result stored while it was the latest, so an old version shows the data it had; a restored version is a new latest version and shows the newest data. `description` (optional, at most 300 characters) says what the agent fetches and with which tool, so a later agent can do it again.
 
-When an agent source is refreshed, the panel sends one message to the dashboard's thread asking the agent to get the data again and save only the id and data, without changing the program. That costs one model turn. See [Refresh](#refresh-freshness-and-the-refresh-button).
+When an agent source is refreshed, the panel sends one message asking an agent to get the data again and save only the id and data, without changing the program. The message names each source with its description and the shape of its last result, so the agent need not read the dashboard first. It goes to the dashboard's helper chat, not the dashboard's thread: every model turn re-reads its whole chat, and the thread a dashboard was made in is often long. See [The helper chat](#the-helper-chat) and [Refresh](#refresh-freshness-and-the-refresh-button).
+
+### The helper chat
+
+- The first agent refresh of a dashboard starts a small chat titled "Dashboard helper: <title>" in the same project, section and folder as the dashboard's thread, with the same model and permission mode. It has the plugin's tools and the plugin's connections, like any chat.
+- Later refreshes reuse it while it is small (under 50,000 tokens); after that the next refresh starts a new one. Old helpers are left as they are: archive them like any chat.
+- The helper belongs to the dashboard's thread: archiving or deleting that thread does the same to its helpers. It is not a child, so its turns never wake the long thread.
+- AskAgent questions and Edit mode requests still go to the dashboard's thread, where the conversation is. When bb reports that thread at 150,000 tokens or more, they go to the helper chat instead, and the notice says so. Reading a chat's size costs no model call.
+- When a helper cannot start, the message goes to the dashboard's thread and the notice says why.
+- Which helper belongs to a dashboard is kept in this browser's local storage; deleting the dashboard from the Dashboards page forgets it.
 
 When the plugin holds connections with confirmed tools and a dashboard has agent sources, the save's answer tells the agent so, in case one of those tools serves the same data and an `mcp` source could refresh without it. Nothing is switched by itself.
 
@@ -136,7 +145,7 @@ Runs only after you read and approved it in the panel. Details in [scripts.md](s
 
 - The panel header names how the dashboard refreshes: "Refreshes itself", "Refresh asks the agent" (when any source is an agent source), "Needs your approval" (a script waits for approval) or "Scripts cannot run here". A dashboard with no sources shows no label.
 - `Freshness("results")` shows when that source last answered, such as "Updated 2 minutes ago", and how it refreshes. It moves on by itself every 15 seconds without fetching anything.
-- `RefreshButton()` re-runs every source now; `RefreshButton("Refresh incidents", "incidents")` re-runs one. File, git, pull request, MCP and approved script sources re-run at once. For agent sources it sends the message described above instead.
+- `RefreshButton()` re-runs every source now; `RefreshButton("Refresh incidents", "incidents")` re-runs one. File, git, pull request, MCP and approved script sources re-run at once. For agent sources it sends the message described above instead, and waits ("Asked the agent…") until the new data arrives, the message could not be sent, or 30 seconds pass, so repeated clicks do not queue more agent turns.
 - While the dashboard's side-panel tab is hidden, nothing is fetched: queries answer from their last result, and a query with no result yet waits. When the tab shows again, the queries run once. On the Dashboards page there is no tab to hide.
 - When the agent stores new data, or saves a new version, open panels show it without a reload: the server sends a realtime notice with only the dashboard's id and the version or source names, and the panel fetches the rest. A panel that was disconnected loads the dashboard again when the connection returns, because missed notices are not replayed.
 

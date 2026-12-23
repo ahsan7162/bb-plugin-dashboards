@@ -1,7 +1,7 @@
 // A dashboard's view, shared by its side-panel tab and the Dashboards page: loads the dashboard over RPC,
 // reloads on its realtime ping and after a reconnect (pings are not replayed), and renders the program
 // with OpenUI's Renderer in bb's colours or the dashboard's own theme. It also holds the version
-// switcher, what each version changed from the one before it, restoring an old version, the user's remembered $variable values (in this browser only), the two agent actions and
+// switcher, what each version changed from the one before it, restoring an old version, the user's remembered $variable values (in this browser only), the two agent actions (ui/helper.ts picks the chat) and
 // live data from the dashboard's declared sources (ui/live.tsx), paused while the tab is hidden, a watch on
 // its file sources while it is shown (server/watch.ts), and its
 // script sources' approval, secrets and "Runs a script" badge (ui/scripts.tsx). A script source runs
@@ -34,6 +34,7 @@ import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
+import { deliver, deliveredNotice, helperKey } from "./helper";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
@@ -71,11 +72,12 @@ type Version = { version: number; createdAt: number };
 const REMEMBER_CAP = 20_000;
 export const rememberedKey = (pluginId: string, id: string) => `${pluginId}:remembered:${id}`;
 
-/** Forgets what this browser keeps for a deleted dashboard: its remembered values and the viewer's colours. */
+/** Forgets what this browser keeps for a deleted dashboard: its remembered values, the viewer's colours and its helper chat's id. */
 export function forgetDashboard(pluginId: string, id: string) {
   try {
     localStorage.removeItem(rememberedKey(pluginId, id));
     localStorage.removeItem(coloursKey(pluginId, id));
+    localStorage.removeItem(helperKey(pluginId, id));
   } catch {
     // blocked storage: there is nothing kept to forget
   }
@@ -397,21 +399,26 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     }
   };
 
-  /** The one way a message leaves the view: to the dashboard's thread, from the latest version only. Null when sent, else why not. */
-  const toThread = async (text: string): Promise<string | null> => {
-    if (pinned !== null) return "Old versions are read-only. Go back to the latest version to ask the agent.";
-    if (threadId === null) return "Not sent: the thread this dashboard was made in no longer exists. Ask in any thread and name the dashboard.";
-    return sdk.threads.send({ threadId, mode: "queue-if-active", input: [{ type: "text", text, mentions: [] }] }).then(
-      () => null,
-      (cause: unknown) => `Not sent: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
-  };
-
-  toAgentNow.current = async (text) => {
-    const why = await toThread(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`);
-    setNotice(why ?? "Sent to the dashboard's thread.");
+  /**
+   * The one way a message leaves the view, from the latest version only: to the dashboard's thread or its
+   * helper chat (ui/helper.ts). Shows where it went, or why not; resolves null when sent, else why not.
+   */
+  const toAgentChat = async (text: string, purpose: AgentPurpose, what: "message" | "change"): Promise<string | null> => {
+    const why = await (async () => {
+      if (pinned !== null) return "Old versions are read-only. Go back to the latest version to ask the agent.";
+      if (threadId === null) return "Not sent: the thread this dashboard was made in no longer exists. Ask in any thread and name the dashboard.";
+      try {
+        setNotice(deliveredNotice(await deliver(sdk.threads, { pluginId, id: dashboard.id, title: dashboard.title, thread: threadId, text, purpose }), what));
+        return null;
+      } catch (cause) {
+        return `Not sent: ${cause instanceof Error ? cause.message : String(cause)}`;
+      }
+    })();
+    if (why !== null && what === "message") setNotice(why); // Edit mode shows its own refusal
     return why;
   };
+  const toThread = (text: string) => toAgentChat(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`, "ask", "message");
+  toAgentNow.current = (text, purpose) => toAgentChat(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`, purpose, "message");
 
   // Only two kinds of action do anything; every other kind is ignored.
   const onAction = (event: ActionEvent) => {
@@ -423,7 +430,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     if (event.type !== BuiltinActionType.ContinueConversation) return;
     const text = typeof event.humanFriendlyMessage === "string" ? event.humanFriendlyMessage.trim() : "";
     if (text === "") return;
-    void toThread(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`).then((why) => setNotice(why ?? "Sent to the dashboard's thread."));
+    void toThread(text);
   };
 
   /** The shown version as it looks now, saved as a static web page through bb's own download. */
@@ -606,10 +613,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                 parts={parts}
                 content={content}
                 dashboard={dashboard}
-                send={toThread}
+                send={(text) => toAgentChat(text, "ask", "change")}
                 onSent={() => {
                   edit(false);
-                  setNotice("Change request sent to the dashboard's thread.");
                   editButton.current?.focus();
                 }}
               />

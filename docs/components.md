@@ -251,7 +251,7 @@ Display only. LinkOut and a Record's link open only `http` and `https` addresses
 
 ### AskAgent
 
-`AskAgent("Explain this spike", "Why did checkout errors rise on Tuesday?")`. A click sends the message to a thread, prefixed with the dashboard's title and id: the thread whose side panel shows the dashboard, or, on the Dashboards page, the thread it was made in. Each click costs one model turn. The button shows only its label; the message was written by the agent that built the dashboard. Old versions cannot send it.
+`AskAgent("Explain this spike", "Why did checkout errors rise on Tuesday?")`. A click sends the message to a thread, prefixed with the dashboard's title and id: the thread whose side panel shows the dashboard, or, on the Dashboards page, the thread it was made in. When bb reports that thread at 150,000 tokens or more, it goes to the dashboard's helper chat instead (see [The helper chat](data-sources.md#the-helper-chat)). Each click costs one model turn, and the button waits up to 30 seconds before it can send again. The button shows only its label; the message was written by the agent that built the dashboard. Old versions cannot send it.
 
 ### Frame
 

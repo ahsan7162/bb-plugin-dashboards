@@ -192,27 +192,39 @@ describe("Freshness and RefreshButton", () => {
     expect(slot.inspection.sdkCalls).toEqual([]); // no agent turn
   });
 
-  test("for an agent source, RefreshButton asks the agent in the thread instead of fetching; stored data then shows without a new version", async () => {
+  test("for an agent source, RefreshButton asks the agent in a helper chat instead of fetching; stored data then shows without a new version", async () => {
     const send = vi.fn(async () => ({ delivery: "sent" as const, ok: true as const }));
+    const owner = { id: "thread-1", projectId: "project-1", environmentId: null, providerId: "claude", sectionId: null, archivedAt: null, deletedAt: null };
+    const spawn = vi.fn(async () => ({ id: "helper-1" }) as never);
+    const threads = { send, spawn, get: async () => owner as never, defaultExecutionOptions: async () => null };
     const { save, rpc, lastPing } = await setup({});
     const agentProgram = `root = Dashboard([main])
 incidents = Query("incidents", {}, {rows: []})
 main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incidents", @Count(incidents.rows), "number")])])]), Freshness("incidents"), RefreshButton("Refresh incidents", "incidents")])`;
     const { id } = await save({ title: "Help desk", program: agentProgram, sources: [{ name: "incidents", kind: "agent", description: "Open incidents from the help desk tool" }], data: { incidents: { rows: [{ id: "INC-31" }] } } });
-    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc, sdk: { threads: { send } } });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc, sdk: { threads } });
     expect(await slot.findByText("Updated just now · refresh asks the agent")).toBeTruthy();
     expect(slot.getByText("Refresh asks the agent")).toBeTruthy(); // the mode label
     const before = runs(slot).length;
 
     fireEvent.click(slot.getByRole("button", { name: "Refresh incidents" }));
-    expect(await slot.findByText("Sent to the dashboard's thread.")).toBeTruthy();
-    expect(send).toHaveBeenCalledWith({ threadId: "thread-1", mode: "queue-if-active", input: [{ type: "text", text: `About dashboard "Help desk" (${id}): ${refreshMessage([{ name: "incidents", description: "Open incidents from the help desk tool", shape: "{rows: [{id: text}]}" }])}`, mentions: [] }] });
+    expect(await slot.findByText("Sent to this dashboard's helper chat, so the long thread is not re-read.")).toBeTruthy();
+    expect(send).not.toHaveBeenCalled(); // the dashboard's thread is not woken
+    expect(spawn).toHaveBeenCalledWith({
+      projectId: "project-1",
+      environment: { type: "project-default" },
+      providerId: "claude",
+      lifecycleOwnerThreadId: "thread-1",
+      sectionId: null,
+      title: "Dashboard helper: Help desk",
+      prompt: `About dashboard "Help desk" (${id}): ${refreshMessage([{ name: "incidents", description: "Open incidents from the help desk tool", shape: "{rows: [{id: text}]}" }])}`,
+    });
     expect(runs(slot)).toHaveLength(before);
     // Until the data comes back, the button waits: more clicks would only queue more agent turns.
     const waiting = slot.getByRole("button", { name: "Asked the agent…" }) as HTMLButtonElement;
     expect(waiting.disabled).toBe(true);
     fireEvent.click(waiting);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledTimes(1);
 
     await advance(180_000);
     await save({ id, data: { incidents: { rows: [{ id: "INC-31" }, { id: "INC-32" }, { id: "INC-33" }] } } });

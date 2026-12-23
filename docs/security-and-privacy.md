@@ -13,7 +13,7 @@ bb Dashboards is read-only by design: a dashboard can show data but has no way t
 | MCP connections | Only tools the server marks read-only (`readOnlyHint: true`) and that you confirmed can be called, and the mark is checked again at every call. A refused tool is never sent to the server. No setting allows a write tool. |
 | Frame | Two nested sandboxed frames with no network and no way to navigate away (below). |
 | Scripts | Cannot be enforced by the plugin. The controls are the approval dialog, which makes you read the exact text and flags risky lines, and your choice of read-only commands and credentials. See [scripts.md](scripts.md). |
-| Messages to the agent | AskAgent, agent refresh and Edit mode send a message to a thread only when you click. What the agent then does depends on the tools you allow it, as with any message. |
+| Messages to the agent | AskAgent, agent refresh and Edit mode send a message to a thread only when you click. An agent refresh goes to the dashboard's helper chat, a chat the panel starts in the same project and folder with the same permission mode. What the agent then does depends on the tools you allow it, as with any message. |
 
 Two honest limits apply to the whole model: an MCP server's read-only mark is that server's own claim, and an approved script can do whatever its text says. Read-only credentials are the real guarantee for both.
 
