@@ -98,6 +98,24 @@ export function capped(text: string, narrow: string): string {
   return text.slice(0, MAX_OUTPUT_CHARS - note.length) + note;
 }
 
+/** Edit distance between two names, ignoring case. */
+function distance(a: string, b: string): number {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[y.length]!;
+}
+
+/** The three names closest to an unknown one: those containing it or contained in it first, then by spelling. */
+export function closest(name: string, names: readonly string[]): string[] {
+  const score = (other: string) => (other.toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(other.toLowerCase()) ? 0 : distance(name, other));
+  return [...names].sort((a, b) => score(a) - score(b)).slice(0, 3);
+}
+
 /**
  * Connections for the agent: name, kind and confirmed tools with description and input schema; for a web API
  * its address, which paths are written against. Never a command, variable or secret, nor an MCP server's address.
@@ -339,7 +357,9 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         parts.push(...components.filter((name) => name in SIGNATURES).map((name) => SIGNATURES[name]!));
         if (unknown.length > 0) {
           isError = true;
-          parts.push(`Unknown components: ${unknown.join(", ")}. Available: ${Object.keys(SIGNATURES).join(", ")}.`);
+          // The guide's topic list names every component, so only the nearest few are named here.
+          const near = unknown.map((name) => `${name} (closest: ${closest(name, Object.keys(SIGNATURES)).join(", ")})`);
+          parts.push(`Unknown components: ${near.join("; ")}. The guide's topic list names every component.`);
         }
       }
       return { content: [{ type: "text", text: parts.join("\n\n") }], isError };

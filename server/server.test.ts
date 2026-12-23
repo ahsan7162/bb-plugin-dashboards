@@ -138,7 +138,9 @@ describe.each(builds)("%s", (_, load) => {
     const sigs = await call("dashboard_get", { components: ["Bars", "Table", "Nope"] });
     expect(sigs.text).toContain(SIGNATURES.Bars!);
     expect(sigs.text).toContain(SIGNATURES.Table!);
-    expect(sigs.text).toContain("Unknown components: Nope.");
+    expect(sigs.text).toMatch(/Unknown components: Nope \(closest: \w+, \w+, \w+\)\. The guide's topic list names every component\.$/);
+    const typo = await call("dashboard_get", { components: ["Barz", "kpi"] });
+    expect(typo.text).toBe("Unknown components: Barz (closest: Bars, Card, Board); kpi (closest: Kpis, Kpi, Row). The guide's topic list names every component.");
     expect(sigs.error).toBe(true);
     const { id } = await save({ title: "Shop orders", program: PROGRAM });
     const got = await call("dashboard_get", { id });
