@@ -194,7 +194,7 @@ These components are this plugin's own.
 - SearchBox (text), Toggle (on/off) and Slider (a number) set a $variable that filters or limits what others show. Like the filters, they take the $variable first.
 - Badge: a coloured status word. LinkOut: a link to the item in its home system (http or https only). Markdown: written explanation. Callout: a note that must not be missed (info, warning, error, success). Empty: what to show, and why, when a list or chart would be empty.
 - ${FRAME_LINE} (topic frame)
-- AskAgent: a button that asks you about what is on screen. Every click costs a model call, so use it only for questions the page cannot answer itself.
+- AskAgent: a button that asks you about what is on screen. Every click costs a whole agent turn, so use it only for questions the page cannot answer itself.
 Where they go: Tabs only in a Section's rows. RecordList, Badge and LinkOut only in a Card's or Drawer's content. The rest in a Card's or Drawer's content, or straight in a Section's or Tab's rows (full width). Nothing new goes in a Row: a Row holds Cards only.
 
 Drill-down: RecordList writes the picked Record's id to $selected, the Drawer reads $selected, and its values are looked up from the rows with the filter builtins: picked = @First(@Filter(rows, "id", "==", $selected)), then picked.owner. Declare $selected = null. A SearchBox narrows a list the same way: @Filter(rows, "title", "contains", $q) (case-sensitive; an empty $q keeps every row), or pass $q as a Table's search.`;

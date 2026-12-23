@@ -71,7 +71,7 @@ export const AskAgent = defineComponent({
   name: "AskAgent",
   props: z.object({ label: z.string(), message: z.string() }),
   description:
-    'A button that asks the agent about what is on screen, e.g. AskAgent("Explain this spike", "Why did checkout errors rise on Tuesday?"). Clicking sends message to the agent in this thread; it costs a model call, so offer it only for questions the page cannot answer itself.',
+    'A button that asks the agent about what is on screen, e.g. AskAgent("Explain this spike", "Why did checkout errors rise on Tuesday?"). Clicking sends message to the agent in this thread; it costs a whole agent turn, so offer it only for questions the page cannot answer itself.',
   component: ({ props }) => {
     // Through the panel when it is there; else a continue_conversation event to the Renderer's onAction.
     const send = useSendToAgent();

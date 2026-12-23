@@ -474,7 +474,7 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
   agent: {
     declare: '{name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}: data you fetch with your own tools. Store each result with dashboard_save data: {incidents: <JSON>}, at most 256 KB per source; id and data alone add no version.',
     args: "none",
-    refresh: "refresh asks the agent (one model call)",
+    refresh: "refresh asks an agent (a whole agent turn)",
     sample: { rows: [{ id: "INC-31", title: "Checkout slow for card payments", severity: "high", opened: "2026-01-01" }] },
   },
   mcp: {

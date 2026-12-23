@@ -91,7 +91,7 @@ export const RefreshButton = defineComponent({
   name: "RefreshButton",
   props: z.object({ label: z.string().optional(), source: z.string().optional() }),
   description:
-    'Refreshes data now. RefreshButton() re-runs every query; RefreshButton("Refresh incidents", "incidents") only that source. A file, git or pull request source re-runs at once; an agent source instead asks the agent in this thread to get it again and store it (one model call).',
+    'Refreshes data now. RefreshButton() re-runs every query; RefreshButton("Refresh incidents", "incidents") only that source. A file, git or pull request source re-runs at once; an agent source instead asks an agent in the dashboard\'s helper chat to fetch and store it again (a whole agent turn, several model calls).',
   component: ({ props }) => {
     const live = useLive();
     const send = useSendToAgent();
