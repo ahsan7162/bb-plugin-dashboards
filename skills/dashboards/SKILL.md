@@ -5,9 +5,9 @@ description: "Use when the user wants to keep, reopen, come back to or change la
 
 A dashboard (also a report, tracker or small tool) is what the user keeps, reopens in bb's side panel and changes by asking again: one OpenUI Lang program under the Dashboard root, with its data written in or loaded from sources it declares (topic live-data).
 
-Save it with dashboard_save (title and program). The save checks the whole program; on any problem it stores nothing and lists the problems: fix them and save again. On success, put the card block it returns in your reply; it opens the dashboard.
+Save it with dashboard_save (title and program). On any problem the save stores nothing and lists them: fix them and save again. On success, put the card block it returns in your reply; it opens the dashboard.
 
-To change a dashboard, get its program with dashboard_get and its id (dashboard_list finds it by title), then save the id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all.
+To change a dashboard, save its id with a patch of only the new or changed statements (`name = null` removes one; statements root no longer reaches are dropped), or with program to replace it all. Get its program first with dashboard_get (dashboard_list finds the id by title), one at a time, but not again if you saved or read it in this chat: a save stores what you sent, and dashboard_list shows if it moved on.
 
 ## OpenUI Lang
 
@@ -44,7 +44,7 @@ The only functions; never invent others, and compute values instead of writing r
 
 ## Read-only and safe
 
-A dashboard only shows data: nothing in it writes anywhere. It gets data only from the program itself or from the sources it declares, each read with its own top-level statement: name = Query("source", {args}, {defaults}, seconds) (topic live-data). Links open only http and https addresses. Never put a secret, token or password in a program. You cannot add a connection or approve a script: only the user does, in bb, and you never try by any route (topic scripts).
+A dashboard only shows data: nothing in it writes anywhere. It gets data only from the program itself or from the sources it declares, each read with its own top-level statement: name = Query("source", {args}, {defaults}, seconds). Links open only http and https addresses. Never put a secret, token or password in a program. You cannot add a connection or approve a script: only the user does, in bb, and you never try by any route (topic scripts).
 
 ## With inline UI in the same reply
 
@@ -68,13 +68,13 @@ sales = [21460, 8940, 4780]
 
 - root = Dashboard(...) is the first statement, and each statement is on its own line.
 - Every name you use is defined, and every statement is reached from root; an unreached one never renders.
-- Arguments are positional, never name: value; leave optional ones off the end, or pass null to skip one.
+- Arguments are positional, never name: value.
 - Strings use double quotes, with a backslash before a quote or a backslash inside.
 - Each $variable is declared with its starting value and read by something.
 
 ## More components and detail
 
-Get a signature before you use a component beyond these four: dashboard_get with components: ["Bars", "Table"], or topic: a group below, for all its signatures, which one to pick and an example. Read a topic before you use what it covers.
+Before you use a component beyond these four, get its signature: dashboard_get with components: ["Bars", "Table"], or topic: a group below for all its signatures, which to pick and an example (no need to get those components too).
 - filters: FilterBar, PeriodPicker, DateRangeFilter, ChipFilter, SelectFilter, MultiSelectFilter, CompareToggle
 - metrics: Kpis, Kpi, Trend, Progress, Split, States, Stat, KeyValues, KeyValue, Goal
 - tables: Table, Column
@@ -95,5 +95,5 @@ Get a signature before you use a component beyond these four: dashboard_get with
 - live-data: Query over files, git, the pull request or data you fetch; Freshness, RefreshButton.
 - mcp: MCP and web API connection sources.
 - scripts: script sources, which only the user can approve.
-- themes: its own colours, fonts, mode, density, card look and presets (dashboard_save's theme).
+- themes: dashboard_save's theme: colours, fonts, mode, density, card look, presets.
 - guide: this text.
