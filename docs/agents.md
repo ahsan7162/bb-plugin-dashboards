@@ -6,7 +6,7 @@ This page is for people who want to know exactly what bb Dashboards puts in fron
 
 - The skill's description, which decides when an agent loads the skill:
 
-  > Use when the user wants to keep, reopen, come back to or change later what they ask for, or wants it to refresh: a dashboard, report, tracker or small tool, saved as a dashboard that opens in bb's side panel. A chart or table that only answers the current message stays in the reply.
+  > Use when the user wants a dashboard, report or tracker saved to reopen or refresh later in bb's side panel. Not for one-off charts in a reply.
 
 - The four tools. Whether their full definitions are sent with every request or only when the agent first needs them depends on the provider.
 - No always-on instructions: the plugin registers no instruction text of its own.
@@ -133,7 +133,7 @@ Some bb plugins let an agent draw UI inline in its reply, for example as `openui
 - The reply may sum up in plain text or a small inline block, but does not repeat the whole dashboard inline.
 - A request to change something already saved as a dashboard changes the dashboard instead of drawing a new inline chart.
 
-Checked in real threads with both kinds of plugin installed (Claude Code provider): a request for "something I can come back to next week and change" became a dashboard; a helper thread built a tracker as a dashboard; "a quick bar chart" stayed inline; a request for both gave an inline table and a dashboard card in one reply; "change Feb to 140" and "mark the third task Done" each changed the saved dashboard as version 2, with no new inline chart.
+Checked in real threads with both kinds of plugin installed (Claude Code provider, with an earlier and longer skill description): a request for "something I can come back to next week and change" became a dashboard; a helper thread built a tracker as a dashboard; "a quick bar chart" stayed inline; a request for both gave an inline table and a dashboard card in one reply; "change Feb to 140" and "mark the third task Done" each changed the saved dashboard as version 2, with no new inline chart.
 
 <!-- SCREENSHOT inline-and-dashboard-dark.png (the picture is ready at screenshots/inline-and-dashboard-dark.png): one agent reply, dark mode, holding both an inline table drawn in the reply and a dashboard card. The dashboard is not open beside it. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![One reply with an inline table and a dashboard card](screenshots/inline-and-dashboard-dark.png) and, if you want it, this caption on its own line: *An inline table answers the question; the card keeps the dashboard.* -->
 

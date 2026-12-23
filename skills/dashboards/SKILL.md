@@ -1,6 +1,6 @@
 ---
 name: dashboards
-description: "Use when the user wants to keep, reopen, come back to or change later what they ask for, or wants it to refresh: a dashboard, report, tracker or small tool, saved as a dashboard that opens in bb's side panel. A chart or table that only answers the current message stays in the reply."
+description: "Use when the user wants a dashboard, report or tracker saved to reopen or refresh later in bb's side panel. Not for one-off charts in a reply."
 ---
 
 A dashboard (also a report, tracker or small tool) is what the user keeps, reopens in bb's side panel and changes by asking again: one OpenUI Lang program under the Dashboard root, with its data written in or loaded from sources it declares (topic live-data).

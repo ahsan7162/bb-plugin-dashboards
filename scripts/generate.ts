@@ -28,7 +28,7 @@ export const SKILL_NAME = "dashboards";
  * with inline UI in the reply: what the user keeps, reopens, changes later or wants refreshed is a dashboard.
  */
 const SKILL_DESCRIPTION =
-  "Use when the user wants to keep, reopen, come back to or change later what they ask for, or wants it to refresh: a dashboard, report, tracker or small tool, saved as a dashboard that opens in bb's side panel. A chart or table that only answers the current message stays in the reply.";
+  "Use when the user wants a dashboard, report or tracker saved to reopen or refresh later in bb's side panel. Not for one-off charts in a reply.";
 
 /** Exact replacement in stock text; throws when an upgrade changed that text, so it is reviewed again. */
 function edit(text: string, from: string, to: string): string {

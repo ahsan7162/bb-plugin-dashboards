@@ -80,13 +80,13 @@ describe("the skill", () => {
     expect(TOPICS.guide).toBe(GUIDE);
   });
 
-  it("has a two-sentence description that leads with keeping and refreshing and leaves answers to this message in the reply", () => {
+  it("has a short two-sentence description: saved to reopen or refresh later, and not for one-off charts", () => {
     const description = JSON.parse(readFileSync(SKILL_FILE, "utf8").match(/^description: (".*")$/m)![1]!) as string;
-    expect(description.length).toBeLessThanOrEqual(300);
+    expect(description.length).toBeLessThanOrEqual(150); // it is in every thread's context
     const [first, second, ...more] = description.split(/(?<=\.) /);
     expect(more).toEqual([]);
-    for (const word of ["keep", "reopen", "come back to", "change later", "refresh", "dashboard", "report", "tracker", "small tool", "side panel"]) expect(first).toContain(word);
-    expect(second).toBe("A chart or table that only answers the current message stays in the reply.");
+    for (const word of ["dashboard", "report", "tracker", "saved", "reopen", "refresh", "side panel"]) expect(first).toContain(word);
+    expect(second).toBe("Not for one-off charts in a reply.");
   });
 });
 
