@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-dashboards",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "license": "MIT",
   "description": "BB plugin: dashboards and small tools built by prompting, written in OpenUI Lang, opened in the side panel.",
@@ -66,5 +66,30 @@
     "react-dom": "19.3.1",
     "typescript": "^5.7.0",
     "vitest": "5.1.0"
+  },
+  "keywords": [
+    "bb-plugin",
+    "dashboards",
+    "reports",
+    "charts",
+    "kpi",
+    "trackers",
+    "side-panel",
+    "live-data",
+    "openui",
+    "mcp",
+    "data-visualization"
+  ],
+  "bbMarketplace": {
+    "category": "thread-content",
+    "secondaryCategories": [
+      "code-and-reviews"
+    ],
+    "screenshots": [
+      "./screenshots/dashboard.png",
+      "./screenshots/card-in-reply.png",
+      "./screenshots/live-data.png",
+      "./screenshots/edit-mode.png"
+    ]
   }
 }
