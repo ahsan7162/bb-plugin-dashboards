@@ -38,13 +38,14 @@ This was tested in a real browser: a test dashboard whose frame tries to leave m
 
 ## Secrets
 
-- Connection tokens, secret variables, secret headers and script secrets are stored only in the operating system's secure store on the bb server's machine, under the service name `bb-dashboards`: the macOS Keychain (tested), Windows Credential Manager or the Linux Secret Service keyring (both untested on a real system).
+- Connection tokens, secret variables, secret headers and script secrets are stored by default only in the operating system's secure store on the bb server's machine, under the service name `bb-dashboards`: the macOS Keychain (tested), Windows Credential Manager or the Linux Secret Service keyring (both untested on a real system).
+- On headless Linux servers and containers without a D-Bus Secret Service keyring, you can explicitly opt in to **Store secrets in an encrypted local file** in Settings → Installed plugins → bb Dashboards (`localSecretFile`, off by default). When enabled, secrets are encrypted with AES-256-GCM (`secrets.enc`, mode `0600`) using a 32-byte key (`secrets.key`, mode `0600`) inside bb's `0700` per-plugin files directory, never in SQLite and never sent to the browser. There is no automatic fallback to a file.
 - The plugin reaches the store through the system's own tool. A secret is passed on standard input, base64-encoded, never on a command line where other programs could see it. Error messages from the store are fixed sentences, so no tool output can carry a secret along.
 - The plugin's database holds only which secrets are set, never a value. A value is never sent to the browser, never put in a dashboard, a log or anything the agent sees. Known secret values are replaced by `[secret]` in error messages from servers and scripts.
 - Secret fields on the page are write-only: they empty after saving and show only "set" or "not set".
 - At run time the server reads the secret and passes it to that one call: as a request header to a web connection, or as an environment variable to a local server or a script.
 - A web connection's address must use `https`; plain `http` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`). This is checked when a connection is added, when one is imported and again before each use, before its secrets are read, so a token never travels unencrypted to another machine.
-- Each secret is at most 2,048 bytes. When the machine has no working secure store, connections that need a secret cannot be added. There is no fallback to a file.
+- Each secret is at most 2,048 bytes. When the machine has no working secure store and `localSecretFile` is off, connections that need a secret cannot be added. There is no automatic fallback to a file.
 - Removing a connection deletes its secrets. Deleting a dashboard deletes its script secrets. A script secret is deleted by the save that stops naming it.
 
 ## What is stored where
@@ -71,7 +72,7 @@ The operating system's secure store: the secret values described above.
 
 Elsewhere: messages the panel sends (AskAgent, agent refresh, Edit mode) become ordinary messages in a bb thread.
 
-Nothing ships with the plugin: no connection, source, dashboard or token is built in, and the plugin declares no settings.
+Nothing ships with the plugin: no connection, source, dashboard or token is built in, and its only setting (`localSecretFile`) defaults to off.
 
 "Find existing servers" reads Claude Code's user config file and a folder's `.mcp.json` only when you click it, and shows only names and kinds. Values are read only when you import one server, on the server side, and secret values go straight to the secure store. Nothing it reads is written into the plugin's files.
 

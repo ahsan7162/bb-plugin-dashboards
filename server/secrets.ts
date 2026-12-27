@@ -5,9 +5,11 @@
 // sentences: no tool's output is passed on, so a secret cannot ride along in one (`security -i` echoes
 // part of an over-long input line on stderr). There is no file fallback: where no store works,
 // unavailable() says why.
-// childProcess.spawn is called through the module object so tests can watch every spawn.
+// childProcess.spawn and fs.existsSync are called through module objects so tests can watch/stub them.
 import childProcess from "node:child_process";
-import { existsSync } from "node:fs";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import fs, { promises as fsp } from "node:fs";
+import path from "node:path";
 
 /** The fixed service name of this plugin's entries. */
 export const SERVICE = "bb-dashboards";
@@ -69,7 +71,7 @@ const NOT_FOUND = 44; // security's exit code for no such item; the PowerShell s
 function macos(service: string): Backend {
   return {
     label: "the macOS Keychain",
-    probe: async () => (existsSync(SECURITY) ? null : "macOS's security tool is missing."),
+    probe: async () => (fs.existsSync(SECURITY) ? null : "macOS's security tool is missing."),
     // `security -i` reads commands on stdin, so the value never reaches an argument list.
     set: async (account, encoded) => {
       const line = `add-generic-password -U -s ${service} -a ${account} -w ${encoded}\n`;
@@ -132,7 +134,17 @@ export function createSecretStore({ service = SERVICE, platform = process.platfo
   if (!NAME.test(service)) throw new Error("A secure-store service name may hold only letters, digits, _ . and -.");
   const backend = platform === "darwin" ? macos(service) : platform === "win32" ? windows(service) : platform === "linux" ? linux(service) : null;
   let checked: Promise<string | null> | undefined;
-  const unavailable = () => (checked ??= backend ? backend.probe() : Promise.resolve(`This plugin knows no secure store on ${platform}.`));
+  const unavailable = (): Promise<string | null> => {
+    if (!backend) return Promise.resolve(`This plugin knows no secure store on ${platform}.`);
+    if (checked !== undefined) return checked;
+    // Cache success only: if a keyring starts or unlocks later, the next check sees it without a reload.
+    const probe = backend.probe().then((why) => {
+      if (why !== null && checked === probe) checked = undefined;
+      return why;
+    });
+    checked = probe;
+    return probe;
+  };
   const ready = async (account: string) => {
     if (!NAME.test(account)) throw new Error("A secret's account name may hold only letters, digits, _ . and -.");
     const why = await unavailable();
@@ -164,5 +176,152 @@ export function createSecretStore({ service = SERVICE, platform = process.platfo
       const store = await ready(account);
       if (!(await store.delete(account))) throw new Error(`Could not remove a secret from ${store.label}.`);
     },
+  };
+}
+
+const KEY_FILE = "secrets.key";
+const DATA_FILE = "secrets.enc";
+const KEY_BYTES = 32;
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+
+type EncryptedPayload = { v: 1; iv: string; tag: string; data: string };
+
+/**
+ * Opt-in AES-256-GCM encrypted local file store inside bb's 0700 plugin directory, for headless
+ * Linux servers and containers without a D-Bus Secret Service keyring. Never used unless the user
+ * explicitly enables the plugin's localSecretFile setting.
+ */
+export function createFileSecretStore({ dir, service = SERVICE }: { dir: string | null; service?: string }): SecretStore {
+  if (!NAME.test(service)) throw new Error("A secure-store service name may hold only letters, digits, _ . and -.");
+  const label = "an encrypted local file";
+  const aad = Buffer.from(`bb-dashboards:secrets:v1:${service}`, "utf8");
+  let queue: Promise<unknown> = Promise.resolve();
+  const serialize = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work);
+    queue = next.catch(() => {});
+    return next;
+  };
+
+  async function unavailable(): Promise<string | null> {
+    if (dir === null || dir.trim() === "") return "The plugin's local directory is not available on this host.";
+    try {
+      await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+      await fsp.chmod(dir, 0o700).catch(() => {});
+      await fsp.access(dir, fs.constants.R_OK | fs.constants.W_OK);
+      const keyPath = path.join(dir, KEY_FILE);
+      if (fs.existsSync(keyPath)) {
+        const key = await fsp.readFile(keyPath);
+        if (key.byteLength !== KEY_BYTES) return "The local secret key file is invalid.";
+      }
+      return null;
+    } catch {
+      return "The plugin's local directory is not writable.";
+    }
+  }
+
+  async function ensureKey(root: string): Promise<Buffer> {
+    await fsp.mkdir(root, { recursive: true, mode: 0o700 });
+    await fsp.chmod(root, 0o700).catch(() => {});
+    const keyPath = path.join(root, KEY_FILE);
+    try {
+      const key = randomBytes(KEY_BYTES);
+      await fsp.writeFile(keyPath, key, { flag: "wx", mode: 0o600 });
+      await fsp.chmod(keyPath, 0o600).catch(() => {});
+      return key;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException)?.code !== "EEXIST") throw new Error(`Could not initialize the key for ${label}.`);
+      const existing = await fsp.readFile(keyPath).catch(() => null);
+      if (existing === null || existing.byteLength !== KEY_BYTES) throw new Error(`The key for ${label} could not be read.`);
+      return existing;
+    }
+  }
+
+  async function readMap(root: string, key: Buffer): Promise<Record<string, string>> {
+    const dataPath = path.join(root, DATA_FILE);
+    let raw: string;
+    try {
+      raw = await fsp.readFile(dataPath, "utf8");
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return {};
+      throw new Error(`Could not read a secret from ${label}.`);
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<EncryptedPayload>;
+      if (parsed.v !== 1 || typeof parsed.iv !== "string" || typeof parsed.tag !== "string" || typeof parsed.data !== "string") {
+        throw new Error("bad envelope");
+      }
+      const iv = Buffer.from(parsed.iv, "base64");
+      const tag = Buffer.from(parsed.tag, "base64");
+      const ciphertext = Buffer.from(parsed.data, "base64");
+      if (iv.byteLength !== IV_BYTES || tag.byteLength !== TAG_BYTES) throw new Error("bad lengths");
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAAD(aad);
+      decipher.setAuthTag(tag);
+      const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+      const entries = JSON.parse(plaintext) as unknown;
+      if (typeof entries !== "object" || entries === null || Array.isArray(entries)) throw new Error("bad map");
+      return entries as Record<string, string>;
+    } catch {
+      throw new Error(`Could not decrypt secrets from ${label}.`);
+    }
+  }
+
+  async function writeMap(root: string, key: Buffer, entries: Record<string, string>): Promise<void> {
+    const iv = randomBytes(IV_BYTES);
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    cipher.setAAD(aad);
+    const ciphertext = Buffer.concat([cipher.update(JSON.stringify(entries), "utf8"), cipher.final()]);
+    const payload: EncryptedPayload = { v: 1, iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: ciphertext.toString("base64") };
+    const tmp = path.join(root, `${DATA_FILE}.${randomBytes(6).toString("hex")}.tmp`);
+    try {
+      await fsp.writeFile(tmp, JSON.stringify(payload), { mode: 0o600 });
+      await fsp.chmod(tmp, 0o600).catch(() => {});
+      await fsp.rename(tmp, path.join(root, DATA_FILE));
+    } catch {
+      await fsp.unlink(tmp).catch(() => {});
+      throw new Error(`Could not save the secret in ${label}.`);
+    }
+  }
+
+  const ready = async (account: string): Promise<string> => {
+    if (!NAME.test(account)) throw new Error("A secret's account name may hold only letters, digits, _ . and -.");
+    const why = await unavailable();
+    if (why !== null || dir === null) throw new Error(`The secure store is not available: ${why}`);
+    return dir;
+  };
+
+  return {
+    label,
+    unavailable,
+    set: (account, value) =>
+      serialize(async () => {
+        const bytes = Buffer.byteLength(value, "utf8");
+        if (bytes === 0 || bytes > MAX_SECRET_BYTES) throw new Error(`A secret must be 1 to ${MAX_SECRET_BYTES} bytes.`);
+        const root = await ready(account);
+        const key = await ensureKey(root);
+        const map = await readMap(root, key);
+        map[account] = value;
+        await writeMap(root, key, map);
+      }),
+    get: (account) =>
+      serialize(async () => {
+        const root = await ready(account);
+        if (!fs.existsSync(path.join(root, KEY_FILE))) return null;
+        const key = await ensureKey(root);
+        const map = await readMap(root, key);
+        const value = Object.hasOwn(map, account) ? map[account] : undefined;
+        return typeof value === "string" ? value : null;
+      }),
+    delete: (account) =>
+      serialize(async () => {
+        const root = await ready(account);
+        if (!fs.existsSync(path.join(root, DATA_FILE)) || !fs.existsSync(path.join(root, KEY_FILE))) return;
+        const key = await ensureKey(root);
+        const map = await readMap(root, key);
+        if (!Object.hasOwn(map, account)) return;
+        delete map[account];
+        await writeMap(root, key, map);
+      }),
   };
 }

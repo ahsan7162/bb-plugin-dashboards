@@ -4,6 +4,7 @@
 // from bb's built-in plugins, shaped like theirs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { createPlugin } from "../server";
 import { FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
 import { RATE_LIMIT } from "./run";
 import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, SOURCES_HELP, inside, parseCsv } from "./sources";
@@ -666,5 +667,50 @@ describe("parseCsv", () => {
 
   test("a quote inside an unquoted field is kept as it is", () => {
     expect(rows('size\n12" pizza\n')).toEqual([{ size: '12" pizza' }]);
+  });
+});
+
+describe("cache bounds and dashboard deletion cleanup", () => {
+  test("source_run evicts the least-recently-used fresh entry past maxCached", async () => {
+    const files: FakeFiles = {
+      [`${FOLDER}/a.json`]: '{"n":1}',
+      [`${FOLDER}/b.json`]: '{"n":2}',
+      [`${FOLDER}/c.json`]: '{"n":3}',
+    };
+    const host = await startHost(async () => createPlugin({ maxCached: 2 }), files);
+    const sources = [
+      { name: "a", kind: "file", path: "a.json" },
+      { name: "b", kind: "file", path: "b.json" },
+      { name: "c", kind: "file", path: "c.json" },
+    ];
+    const saved = await host.save({ title: "Cap", program: reading("a", "b", "c"), sources });
+    expect(saved.error, saved.text).toBe(false);
+    const id = saved.id!;
+
+    expect((await host.run({ id, version: 1, source: "a", args: {} })).ok).toBe(true);
+    expect((await host.run({ id, version: 1, source: "b", args: {} })).ok).toBe(true);
+    // Touch "a" so "b" becomes least-recently-used.
+    expect((await host.run({ id, version: 1, source: "a", args: {} })).ok).toBe(true);
+    expect(host.harness.sdk.callsTo("files.read")).toHaveLength(2);
+
+    // Loading "c" exceeds maxCached (2) while all entries are still fresh, evicting "b" (not "a").
+    expect((await host.run({ id, version: 1, source: "c", args: {} })).ok).toBe(true);
+    expect(host.harness.sdk.callsTo("files.read")).toHaveLength(3);
+
+    // "a" is still cached; "b" was evicted and must read from disk again.
+    expect((await host.run({ id, version: 1, source: "a", args: {} })).ok).toBe(true);
+    expect(host.harness.sdk.callsTo("files.read")).toHaveLength(3);
+    expect((await host.run({ id, version: 1, source: "b", args: {} })).ok).toBe(true);
+    expect(host.harness.sdk.callsTo("files.read")).toHaveLength(4);
+  });
+
+  test("deleting a dashboard stops its active file watches", async () => {
+    const calls: { method: string; input: unknown }[] = [];
+    const host = await startHost(load, { [`${FOLDER}/a.json`]: '{"n":1}' }, { callHostRpc: (call) => (calls.push({ method: call.method, input: call.input }), { ok: true }) });
+    const saved = await host.save({ title: "Watched", program: reading("a"), sources: [{ name: "a", kind: "file", path: "a.json" }] });
+    const id = saved.id!;
+    expect(await host.rpc("files_watch", { id, version: 1, view: "view-1" })).toEqual({ ok: true, watching: 1 });
+    expect(await host.rpc("delete", { id })).toEqual({ deleted: true });
+    expect(calls.map((c) => c.method)).toEqual(["watch", "unwatch"]);
   });
 });

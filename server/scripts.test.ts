@@ -27,6 +27,16 @@ const folder = () => {
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
+    // In Linux containers/namespaces without a PID 1 reaper, a SIGKILLed grandchild stays briefly as a zombie ("Z").
+    if (process.platform === "linux") {
+      try {
+        const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+        const state = stat.slice(stat.lastIndexOf(")") + 2).trimStart()[0];
+        if (state === "Z") return false;
+      } catch {
+        return false;
+      }
+    }
     return true;
   } catch {
     return false;

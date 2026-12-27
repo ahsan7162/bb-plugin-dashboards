@@ -23,7 +23,7 @@ import { configSchema, connectionName, createConnections, slotsOf, type Connecti
 import { discover, draftFor } from "./server/discover";
 import { hostPath } from "./server/mcp";
 import { createSourceRun } from "./server/run";
-import { createSecretStore, MAX_SECRET_BYTES, type SecretStore } from "./server/secrets";
+import { createFileSecretStore, createSecretStore, MAX_SECRET_BYTES, type SecretStore } from "./server/secrets";
 import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source } from "./server/sources";
 import { openStore } from "./server/store";
@@ -224,8 +224,45 @@ export const rpcContract = defineRpcContract({
   },
 });
 
-/** For tests: an invented secure-store service, fixture config files, a fixed PATH, short time limits, another platform. */
-export type PluginOptions = { secrets?: SecretStore; claudeConfig?: string; toolPath?: () => Promise<string>; timeouts?: Partial<Timeouts>; platform?: NodeJS.Platform; scriptTimeoutMs?: number };
+/** For tests: an invented secure-store service, fixture config files, a fixed PATH, short time limits, another platform, a secret folder, a small cache cap. */
+export type PluginOptions = {
+  secrets?: SecretStore;
+  secretDir?: string | null;
+  claudeConfig?: string;
+  toolPath?: () => Promise<string>;
+  timeouts?: Partial<Timeouts>;
+  platform?: NodeJS.Platform;
+  scriptTimeoutMs?: number;
+  maxCached?: number;
+};
+
+function pluginFilesDir(bb: BbPluginApi, dbName: string): string | null {
+  const storage = bb.storage as BbPluginApi["storage"] & { experimental_directory?: () => string };
+  if (typeof storage.experimental_directory === "function") return storage.experimental_directory();
+  if (dbName !== "" && dbName !== ":memory:") return path.join(path.dirname(dbName), "files");
+  return null;
+}
+
+/** Switches between the OS secure store (default) and the opt-in encrypted local file store without reloading the plugin. */
+function configurableSecrets(osStore: SecretStore, fileStore: SecretStore, load: Promise<boolean>, onChange: (listener: (local: boolean) => void) => void): SecretStore {
+  let useLocal = false;
+  const ready = load.then((local) => {
+    useLocal = local;
+  });
+  onChange((local) => {
+    useLocal = local;
+  });
+  const active = () => (useLocal ? fileStore : osStore);
+  return {
+    get label() {
+      return active().label;
+    },
+    unavailable: async () => (await ready, active().unavailable()),
+    set: async (account, value) => (await ready, active().set(account, value)),
+    get: async (account) => (await ready, active().get(account)),
+    delete: async (account) => (await ready, active().delete(account)),
+  };
+}
 
 const refuse = (code: "forbidden" | "conflict", message: string) => new experimental_PluginRpcRefusal({ code, message });
 /**
@@ -248,8 +285,22 @@ const failed = (error: string) => ({ ok: false as const, error });
 export function createPlugin(options: PluginOptions = {}) {
   return function plugin(bb: BbPluginApi) {
     const store = openStore(bb);
+    const settings = bb.settings.define({
+      localSecretFile: {
+        type: "boolean",
+        label: "Store secrets in an encrypted local file (for headless Linux without a keyring)",
+        default: false,
+      },
+    });
     // Nothing here touches the secure store or any config file until a request needs it.
-    const secrets = options.secrets ?? createSecretStore();
+    const secrets =
+      options.secrets ??
+      configurableSecrets(
+        createSecretStore({ platform: options.platform }),
+        createFileSecretStore({ dir: options.secretDir !== undefined ? options.secretDir : pluginFilesDir(bb, store.db.name) }),
+        settings.get().then((v) => v.localSecretFile).catch(() => false),
+        (listener) => settings.onChange((next) => listener(next.localSecretFile)),
+      );
     const connections = createConnections({ db: store.db, secrets, toolPath: options.toolPath ?? hostPath, timeouts: options.timeouts });
     /** A script source of the latest version, or why there is none. */
     const latestScript = (id: string, source: string) => {
@@ -264,7 +315,7 @@ export function createPlugin(options: PluginOptions = {}) {
       return connections.closeAll();
     });
     registerTools(bb, store, connections, scripts);
-    const sourceRun = createSourceRun(bb, store, connections, scripts);
+    const sourceRun = createSourceRun(bb, store, connections, scripts, options.maxCached);
     const watches = createWatches(bb, store, sourceRun.invalidate);
     bb.onDispose(() => watches.dispose());
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
@@ -283,6 +334,8 @@ export function createPlugin(options: PluginOptions = {}) {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known
         if (!removed.ok) throw refuse("conflict", `${removed.error} The dashboard is kept so that its script secrets can be removed later.`);
         scripts.stopRuns(id); // its approvals go with it, and so does a run in progress
+        sourceRun.forget(id);
+        await watches.forget(id);
         return { deleted: store.delete(id) };
       },
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
@@ -329,7 +382,10 @@ export function createPlugin(options: PluginOptions = {}) {
         if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
         return scripts.setSecret(id, name, value);
       },
-      connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
+      connections_list: async () => {
+        const unavailable = await secrets.unavailable();
+        return { store: { label: secrets.label, unavailable }, connections: connections.list().map(view) };
+      },
       connection_add: (input) => connections.add(input),
       connection_edit: ({ id, config }) => connections.edit(id, config),
       connection_secret: ({ id, slot, value }) => connections.setSecret(id, slot, value),

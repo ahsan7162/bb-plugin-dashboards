@@ -71,7 +71,7 @@ export function ConnectionsSection() {
       </p>
       {data.store.unavailable && (
         <p role="status" className="rounded-md border border-border bg-muted px-2 py-1 text-xs">
-          The secure store is not available on this machine: {data.store.unavailable} Connections that need a token or other secret cannot be added here.
+          The secure store is not available on this machine: {data.store.unavailable} Connections that need a token or other secret cannot be added here. On headless Linux servers without a keyring, you can enable "Store secrets in an encrypted local file" in Settings → Installed plugins → bb Dashboards.
         </p>
       )}
       {error && <p role="alert" className="text-destructive">{error}</p>}

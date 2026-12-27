@@ -93,7 +93,7 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
       for (const stop of unsubscribe) stop();
     },
 
-    /** Stops one view's watches. */
+    /** Stops one view's watches, and clears ping state when no view of that dashboard remains. */
     async unwatch(id: string, view: string): Promise<void> {
       await Promise.all(
         ROOTS.map(async (root) => {
@@ -104,6 +104,19 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
           await host.call("unwatch", { key }, { hostId: watch.hostId, timeoutMs: 10_000 }).catch(() => {}); // its lease ends it anyway
         }),
       );
+      if (![...active.values()].some((w) => w.id === id) && pings.get(id)?.timer === undefined) pings.delete(id);
+    },
+
+    /** Stops every watch and pending ping of a deleted dashboard. */
+    async forget(id: string): Promise<void> {
+      const ping = pings.get(id);
+      if (ping !== undefined) {
+        clearTimeout(ping.timer);
+        pings.delete(id);
+      }
+      const owned = [...active.entries()].filter(([, w]) => w.id === id);
+      for (const [key] of owned) active.delete(key);
+      await Promise.all(owned.map(([key, watch]) => host.call("unwatch", { key }, { hostId: watch.hostId, timeoutMs: 10_000 }).catch(() => {})));
     },
   };
 }

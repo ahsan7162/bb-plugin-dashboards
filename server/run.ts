@@ -17,20 +17,29 @@ import type { Store } from "./store";
 
 /** Real runs (not cache answers) allowed per dashboard and source in one window. */
 export const RATE_LIMIT = { runs: 20, windowMs: 60_000 };
-const MAX_CACHED = 200;
+export const MAX_CACHED = 200;
 
 export type RunAnswer = { ok: true; data: unknown; fetchedAt: number } | { ok: false; error: string };
 export type RunInput = { id: string; version: number; source: string; args: Record<string, unknown> };
 
 const fail = (error: string): RunAnswer => ({ ok: false, error });
 
-export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, connections: Pick<Connections, "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "run">) {
+export function createSourceRun(
+  bb: Pick<BbPluginApi, "sdk">,
+  store: Store,
+  connections: Pick<Connections, "call" | "fetchApi">,
+  scripts: Pick<Scripts, "isApproved" | "run">,
+  maxCached = MAX_CACHED,
+) {
   const cache = new Map<string, { at: number; floor: number; answer: Promise<RunAnswer>; id: string; source: string }>();
   const runs = new Map<string, number[]>();
   const running = new Set<string>(); // script sources with a run in progress
 
   /** Null when another real run may start now (and counts it), otherwise why not. */
   function limited(key: string, now: number): string | null {
+    if (runs.size >= maxCached) {
+      for (const [k, times] of runs) if (times.every((t) => now - t >= RATE_LIMIT.windowMs)) runs.delete(k);
+    }
     const recent = (runs.get(key) ?? []).filter((t) => now - t < RATE_LIMIT.windowMs);
     if (recent.length >= RATE_LIMIT.runs) {
       runs.set(key, recent);
@@ -45,7 +54,13 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     for (const [key, entry] of cache) if (entry.id === id && sources.includes(entry.source)) cache.delete(key);
   };
 
-  return Object.assign(sourceRun, { invalidate });
+  /** Drops every cached answer and rate-limit record of a deleted dashboard. */
+  const forget = (id: string) => {
+    for (const [key, entry] of cache) if (entry.id === id) cache.delete(key);
+    for (const key of runs.keys()) if (key.startsWith(`${id}\0`)) runs.delete(key);
+  };
+
+  return Object.assign(sourceRun, { invalidate, forget });
   async function sourceRun({ id, version, source, args }: RunInput): Promise<RunAnswer> {
     const dashboard = store.get(id, version);
     if (dashboard === null) return fail(`There is no version ${version} of dashboard ${id}.`);
@@ -68,7 +83,11 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     // The declaration is part of the key: another version's "orders" may read another file.
     const key = JSON.stringify([id, declared, parsed.data]);
     const hit = cache.get(key);
-    if (hit !== undefined && now - hit.at < hit.floor) return hit.answer;
+    if (hit !== undefined && now - hit.at < hit.floor) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit.answer;
+    }
     const sourceKey = `${id}\0${source}`;
     if (declared.kind === "script" && running.has(sourceKey)) return fail(`The script "${source}" is still running; it runs one at a time. It runs again on the next refresh.`);
     const tooOften = limited(sourceKey, now);
@@ -105,7 +124,14 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
       void work.finally(() => running.delete(sourceKey));
     }
     const answer = work.then((r): RunAnswer => (r.ok ? { ok: true, data: r.data, fetchedAt: Date.now() } : r));
-    if (cache.size >= MAX_CACHED) for (const [k, v] of cache) if (now - v.at >= v.floor) cache.delete(k);
+    if (cache.size >= maxCached) {
+      for (const [k, v] of cache) if (now - v.at >= v.floor) cache.delete(k);
+      while (cache.size >= maxCached) {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) break;
+        cache.delete(oldest);
+      }
+    }
     const entry = { at: now, floor, answer, id, source };
     cache.set(key, entry); // in flight too, so two panels asking at once share one run
     void answer.then((r) => {

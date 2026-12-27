@@ -6,10 +6,15 @@
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import fs, { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createPlugin } from "../server";
 import { clearTestService } from "../test/host";
-import { createSecretStore, MAX_SECRET_BYTES } from "./secrets";
+import { createFileSecretStore, createSecretStore, MAX_SECRET_BYTES } from "./secrets";
 
 const SERVICE = "bb-dashboards-test-secrets";
 const ID = "0123456789ab";
@@ -91,6 +96,7 @@ describe.runIf(process.platform === "darwin")("macOS Keychain, for real, under a
 
 describe("macOS backend, watched", () => {
   test("a refused write reports a fixed sentence, never security's output, and removes what may be left", async () => {
+    vi.spyOn(fs, "existsSync").mockReturnValue(true);
     const store = createSecretStore({ service: SERVICE, platform: "darwin" });
     const secret = invented();
     const spawns = watchSpawns((call) => (call.args[0] === "-i" ? { code: 1, stderr: `security: unknown command "${b64(secret).slice(4)}"` } : { code: 0 }));
@@ -101,6 +107,7 @@ describe("macOS backend, watched", () => {
   });
 
   test("names that could break security -i's command line are refused before anything runs", async () => {
+    vi.spyOn(fs, "existsSync").mockReturnValue(true);
     const spawns = watchSpawns(() => ({ code: 0 }));
     const store = createSecretStore({ service: SERVICE, platform: "darwin" });
     await expect(store.set("x -w leaked", "v")).rejects.toThrow(/account name/);
@@ -187,6 +194,105 @@ describe("Linux backend (watched only: unverified on a real system)", () => {
     expect(await store.unavailable()).toBe(why);
     await expect(store.set(`${ID}.token`, "x")).rejects.toThrow(`The secure store is not available: ${why}`);
     await expect(store.get(`${ID}.token`)).rejects.toThrow("not available");
+  });
+
+  test("a failed probe is not cached forever: when a keyring becomes available later, the next check succeeds", async () => {
+    let unlocked = false;
+    watchSpawns((call) => {
+      if (!unlocked) return { code: 1, stderr: "Cannot autolaunch D-Bus without X11 $DISPLAY" };
+      if (call.args[0] === "lookup") return { code: 1 };
+      return { code: 0 };
+    });
+    const store = createSecretStore({ service: SERVICE, platform: "linux" });
+    expect(await store.unavailable()).toBe("No Secret Service keyring answered (for example GNOME Keyring or KWallet).");
+    unlocked = true;
+    expect(await store.unavailable()).toBeNull();
+  });
+});
+
+describe("encrypted local file store (opt-in for headless Linux)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bb-dashboards-file-secrets-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("set, read back, reopen, delete; encrypted at rest with 0700/0600 modes and safe under concurrent writes", async () => {
+    const storeDir = join(dir, "roundtrip");
+    const store = createFileSecretStore({ dir: storeDir, service: SERVICE });
+    expect(store.label).toBe("an encrypted local file");
+    expect(await store.unavailable()).toBeNull();
+
+    const secret = invented();
+    const unicode = `ünïcødé 🔑 ${randomUUID()}`;
+    const longest = "é".repeat(MAX_SECRET_BYTES / 2);
+
+    await Promise.all([store.set(`${ID}.token`, secret), store.set(`${ID}.unicode`, unicode), store.set(`${ID}.longest`, longest)]);
+    await expect(store.set(`${ID}.too-long`, `${longest}x`)).rejects.toThrow(`A secret must be 1 to ${MAX_SECRET_BYTES} bytes.`);
+    await expect(store.set("bad name", "x")).rejects.toThrow(/account name/);
+
+    // Reopen from disk to confirm persistence and inspect permissions & ciphertext.
+    const reopened = createFileSecretStore({ dir: storeDir, service: SERVICE });
+    expect(await reopened.get(`${ID}.token`)).toBe(secret);
+    expect(await reopened.get(`${ID}.unicode`)).toBe(unicode);
+    expect(await reopened.get(`${ID}.longest`)).toBe(longest);
+    expect(await reopened.get(`${ID}.missing`)).toBeNull();
+
+    const raw = readFileSync(join(storeDir, "secrets.enc"), "utf8");
+    for (const value of [secret, unicode, longest]) for (const form of forms(value)) expect(raw).not.toContain(form);
+    if (process.platform !== "win32") {
+      expect(statSync(storeDir).mode & 0o777).toBe(0o700);
+      expect(statSync(join(storeDir, "secrets.key")).mode & 0o777).toBe(0o600);
+      expect(statSync(join(storeDir, "secrets.enc")).mode & 0o777).toBe(0o600);
+    }
+
+    await reopened.delete(`${ID}.token`);
+    expect(await reopened.get(`${ID}.token`)).toBeNull();
+    await reopened.delete(`${ID}.token`); // idempotent
+  });
+
+  test("tampered ciphertext or wrong service AAD fails decryption with a fixed sentence", async () => {
+    const storeDir = join(dir, "tamper");
+    const store = createFileSecretStore({ dir: storeDir, service: SERVICE });
+    const secret = invented();
+    await store.set(`${ID}.token`, secret);
+
+    const wrongService = createFileSecretStore({ dir: storeDir, service: `${SERVICE}-other` });
+    await expect(wrongService.get(`${ID}.token`)).rejects.toThrow("Could not decrypt secrets from an encrypted local file.");
+
+    const encPath = join(storeDir, "secrets.enc");
+    const parsed = JSON.parse(readFileSync(encPath, "utf8")) as { v: number; iv: string; tag: string; data: string };
+    const flipped = Buffer.from(parsed.data, "base64");
+    flipped[0] = flipped[0]! ^ 0xff;
+    writeFileSync(encPath, JSON.stringify({ ...parsed, data: flipped.toString("base64") }));
+    const err = await store.get(`${ID}.token`).catch((e: Error) => e.message);
+    expect(err).toBe("Could not decrypt secrets from an encrypted local file.");
+    expect(err).not.toContain(secret);
+  });
+
+  test("missing directory reports unavailable; plugin uses local file store only when localSecretFile setting is enabled", async () => {
+    const missing = createFileSecretStore({ dir: null, service: SERVICE });
+    expect(await missing.unavailable()).toContain("not available");
+
+    // Default (localSecretFile: false): fails closed on Linux without secret-tool.
+    watchSpawns(() => ({ missing: true }));
+    const storeDir = join(dir, "plugin-opt-in");
+    const off = createFakePluginHost({ pluginId: "dashboards", agentSkillIds: ["dashboards"] });
+    createPlugin({ platform: "linux", secretDir: storeDir })(off.bb);
+    const offList = (await off.harness.behavior.callRpc("connections_list", null)) as { store: { label: string; unavailable: string | null } };
+    expect(offList.store.label).toBe("the Secret Service keyring");
+    expect(offList.store.unavailable).toContain("secret-tool");
+    await off.harness.lifecycle.dispose();
+
+    // Opt-in (localSecretFile: true): uses the encrypted local file store without touching secret-tool.
+    const on = createFakePluginHost({ pluginId: "dashboards", agentSkillIds: ["dashboards"], settings: { localSecretFile: true } });
+    createPlugin({ platform: "linux", secretDir: storeDir })(on.bb);
+    const onList = (await on.harness.behavior.callRpc("connections_list", null)) as { store: { label: string; unavailable: string | null } };
+    expect(onList.store).toEqual({ label: "an encrypted local file", unavailable: null });
+    const added = (await on.harness.behavior.callRpc("connection_add", {
+      name: "headless-api",
+      config: { kind: "api", url: "https://api.example.com", secretHeaders: [] },
+      secrets: { token: invented() },
+    })) as { ok: boolean; id?: string };
+    expect(added.ok).toBe(true);
+    await on.harness.lifecycle.dispose();
   });
 });
 
