@@ -1,0 +1,10 @@
+{
+  "name": "lucide-react",
+  "version": "0.562.0-stub",
+  "private": true,
+  "description": "lucide-react for OpenUI's react-components, without its map of one file per icon. Dashboards never draws an icon through that map, but bb plugin build writes a file for each of its 4,000 entries. The plugin's own icons come from the real package.",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "index.cjs",
+  "module": "index.mjs"
+}

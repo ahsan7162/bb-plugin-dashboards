@@ -306,7 +306,7 @@ npm run generate    # rewrite server/generated.ts and skills/dashboards/SKILL.md
 ```
 
 - **Install scripts are off** (`.npmrc`), because `@openuidev/lang-core`'s install script reports usage over the network. `npm run setup` rebuilds only `better-sqlite3`, which the tests need.
-- **The katex stand-in.** OpenUI's components depend on the `katex` math renderer, whose CSS names 60 font files `bb plugin build` cannot load. Dashboards never draw math, so an npm override replaces it with an empty package in `stubs/katex`.
+- **The katex stand-in.** OpenUI's components depend on the `katex` math renderer, whose CSS names 60 font files `bb plugin build` cannot load. Dashboards never draw math, so an npm override replaces it with an empty package in `stubs/katex`. Two more leave out OpenUI's 4,000 files of icons and code colours, which dashboards never use either.
 - **The generator** builds the agent's guide, topics and the save check's schema from the component library, so they cannot drift apart; a test fails while they are stale.
 
 More in [docs/development.md](docs/development.md) and [docs/architecture.md](docs/architecture.md).

@@ -16,6 +16,13 @@ test("app bundle", () => {
   expect(app).not.toMatch(/notifications\/initialized|modelcontextprotocol/);
 });
 
+test("app chunks: only what a dashboard can load, not a file per icon or code language", () => {
+  // OpenUI's react-components brings those; stubs/ and package.json's overrides leave them out. Without them it is over 4,000.
+  const { chunks, entryChunks } = JSON.parse(read("app.meta.json")) as { chunks: string[]; entryChunks: string[] };
+  expect(chunks.length).toBeLessThan(20);
+  expect(entryChunks.length).toBeLessThan(5);
+});
+
 test("server bundle", () => {
   const server = read("server.js");
   expect(server).not.toMatch(/from\s*"react|require\("react/);

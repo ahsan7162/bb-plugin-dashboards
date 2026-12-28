@@ -1,0 +1,9 @@
+{
+  "name": "react-syntax-highlighter",
+  "version": "16.1.1-stub",
+  "private": true,
+  "description": "Stand-in without colours for react-syntax-highlighter. OpenUI's react-components loads it for code blocks, which dashboards never draw, but bb plugin build writes a file for each of its 800 languages.",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "index.cjs"
+}

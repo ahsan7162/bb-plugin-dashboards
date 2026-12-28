@@ -42,7 +42,11 @@
     "zustand": "4.5.7"
   },
   "overrides": {
-    "katex": "file:./stubs/katex"
+    "katex": "file:./stubs/katex",
+    "@openuidev/react-components": {
+      "lucide-react": "file:../../../stubs/lucide-react",
+      "react-syntax-highlighter": "file:../../../stubs/react-syntax-highlighter"
+    }
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "5.3.1",

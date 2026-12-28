@@ -39,6 +39,15 @@ OpenUI's React components depend on `katex`, a math renderer. Its CSS names 60 f
 
 Installing through git or a marketplace with this override has not been tested yet.
 
+## The icon and code colouring stand-ins
+
+The same package can draw any icon by name and colour code in any language. Dashboards use neither: their icons are the fixed list in `ui/components/icons.tsx`, and bb draws their Markdown. But `bb plugin build` writes a file for everything a package could load, over 4,000 of them, and bb fetches all of a plugin's files when it starts. So two more stand-ins leave them out:
+
+- `stubs/lucide-react/` is the real `lucide-react`, without its map of one file per icon. Only `@openuidev/react-components` gets it; the plugin's own icons come from the real package.
+- `stubs/react-syntax-highlighter/` shows code without colours.
+- Their paths in `package.json` start with `../../../` because npm reads them from the folder of the package that asks. With `./stubs/…` the link points nowhere, and the build goes back to the 4,000 files without an error.
+- `build.test.ts` checks how many files the build writes.
+
 ## Tests
 
 Tests use Vitest. They live beside the code (`server/*.test.ts`, `ui/*.test.tsx`, `ui/components/*.test.tsx`, `scripts/generate.test.ts`) and in `build.test.ts` at the root. `spikes/` is not tested.
