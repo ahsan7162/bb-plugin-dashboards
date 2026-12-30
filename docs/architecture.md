@@ -57,6 +57,8 @@ RPC functions (26): `read`, `card`, `list`, `rename`, `favourite`, `duplicate`, 
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
 | `ui/components/` | The plugin's 59 components, its Card with a look, and their styles. |
 | `ui/gallery.tsx` | The Dashboards page and its Connections section switch. |
+| `ui/numbers.ts`, `ui/picture.ts` | A card's numbers as a table and as CSV, and the card as a PNG; `ui/components/cardtools.tsx` offers them. |
+| `ui/changes.ts` | What one version changed from another, in words. |
 | `ui/starters.ts` | The prompts to start from, on that page. |
 | `ui/connections.tsx` | The Connections section. |
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |

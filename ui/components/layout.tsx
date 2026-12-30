@@ -7,6 +7,7 @@ import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { CARD_LOOKS } from "../../shared";
 import { list, text } from "./bound";
+import { CardTools } from "./cardtools";
 
 const Base = dashboard.components.Card!;
 
@@ -38,14 +39,14 @@ export const Card = defineComponent({
   description: `${Base.description} look styles this card (topic layout).`,
   component: (render: ComponentRenderProps) => {
     const look = render.props.look as string | undefined;
-    if (!look) return <Base.component {...render} />;
     const content = render.props.content;
-    // Only the content gets the marker; the header's controls go through renderNode as they were.
+    // Only the content gets the marker and the tools; the header's controls go through renderNode as they were.
     const renderNode: ComponentRenderProps["renderNode"] = (node) =>
       node === content ? (
         <>
-          <span className="bbd-look" data-look={look} hidden />
+          {look && <span className="bbd-look" data-look={look} hidden />}
           {render.renderNode(node)}
+          <CardTools title={text(render.props.title) || "this card"} content={content} />
         </>
       ) : (
         render.renderNode(node)

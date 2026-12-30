@@ -12,6 +12,7 @@ A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and
 - Keeps its versions. "Add a chart by region" or "make it dark green" saves the next version, and the open panel redraws. The newest 100 can be viewed and restored.
 - Responds to filters, tabs, search, toggles, sliders and drill-down at once, with no model call.
 - Loads live data from files, git, the pull request, MCP connections and approved scripts, and refreshes it without the agent.
+- Shows the numbers behind any chart, saves them as CSV, and copies a card as a picture.
 - Lists every dashboard on a Dashboards page, so you can reopen one without finding its thread.
 - Stays read-only by design: a dashboard has no way to write, and a script source runs only after you read and approve it.
 

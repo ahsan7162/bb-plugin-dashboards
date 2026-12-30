@@ -125,6 +125,12 @@ This page collects every known limit of bb Dashboards and every part that has no
 - Only the dashboard's visible tab and drawer are in it, as shown. Styles from another origin, which the page cannot read, are left out.
 - It was not tried in the real app: the download goes through bb's own download path, which the tests only stub.
 
+## Numbers, CSV and pictures
+
+- A card's numbers are its first chart's or table's lists. A card with several charts gives only the first; a RecordList, a Board or a Frame gives none.
+- The numbers view draws the first 200 rows; the CSV file has them all. In the file, text that a spreadsheet could run as a formula gets a leading `'`.
+- A picture uses the system's fonts, not a dashboard's bundled typeface, and leaves a Frame out. It was checked in Chromium, which bb Desktop is; other browsers may refuse to make one.
+
 ## The Dashboards page
 
 - The page asks bb for thread titles 200 at a time, all at once. When one of those lookups fails, its rows show "its thread no longer exists" instead of a link.

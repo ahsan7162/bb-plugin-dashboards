@@ -349,6 +349,8 @@ describe("versions", () => {
     fireEvent.click(slot.getByRole("button", { name: "What changed" }));
     const changes = await slot.findByRole("region", { name: "What version 2 changed" });
     expect(await within(changes).findByText("Version 2 against version 1")).toBeTruthy();
+    expect(changes.textContent).toMatch(/Added: card "Version two" in "Orders"/); // in words first; the lines are under a fold
+    expect(changes.textContent).toMatch(/Taken out: card "Today" in "Orders"/);
     const lines = within(changes).getByLabelText("Changed statements").textContent!;
     expect(lines).toContain(`- main = Section("Orders", [Row([Card("Today"`);
     expect(lines).toContain(`+ ${card2("Version two")}`);
@@ -369,6 +371,21 @@ describe("versions", () => {
     await slot.findByText("Today");
     fireEvent.click(slot.getByRole("button", { name: "Export" }));
     expect(await slot.findByText("Saved a static copy of this version as a web page.")).toBeTruthy();
+  });
+
+  test("a card shows the numbers behind it, saves them as CSV, and Escape closes them", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Corner shop sales", program: `root = Dashboard([main])\nmain = Section("Orders", [Row([Card("By channel", [Bars(["Web", "Shop"], [Series("Orders", [31, 12])])], "half"), Card("Today", [Stat(7, "number")], "half")])])` });
+    const slot = renderSlot(tab, tabProps(id!), { rpc });
+    fireEvent.click(await slot.findByRole("button", { name: "Show the numbers of By channel" }));
+    const numbers = slot.getByRole("region", { name: "Numbers of By channel" });
+    expect(Array.from(numbers.querySelectorAll("tr"), (row) => row.textContent)).toEqual(["LabelOrders", "Web31", "Shop12"]);
+    fireEvent.keyDown(numbers, { key: "Escape" });
+    expect(slot.queryByRole("region", { name: "Numbers of By channel" })).toBeNull();
+    fireEvent.click(slot.getByRole("button", { name: "Save the numbers of By channel as CSV" }));
+    expect(await slot.findByText("Saved")).toBeTruthy();
+    expect(slot.queryByRole("button", { name: "Show the numbers of Today" })).toBeNull(); // one number: nothing to list
+    expect(slot.getByRole("button", { name: "Copy Today as a picture" })).toBeTruthy();
   });
 
   test("Restore this version saves the old one as the latest, and the view follows it", async () => {

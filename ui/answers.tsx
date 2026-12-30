@@ -67,7 +67,7 @@ export function readsOf(value: unknown, known: Known, found: string[] = []): str
 }
 
 /** Every part an expression can give, each with the queries that decide whether it shows. */
-function partsIn(value: unknown, known: Known, by: string[] = []): Written[] {
+export function partsIn(value: unknown, known: Known, by: string[] = []): Written[] {
   if (Array.isArray(value)) return value.flatMap((v) => partsIn(v, known, by));
   if (!isObject(value)) return [];
   if (isElement(value)) return [{ name: value.typeName, props: value.props, chosenBy: by }];

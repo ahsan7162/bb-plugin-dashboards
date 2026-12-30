@@ -38,6 +38,7 @@ import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
 import { DASHBOARDS_PAGE } from "./places";
+import { changesBetween } from "./changes";
 import { Skeleton } from "./skeleton";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
@@ -656,6 +657,7 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
   const box = "mb-2 space-y-1 rounded-md border border-border px-2 py-1 text-xs text-foreground";
   if (old === undefined) return <p className={box}>Comparing with version {before}…</p>;
   if (typeof old === "string" || old === null) return <p className={box} role="status">Could not compare: {old}</p>;
+  const words = changesBetween(old.program, shown.program);
   const lines = lineDiff(old.program, shown.program).flatMap((l, i) => (l.kind === " " ? [] : [{ ...l, key: i }]));
   const names = (d: Dashboard) => d.sources.map((s) => s.name);
   const added = names(shown).filter((n) => !names(old).includes(n));
@@ -667,11 +669,22 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
         Version {shown.version} against version {before}
       </p>
       {lines.length === 0 && !theme && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
+      {(["added", "removed", "changed"] as const).map(
+        (kind) =>
+          words[kind].length > 0 && (
+            <p key={kind}>
+              <span className="font-medium">{kind === "added" ? "Added" : kind === "removed" ? "Taken out" : "Changed"}:</span> {words[kind].slice(0, 12).join(", ")}
+              {words[kind].length > 12 && ` and ${words[kind].length - 12} more`}
+            </p>
+          ),
+      )}
       {theme && <p>The theme changed.</p>}
       {added.length > 0 && <p>New sources: <span className="font-mono">{added.join(", ")}</span></p>}
       {removed.length > 0 && <p>Sources taken out: <span className="font-mono">{removed.join(", ")}</span></p>}
       {lines.length > 0 && (
-        <pre aria-label="Changed statements" className="max-h-64 overflow-auto rounded-md border border-border p-2 font-mono">
+        <details>
+        <summary className="cursor-pointer text-muted-foreground">The program's changed lines</summary>
+        <pre aria-label="Changed statements" className="mt-1 max-h-64 overflow-auto rounded-md border border-border p-2 font-mono">
           {lines.map((l) => (
             <div key={l.key} className={l.kind === "+" ? "text-[var(--success)]" : "text-[var(--destructive-text)]"}>
               {l.kind === "+" ? "+ " : "- "}
@@ -679,6 +692,7 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
             </div>
           ))}
         </pre>
+        </details>
       )}
     </section>
   );

@@ -10,7 +10,7 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp"
 const isData = (value: string | null) => value === null || value.trim().toLowerCase().startsWith("data:");
 
 /** The page's own style rules, without fonts, imports or anything that loads from a remote address. */
-function styles(doc: Document): string {
+export function styles(doc: Document): string {
   const rules: string[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
     try {
@@ -33,15 +33,15 @@ function variables(el: HTMLElement, doc: Document): string {
   return names.map((name) => `${name}: ${computed.getPropertyValue(name).replace(REMOTE_URL, "none")};`).join(" ");
 }
 
-/** The whole page, as text: `view` copied with its styles under `heading` and a `note` line. */
-export function snapshotHtml(view: HTMLElement, heading: string, note: string, doc: Document = document): string {
+/** A copy of `view` that holds nothing that runs or loads, with the variables it sees written onto it. */
+export function cleaned(view: HTMLElement, doc: Document = document): HTMLElement {
   const copy = view.cloneNode(true) as HTMLElement;
   for (const frame of Array.from(copy.querySelectorAll("iframe, object, embed"))) {
     const p = doc.createElement("p");
     p.textContent = "[Free content (a Frame) is not included in a snapshot.]";
     frame.replaceWith(p);
   }
-  for (const el of Array.from(copy.querySelectorAll("script, link, base, meta, video, audio, source"))) el.remove();
+  for (const el of Array.from(copy.querySelectorAll("script, link, base, meta, video, audio, source, .bbd-tools"))) el.remove();
   for (const el of Array.from(copy.querySelectorAll("*"))) {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
@@ -51,6 +51,12 @@ export function snapshotHtml(view: HTMLElement, heading: string, note: string, d
     }
   }
   copy.setAttribute("style", [copy.getAttribute("style"), variables(view, doc)].filter(Boolean).join("; "));
+  return copy;
+}
+
+/** The whole page, as text: `view` copied with its styles under `heading` and a `note` line. */
+export function snapshotHtml(view: HTMLElement, heading: string, note: string, doc: Document = document): string {
+  const copy = cleaned(view, doc);
   const html = doc.documentElement;
   const htmlClass = html.getAttribute("class") ?? "";
   const htmlStyle = (html.getAttribute("style") ?? "").replace(REMOTE_URL, "none");
@@ -66,5 +72,6 @@ export function snapshotHtml(view: HTMLElement, heading: string, note: string, d
   ].join("\n");
 }
 
-/** A file name from the title: letters, digits and dashes. */
-export const fileName = (title: string, version: number) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "dashboard"}-v${version}.html`;
+/** A title as part of a file name: letters, digits and dashes. */
+export const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "dashboard";
+export const fileName = (title: string, version: number) => `${slug(title)}-v${version}.html`;
