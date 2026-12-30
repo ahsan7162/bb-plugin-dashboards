@@ -7,12 +7,12 @@ import { expect, test } from "vitest";
 const read = (file: string) => readFileSync(new URL(`./dist/${file}`, import.meta.url), "utf8");
 
 const meta = () => JSON.parse(read("app.meta.json")) as { chunks: string[]; entryChunks: string[]; runtimeSlots: string[]; chunkRuntimeSlots: string[] };
-/** What bb loads when it starts, for everyone: app.js and the chunks it imports. */
+/** What bb runs when it starts, for everyone: app.js and the chunks it imports. It downloads the other chunks after that, without running them. */
 const atStart = () => ["app.js", ...meta().entryChunks].map(read).join("\n");
 /** The chunk that draws a dashboard, loaded when one is shown. */
 const panel = () => meta().chunks.map(read).find((chunk) => chunk.includes("Try fetching the data again"))!;
 
-test("what bb loads at startup is the card and the slots, not what draws a dashboard", () => {
+test("what bb runs at startup is the card and the slots, not what draws a dashboard", () => {
   expect(atStart().length).toBeLessThan(40_000); // it was 1.35 MB
   expect(atStart()).not.toContain("Try fetching the data again");
   expect(meta().entryChunks.length).toBeLessThan(5);

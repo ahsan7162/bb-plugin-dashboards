@@ -296,6 +296,7 @@ export function createPlugin(options: PluginOptions = {}) {
     const emptyTrash = () => {
       for (const d of store.trashed()) if (d.deletedAt < Date.now() - TRASH_DAYS * 86_400_000) store.delete(d.id);
     };
+    emptyTrash(); // on every start too, so the page need not be opened for it
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
     const projectConfig = (dir: string | null) => (dir === null ? null : path.join(dir, ".mcp.json"));
     bb.rpc.register(rpcContract, userOnly({

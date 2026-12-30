@@ -48,7 +48,7 @@ RPC functions (26): `read`, `card`, `list`, `rename`, `favourite`, `duplicate`, 
 
 | File | What it does |
 | --- | --- |
-| `app.tsx` | Registers the three surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, and the Dashboards page. bb loads it at startup, so it holds only these and the card (about 16 KB); what draws a dashboard loads when one is shown, or while bb is idle once a card is on screen. |
+| `app.tsx` | Registers the three surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, and the Dashboards page. bb runs it at startup, so it holds only these and the card (about 16 KB). What draws a dashboard is in files of its own: bb downloads them in the background right after startup, and they run when a dashboard is first shown, or while bb is idle once a card is on screen. |
 | `ui/places.ts` | The tab's and the page's names, and how their code loads. |
 | `ui/card.tsx` | The card in a reply: the dashboard's title and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |

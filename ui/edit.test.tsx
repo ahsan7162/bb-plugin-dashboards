@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
 import { FOLDER, TEST_PATH, memorySecrets, startHost } from "../test/host";
-import { POPOVER, QUOTE_CAP, REQUEST_CAP, editable, placePopover } from "./edit";
+import { POPOVER, QUOTE_CAP, REQUEST_CAP, changeMessage, editable, placePopover } from "./edit";
 import { CONTROL, ICON_CONTROL } from "./colours";
 import { DashboardsPage } from "./gallery";
 import { library } from "./library";
@@ -632,6 +632,14 @@ describe("several changes in one message", () => {
     expect(text).toContain("Make all 3 with one dashboard_save patch; leave the rest unchanged.");
     await waitFor(() => expect(editButton(slot).getAttribute("aria-pressed")).toBe("false"));
     expect(slot.queryByRole("region", { name: "Changes to send" })).toBeNull();
+  });
+
+  test("a change that waited while a new version was saved tells the agent to read the program again", () => {
+    const draft = (version: number) => ({ key: "k", version, kind: "Card", target: 'Card "A"', within: [], place: { statement: "a", source: "a = Card()", inline: false }, request: "Do it" });
+    const dashboard = { id: "0123456789ab", title: "Shop", version: 3 };
+    expect(changeMessage({ dashboard, drafts: [draft(3)] })).not.toContain("dashboard_get");
+    expect(changeMessage({ dashboard, drafts: [draft(2)] })).toContain("read the current program with dashboard_get first");
+    expect(changeMessage({ dashboard, drafts: [draft(3), draft(2)] })).toContain("read the current program with dashboard_get first");
   });
 
   test("leaving Edit mode keeps what was written; a change can be taken out; one alone reads as a single request", async () => {

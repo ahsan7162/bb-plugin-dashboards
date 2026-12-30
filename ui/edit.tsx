@@ -297,7 +297,7 @@ function fenced(body: string, info: string): string {
 }
 
 /** One change the user asked for: what they picked, where it is in the program, and what should happen to it. */
-export type Draft = { key: string; kind: string; target: string; within: string[]; place: Place; request: string };
+export type Draft = { key: string; version: number; kind: string; target: string; within: string[]; place: Place; request: string };
 /** Changes one message may hold. */
 export const MAX_DRAFTS = 10;
 
@@ -322,7 +322,9 @@ const requestLines = (request: string) => ["Requested change:", fenced(request.t
  * source and the request. A statement several of them are in is quoted once.
  */
 export function changeMessage({ dashboard, drafts }: { dashboard: { id: string; title: string; version: number }; drafts: readonly Draft[] }): string {
-  const about = `dashboard ${JSON.stringify(oneLine(dashboard.title, 200))} (id ${dashboard.id}), version ${dashboard.version}.`;
+  // A change can wait while someone saves: then what it quotes is not the program any more.
+  const old = drafts.some((d) => d.version !== dashboard.version);
+  const about = `dashboard ${JSON.stringify(oneLine(dashboard.title, 200))} (id ${dashboard.id}), version ${dashboard.version}.${old ? " It changed since some of this was written: read the current program with dashboard_get first; the sources quoted here may be older." : ""}`;
   const [only, second] = drafts;
   if (only !== undefined && second === undefined) {
     return [
@@ -552,7 +554,7 @@ export function EditLayer(props: {
     if (!part || request === "") return [];
     const chain = chainOf(parts, part.id).filter(selectable);
     const key = `${Date.now()}-${drafts.length}`;
-    return [{ key, kind: part.type, target: nameOf(part), within: chain.slice(0, -1).map(nameOf), place: placeOf(parts, part.id, props.dashboard.program), request }];
+    return [{ key, version: props.dashboard.version, kind: part.type, target: nameOf(part), within: chain.slice(0, -1).map(nameOf), place: placeOf(parts, part.id, props.dashboard.program), request }];
   };
   const add = () => {
     setDrafts([...drafts, ...draft()]);

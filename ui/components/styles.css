@@ -2426,14 +2426,15 @@
   min-height: auto;
 }
 
-/* What a card offers on hover or focus (cardtools.tsx): over its bottom right corner, out of the layout. */
+/* What a card offers on hover or focus (cardtools.tsx): on its top edge, half outside, so it never lies over the
+   card's own controls, its refresh spinner or a table's pager. Out of the layout. */
 .bbd-tools {
   display: contents;
 }
 .bbd-tool-row {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  top: -16px;
+  right: 12px;
   z-index: 3;
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
 // bb-plugin-dashboards frontend: the card in replies, the dashboard's side-panel tab and the Dashboards page.
-// bb loads this file when it starts, for everyone and every day, so what draws a dashboard loads on its own when
-// one is shown (React's lazy: the SDK's own is newer than the bb this plugin supports).
+// bb runs this file when it starts, for everyone and every day, so what draws a dashboard is in files of its own:
+// bb downloads those in the background after startup, and they run when a dashboard is first shown (React's
+// lazy: the SDK's own is newer than the bb this plugin supports).
 import { Suspense, lazy, type ComponentType } from "react";
 import { definePluginApp, type ExperimentalThreadTabProps, type JsonValue, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { CARD_LANGUAGE } from "./shared";
