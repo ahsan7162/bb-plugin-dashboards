@@ -173,6 +173,9 @@ const named = (kind: string) => {
   return words === "" ? "Text" : words[0]!.toUpperCase() + words.slice(1);
 };
 
+/** As much as a list as wide as the popup shows beside its arrow. */
+const cut = (words: string) => (words.length > 31 ? `${words.slice(0, 30).trimEnd()}…` : words);
+
 const FONT_NAMES: Record<FontChoice, string> = { sans: "System sans", serif: "System serif", mono: "System mono", rounded: "Rounded", inter: "Inter", archivo: "Archivo", bricolage: "Bricolage", fraunces: "Fraunces", grotesk: "Space Grotesk", "jetbrains-mono": "JetBrains Mono" };
 const ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight };
 
@@ -198,7 +201,7 @@ export function TextStyles({ texts, kind, setKind, here, styleOf, change }: { te
         <Picker id={`${group}-which`} className="flex-1" value={text.kind} onChange={(e) => setKind(e.target.value)}>
           {texts.map((t) => (
             <option key={t.kind} value={t.kind}>
-              {`${named(t.kind)}: ${t.says.length > 28 ? `${t.says.slice(0, 27)}…` : t.says}`}
+              {cut(`${named(t.kind)}: ${t.says}`)}
             </option>
           ))}
         </Picker>

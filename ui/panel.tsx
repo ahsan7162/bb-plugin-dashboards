@@ -526,7 +526,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
           <Picker
             aria-label="Version"
             data-tip="Version"
-            className="ml-1 max-w-56"
+            className="ml-1 max-w-72"
             value={pinned ? String(pinned.version) : "latest"}
             onChange={(e) => {
               const version = Number(e.target.value);

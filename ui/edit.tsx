@@ -495,8 +495,8 @@ export function changeMessage({ dashboard, drafts }: { dashboard: { id: string; 
 // ---- Where the popover goes ----
 
 export type Box = { top: number; left: number; width: number; height: number };
-/** The popover's normal width, its distance from the visible area's edges, and from the part (clear of its grips), and the least height it scrolls at. */
-export const POPOVER = { width: 320, margin: 8, gap: 14, least: 170 } as const;
+/** The popover's normal width, its distance from the visible area's edges, and from the part (clear of its grips), and the least height it scrolls at: the request and its buttons take about 150 of it. */
+export const POPOVER = { width: 320, margin: 8, gap: 14, least: 270 } as const;
 
 /**
  * The popover's place, all in one coordinate space, so that the part and its grips show: under it, else over it, else

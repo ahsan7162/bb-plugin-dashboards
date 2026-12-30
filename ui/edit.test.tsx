@@ -552,7 +552,8 @@ describe("where the popover goes", () => {
     ["does not fit below: above it", box(500, 200), view, { top: 236, left: 40, width: 320, height: 250, maxHeight: 784 }],
     ["fits neither: beside it, so what changes shows", box(100, 2000), view, { top: 100, left: 354, width: 320, height: 250, maxHeight: 784 }],
     ["fits neither, at the right: on its left side", box(100, 2000, 420, 372), view, { top: 100, left: 86, width: 320, height: 250, maxHeight: 784 }],
-    ["a narrow panel, some room under it: as high as that, its content scrolls", box(20, 380), { top: 0, left: 0, width: 400, height: 600 }, { top: 414, left: 40, width: 320, height: 178, maxHeight: 178 }],
+    ["a narrow panel, some room under it: as high as that, its content scrolls", box(20, 280), { top: 0, left: 0, width: 400, height: 600 }, { top: 314, left: 40, width: 320, height: 278, maxHeight: 278 }, 400],
+    ["a narrow panel, too little room under it for the request and what is above it: over the part", box(20, 380), { top: 0, left: 0, width: 400, height: 600 }, { top: 192, left: 40, width: 320, height: 400, maxHeight: 584 }, 400],
     ["a narrow panel, no room: over the part, not over its lower edge, where its grip is", box(20, 500), { top: 0, left: 0, width: 400, height: 600 }, { top: 8, left: 40, width: 320, height: 250, maxHeight: 584 }],
     ["fits nowhere (a part taller and wider than the view): inside, at the nearer edge", box(100, 2000, 40, 700), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
     ["fits nowhere, its lower edge in view: at the top, clear of that", box(-500, 1250, 40, 700), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
@@ -562,8 +563,8 @@ describe("where the popover goes", () => {
     ["the part partly scrolled out above: below what is left of it", box(40, 120), { top: 100, left: 0, width: 800, height: 600 }, { top: 174, left: 40, width: 320, height: 250, maxHeight: 584 }],
     ["the part partly scrolled out below: above it", box(550, 300), { top: 100, left: 0, width: 800, height: 600 }, { top: 286, left: 40, width: 320, height: 250, maxHeight: 584 }],
     ["the part scrolled out of view: at the edge it left by", box(-400, 200), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
-  ])("%s", (_, part, visible, expected) => {
-    const at = placePopover(part, size, visible);
+  ])("%s", (_, part, visible, expected, height = size.height) => {
+    const at = placePopover(part, { ...size, height }, visible);
     expect(at).toEqual(expected);
     expect(at.top).toBeGreaterThanOrEqual(visible.top);
     expect(at.top + at.height).toBeLessThanOrEqual(visible.top + visible.height); // Send and Cancel, at its bottom, are in view
