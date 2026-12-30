@@ -111,7 +111,11 @@ export function Grips({ room, area, widths, show, done }: { room: Room; area: { 
             ? { "aria-hidden": true }
             : { role: "slider", tabIndex: 0, "aria-label": LABEL[side], "aria-orientation": side === "bottom" ? "vertical" : "horizontal", "aria-valuenow": Math.round(side === "bottom" ? start.height : start.widths[room.at]!), "aria-valuetext": side === "bottom" ? `${Math.round(start.height)} pixels` : `${Math.round(start.widths[room.at]!)}% wide` })}
           title={side === "corner" ? "Drag to resize" : "Drag to resize, or use the arrow keys"}
-          style={{ top: area.top + (side === "left" || side === "right" ? area.height / 2 : area.height), left: area.left + (side === "left" ? 0 : side === "bottom" ? area.width / 2 : area.width) }}
+          style={{
+            top: area.top + (side === "bottom" || side === "corner" ? area.height : 0),
+            left: area.left + (side === "right" || side === "corner" ? area.width : 0),
+            ...(side === "bottom" ? { width: area.width } : side !== "corner" && { height: area.height }),
+          }}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.preventDefault();

@@ -7,7 +7,7 @@
 - Live data from a JSON or CSV file in the thread's folder, the branch's commits, changed files and pull request, bb's own threads and usage limits, a read-only tool of an MCP server or a web API you add, or a script you approve. These refresh without the agent; data only the agent can reach is refreshed by asking it. Opened again, a dashboard shows its last known values at once.
 - While it is closed it can keep refreshing on a timer and send one notification when a number passes a limit you set. Its first numbers also show on its card in the reply and, for the ones you star, on bb's home page.
 - Every card shows the numbers behind it and where they come from, saves them as CSV and copies itself as a picture. A version exports as a static web page that prints well, for a PDF.
-- Change a dashboard by asking again, or click Edit and pick a part: rename, move, resize or remove it yourself with no model call, or say what should change. Every save is a new version; the newest 100 stay viewable, and an old one can be restored.
+- Change a dashboard by asking again, or click Edit and pick a part: drag it to any size, restyle its text, rename, move or remove it with no model call, or say what should change. Every save is a new version; the newest 100 stay viewable, and an old one can be restored.
 - A Colours button for your own accent, chart palette and light or dark look, and a Dashboards page that shows every dashboard as it looks, with stars, sorting, copies, a 30-day undo for deletes and eleven sample looks to start from.
 - For agents: the `dashboards` skill and the tools `dashboard_save`, `dashboard_get`, `dashboard_list` and `dashboard_sources`.
 

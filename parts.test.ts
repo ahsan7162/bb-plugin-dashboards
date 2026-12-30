@@ -17,6 +17,7 @@ describe("the style sheet", () => {
     const wide = css.slice(css.indexOf("@container"));
     expect(wide).toContain("(100% + var(--openui-dashboard-space-md)) * 0.625");
     expect(css.slice(0, css.indexOf("@container"))).not.toContain("* 0.625"); // under each other each is as wide as the panel
+    expect(css).not.toMatch(/:has\([^{]*\*\{/); // slow on a big page: see high() there
     for (const at of css.matchAll(/height:300px/g)) expect(css.slice(0, at.index).lastIndexOf("@media screen")).toBeGreaterThan(-1);
   });
   test("a text is styled in one part or everywhere, over the dashboard's own css, an !important one too", () => {

@@ -8,7 +8,7 @@ A [bb](https://getbb.app) plugin. The agent builds the dashboard; the plugin che
 
 - **You ask in plain words.** "A dashboard of this branch: its pull request, checks and changed files."
 - **It keeps itself fresh** from files, git, the pull request, bb itself, MCP servers, web APIs and scripts you approve.
-- **You change it yourself or by asking.** Rename, move, resize or remove a part by hand, or point at it and say what you want.
+- **You change it yourself or by asking.** Drag a part to any size, restyle its text, rename, move or remove it, or point at it and say what you want.
 - **It cannot write anywhere.** It only reads, and every card can tell you where its numbers come from.
 
 It is written in [OpenUI Lang](https://www.openui.com) with OpenUI's dashboard component library, 104 components in all.
@@ -33,7 +33,7 @@ It is written in [OpenUI Lang](https://www.openui.com) with OpenUI's dashboard c
 2. **Save.** The agent loads the plugin's `dashboards` skill, gathers the data with the tools it has, and calls `dashboard_save`. The plugin checks the whole program; if anything is wrong, nothing is stored and the agent gets the list of problems to fix.
 3. **Card.** The reply shows a card with the dashboard's title and "Open in side panel".
 4. **Side panel.** The dashboard opens in its own tab in the thread's side panel, drawn with OpenUI's renderer in bb's colours.
-5. **Change it yourself or by asking.** In Edit mode, rename, move, resize or remove a part with no model call. For anything else ask, or point at a part and say what should change. The agent sends only the changed statements; the plugin checks and saves them as the next version, and the open panel redraws.
+5. **Change it yourself or by asking.** In Edit mode, drag a part to any size, change its text's font, size and colour, rename, move or remove it, with no model call. For anything else ask, or point at a part and say what should change. The agent sends only the changed statements; the plugin checks and saves them as the next version, and the open panel redraws.
 6. **Live data.** Declared sources reload on open, when a filter they read changes, on a timer and on Refresh, through the plugin's server, with no model call. Data only the agent can reach is refreshed by asking the agent, one turn per refresh.
 
 ```mermaid
@@ -93,7 +93,7 @@ Filters, tabs, search boxes, toggles and sliders set `$variables` that the rest 
 
 Click Edit in the dashboard's header, then click a chart, card, filter or any other part (or Tab to it and press Enter). A popover shows what you picked, with breadcrumbs.
 
-- **Yourself, with no model call:** change its title, move it earlier or later, set a card's width, or remove it. The change shows at once, Undo takes it back, and Save makes one version of all your changes.
+- **Yourself, with no model call:** drag its edges to any size, change the font, size, weight, alignment and colour of its text (there, or everywhere like it), change its title, move it earlier or later, or remove it. The change shows at once, Undo takes it back, and Save makes one version of all your changes.
 - **By asking:** say what should change. Send delivers one message to the thread that names the dashboard, the version, the part and its piece of the program, and asks the agent to change only that. "Add another" collects changes to several parts, so one Send, and one agent turn, covers them all. See [docs/editing.md](docs/editing.md#edit-mode).
 
 <img width="3200" height="2000" alt="Edit mode: a picked part with its title, width, move and remove controls" src="./screenshots/edit-by-hand.webp" />
@@ -301,7 +301,7 @@ The full list is [docs/limits.md](docs/limits.md). The main ones:
 - Tested in the real app on macOS with the Claude Code provider only. Windows and Linux and other providers are untested.
 - Windows and Linux secure stores are checked only by the exact commands they would run. Scripts are not supported on Windows.
 - Approving and then running a script was never clicked through in the real app; it is covered by tests.
-- Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), changing data, colours or chart types by hand, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, opening a row of a library table (a `RecordList` does that).
+- Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), changing data, a chart's colours or its type by hand, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, opening a row of a library table (a `RecordList` does that).
 - Only the newest 100 versions of a dashboard are kept. A history source records while the dashboard is open, or on the timer you set for it while it is closed.
 - An approved script is not sandboxed, an MCP server's read-only mark is its own claim, and an agent allowed to run shell commands can do what the Dashboards page does.
 - No capture of real network traffic was made; the no-network claims come from tests.

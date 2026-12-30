@@ -2783,13 +2783,12 @@
 .bbd-spot:focus-visible {
   outline: none;
 }
-/* The grips of the picked part (ui/restyle.tsx): a bar on each edge that can move, a corner for both; the area around it takes the pointer too. */
+/* The grips of the picked part (ui/restyle.tsx): each edge that can move takes the pointer all along it, its bar in the middle or, on a part taller than the view, where it shows; a corner for both. */
 .bbd-grip {
   position: absolute;
   z-index: 998;
-  width: 24px;
-  height: 44px;
-  transform: translate(-50%, -50%);
+  width: 18px;
+  transform: translateX(-50%);
   display: grid;
   place-items: center;
   cursor: ew-resize;
@@ -2797,12 +2796,14 @@
 }
 .bbd-grip::after {
   content: "";
+  position: sticky;
+  top: 64px;
+  bottom: 64px;
   width: 7px;
-  height: 32px;
+  height: min(32px, 100%);
   border: 2px solid var(--background);
   border-radius: 999px;
   background: var(--openui-dashboard-accent);
-  box-sizing: content-box;
   box-shadow: 0 0 0 1px var(--openui-dashboard-accent);
   transition: transform var(--bbd-quick) var(--bbd-ease-out);
 }
@@ -2816,20 +2817,23 @@
   border-radius: 8px;
 }
 .bbd-grip[data-side="bottom"] {
-  width: 44px;
-  height: 24px;
+  height: 18px;
+  transform: translateY(-50%);
   cursor: ns-resize;
 }
 .bbd-grip[data-side="bottom"]::after {
-  width: 32px;
+  position: static;
+  width: min(32px, 100%);
   height: 7px;
 }
 .bbd-grip[data-side="corner"] {
   width: 26px;
   height: 26px;
+  transform: translate(-50%, -50%);
   cursor: nwse-resize;
 }
 .bbd-grip[data-side="corner"]::after {
+  position: static;
   width: 11px;
   height: 11px;
 }

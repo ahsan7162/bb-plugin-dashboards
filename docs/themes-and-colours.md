@@ -75,6 +75,7 @@ The agent can save a theme with the dashboard (`dashboard_save`'s `theme`):
 - `display` styles section and card titles, the Hero title and big numbers (Kpi values, Stat-card numbers, Tiles, Countdown): `font` (any of the ten), `weight` (100 to 900, in hundreds), `width` (`condensed` 75%, `normal`, `wide` 115%, `extra-wide` 125%, as `font-stretch`, which only fonts with a width axis follow: `archivo`, `bricolage` and the macOS system sans), `case` (`upper` for titles) and `tracking` (`tight`, `normal`, `wide`). A property left out keeps each element's own.
 - `css` is the dashboard's own CSS, up to 20,000 characters, for anything the tokens cannot do. It applies only inside the dashboard's content, never its header, the plugin's controls or bb. See [security-and-privacy.md](security-and-privacy.md#a-dashboards-own-css) for how it is kept there.
 - `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-card-looks-and-presets)).
+- `parts` holds the sizes and text styles you set by hand in [Edit mode](editing.md#changing-it-yourself), by statement, class or both. They go over `css`, and stay when a later save leaves them out.
 - Left out of a later save, the current theme is kept. `null` returns the dashboard to bb's theme.
 - A theme change is saved as a new version, like any other change. The agent's guide for this is the `themes` topic (see [agents.md](agents.md)).
 

@@ -7,6 +7,7 @@ import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { LOOKS } from "../looks";
 import { FOLDER, PROGRAM, startHost } from "../test/host";
 import { DashboardsPage } from "./gallery";
+import { worn } from "./worn";
 
 const app = await loadPluginApp(() => import("../app"));
 const page = { ...app.navPanels[0]!, component: DashboardsPage };
@@ -117,4 +118,11 @@ test("Looks: a sample opens full width, becomes the user's own, or goes to an ag
   const { dashboards } = (await harness.behavior.callRpc("list", null)) as { dashboards: { id: string; title: string }[] };
   expect(dashboards.map((d) => d.title)).toEqual(["The Weekly Build"]);
   expect(one.inspection.navigateCalls[1]).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: dashboards[0]!.id } });
+});
+
+test("a look with a see-through page and a mode against bb's stands on its own surface: its header can be read", () => {
+  const theme = { mode: "light", light: { page: "transparent", surface: "#ffffff", ink: "#141414" } } as never;
+  const page = (mode: "light" | "dark") => worn(theme, {}, { mode, series: {} }).provider.lightTheme.page;
+  expect(page("dark")).toBe("#ffffff");
+  expect(page("light")).toBe("transparent");
 });

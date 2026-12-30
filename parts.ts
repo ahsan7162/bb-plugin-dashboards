@@ -43,7 +43,8 @@ export function partsCss(parts: PartStyles, scope: string): string {
         wide += `${row}{display:flex!important;flex-wrap:wrap!important}${row} > ${CELL}{flex:1 1 140px;min-width:140px}${row} > ${CELL}:has(> ${at}){flex:0 1 calc((100% + ${GAP}) * ${s.width / 100} - ${GAP} - .1px)}`;
       }
       if (s.height !== undefined) {
-        const high = (cell: string) => `${cell}{${fixed("height", `${s.height}px`)}}${cell} > *{min-height:0!important}${cell} > .openui-dashboard-card > .openui-dashboard-card-body{min-height:0;overflow:auto}`;
+        // By name, never "> *": a universal selector behind :has() has the browser restyle the whole page at every change in it.
+        const high = (cell: string) => `${cell}{${fixed("height", `${s.height}px`)}}${cell} > .openui-dashboard-card{min-height:0!important}${cell} > .openui-dashboard-card > .openui-dashboard-card-body{min-height:0;overflow:auto}`;
         screen += `${alone}{${fixed("height", `${s.height}px`)}}${alone}:not(.openui-dashboard-chart){overflow:auto}${high(`${CELL}:has(> ${at})`)}`;
         beside += high(`${row} > ${CELL}`); // under each other, the others are as high as they need
       }
