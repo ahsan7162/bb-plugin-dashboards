@@ -47,7 +47,7 @@ The panel remembers the `$variable` values you moved away from the program's def
 - They are kept in the browser's local storage on that device, one entry per dashboard, at most 20,000 characters.
 - A remembered value is used only while it still has the type of the program's declared default (any type when the default is `null`). A variable you never touched follows the program's new default after a change.
 - The program has no say in what is remembered, and nothing is sent to the server.
-- Deleting the dashboard from the Dashboards page removes the entry in that browser.
+- Removing the dashboard for good on the Dashboards page removes the entry in that browser.
 
 ## Edit mode
 

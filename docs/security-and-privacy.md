@@ -45,7 +45,7 @@ This was tested in a real browser: a test dashboard whose frame tries to leave m
 - At run time the server reads the secret and passes it to that one call: as a request header to a web connection, or as an environment variable to a local server or a script.
 - A web connection's address must use `https`; plain `http` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`). This is checked when a connection is added, when one is imported and again before each use, before its secrets are read, so a token never travels unencrypted to another machine.
 - Each secret is at most 2,048 bytes. When the machine has no working secure store, connections that need a secret cannot be added. There is no fallback to a file.
-- Removing a connection deletes its secrets. Deleting a dashboard deletes its script secrets. A script secret is deleted by the save that stops naming it.
+- Removing a connection deletes its secrets. Deleting a dashboard deletes its script secrets and approvals at once, and from then on nothing of it runs or can be read. The rest of it stays in the plugin's database for 30 days so that it can be restored, or until you choose "Remove for good". A script secret is deleted by the save that stops naming it.
 
 ## What is stored where
 

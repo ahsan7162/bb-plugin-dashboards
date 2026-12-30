@@ -19,7 +19,8 @@ export type Dashboard = {
   createdAt: number;
   updatedAt: number;
 };
-export type DashboardSummary = Pick<Dashboard, "id" | "title" | "version" | "updatedAt"> & { versions: number; threadId: string | null };
+export type DashboardSummary = Pick<Dashboard, "id" | "title" | "version" | "createdAt" | "updatedAt"> & { versions: number; threadId: string | null; favourite: boolean };
+export type Trashed = Pick<Dashboard, "id" | "title"> & { deletedAt: number };
 /** Versions kept per dashboard; a save deletes older ones. */
 export const KEEP_VERSIONS = 100;
 export type Store = ReturnType<typeof openStore>;
@@ -81,29 +82,40 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `CREATE TABLE source_history (
       dashboard_id TEXT NOT NULL REFERENCES dashboards(id), series TEXT NOT NULL, at INTEGER NOT NULL, value REAL NOT NULL,
       PRIMARY KEY (dashboard_id, series, at))`,
+    `ALTER TABLE dashboards ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0`,
+    // When it was deleted: from then on every read passes it by, until it is restored or removed for good.
+    `ALTER TABLE dashboards ADD COLUMN deleted_at INTEGER`,
   ]);
 
-  const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id`;
+  const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;
   const latest = db.prepare(`${select} WHERE a.id = ? ORDER BY v.number DESC LIMIT 1`);
   const exact = db.prepare(`${select} WHERE a.id = ? AND v.number = ?`);
   const insertDashboard = db.prepare(`INSERT INTO dashboards (id, title, thread_id, environment_id, host_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const touchDashboard = db.prepare(`UPDATE dashboards SET title = ?, updated_at = ? WHERE id = ?`);
   const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, sources, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
-  const titleOf = db.prepare(`SELECT title FROM dashboards WHERE id = ?`);
+  const titleOf = db.prepare(`SELECT title FROM dashboards WHERE id = ? AND deleted_at IS NULL`);
+  const rename = db.prepare(`UPDATE dashboards SET title = ? WHERE id = ? AND deleted_at IS NULL`);
+  const favour = db.prepare(`UPDATE dashboards SET favourite = ? WHERE id = ? AND deleted_at IS NULL`);
+  const trash = db.prepare(`UPDATE dashboards SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`);
+  const untrash = db.prepare(`UPDATE dashboards SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL`);
+  const trashed = db.prepare(`SELECT id, title, deleted_at AS deletedAt FROM dashboards WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`);
   const nextNumber = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM versions WHERE dashboard_id = ?`);
   const all = db.prepare(
-    `SELECT a.id, a.title, a.thread_id, a.updated_at, MAX(v.number) AS number, COUNT(*) AS versions FROM dashboards a JOIN versions v ON v.dashboard_id = a.id GROUP BY a.id ORDER BY a.updated_at DESC`,
+    `SELECT a.id, a.title, a.thread_id, a.created_at, a.updated_at, a.favourite, MAX(v.number) AS number, COUNT(*) AS versions FROM dashboards a JOIN versions v ON v.dashboard_id = a.id WHERE a.deleted_at IS NULL GROUP BY a.id ORDER BY a.updated_at DESC`,
   );
   const pruneVersions = db.prepare(
     `DELETE FROM versions WHERE dashboard_id = ? AND number <= (SELECT number FROM versions WHERE dashboard_id = ? ORDER BY number DESC LIMIT 1 OFFSET ${KEEP_VERSIONS})`,
   );
-  const versionsOf = db.prepare(`SELECT number AS version, created_at AS createdAt FROM versions WHERE dashboard_id = ? ORDER BY number DESC`);
+  const versionsOf = db.prepare(
+    `SELECT number AS version, created_at AS createdAt FROM versions WHERE dashboard_id = ? AND EXISTS (SELECT 1 FROM dashboards a WHERE a.id = dashboard_id AND a.deleted_at IS NULL) ORDER BY number DESC`,
+  );
   const deleteVersions = db.prepare(`DELETE FROM versions WHERE dashboard_id = ?`);
   const deleteDashboard = db.prepare(`DELETE FROM dashboards WHERE id = ?`);
   const upsertData = db.prepare(
     `INSERT INTO agent_data (dashboard_id, source, data, stored_at) VALUES (?, ?, ?, ?) ON CONFLICT (dashboard_id, source) DO UPDATE SET data = excluded.data, stored_at = excluded.stored_at`,
   );
   const dataOf = db.prepare(`SELECT data, stored_at FROM agent_data WHERE dashboard_id = ? AND source = ?`);
+  const allDataOf = db.prepare(`SELECT source, data FROM agent_data WHERE dashboard_id = ?`);
   const dataTimesOf = db.prepare(`SELECT source, stored_at FROM agent_data WHERE dashboard_id = ?`);
   const deleteData = db.prepare(`DELETE FROM agent_data WHERE dashboard_id = ?`);
   const latestNumber = db.prepare(`SELECT MAX(number) AS n FROM versions WHERE dashboard_id = ?`);
@@ -172,20 +184,42 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     /** Its title alone, without reading its program and theme; null when there is no such dashboard. */
     title: (id: string) => (titleOf.get(id) as { title: string } | undefined)?.title ?? null,
     list(): DashboardSummary[] {
-      return (all.all() as (Pick<Row, "id" | "title" | "thread_id" | "updated_at" | "number"> & { versions: number })[]).map((r) => ({
+      return (all.all() as (Pick<Row, "id" | "title" | "thread_id" | "created_at" | "updated_at" | "number"> & { versions: number; favourite: number })[]).map((r) => ({
         id: r.id,
         title: r.title,
         version: r.number,
         versions: r.versions,
+        createdAt: r.created_at,
         updatedAt: r.updated_at,
         threadId: r.thread_id,
+        favourite: r.favourite === 1,
       }));
     },
+    /**
+     * A copy of its latest version and agent data as a new dashboard, made in the same thread. Not its script
+     * approvals, which are for one dashboard, nor its history points.
+     */
+    duplicate: db.transaction((id: string, copy: { id: string; title: string; now: number }): boolean => {
+      const row = latest.get(id) as Row | undefined;
+      if (row === undefined) return false;
+      const { theme, sources, program, origin } = toDashboard(row);
+      insertDashboard.run(copy.id, copy.title, origin.threadId, origin.environmentId, origin.hostId, copy.now, copy.now);
+      const data = Object.fromEntries((allDataOf.all(id) as { source: string; data: string }[]).map((d) => [d.source, JSON.parse(d.data) as unknown]));
+      addVersion({ id: copy.id, title: copy.title, program, theme, sources, data, now: copy.now });
+      return true;
+    }),
     /** Every kept version's number and save time, newest first; empty when there is no such dashboard. */
     versions(id: string): { version: number; createdAt: number }[] {
       return versionsOf.all(id) as { version: number; createdAt: number }[];
     },
-    /** Removes the dashboard, all its versions, its agent data and its script records; false when there was no such dashboard. Script secrets' values are removed first, by server/scripts.ts. */
+    /** A new title, no new version; false when there is no such dashboard. */
+    rename: (id: string, title: string) => rename.run(title, id).changes > 0,
+    favourite: (id: string, on: boolean) => favour.run(on ? 1 : 0, id).changes > 0,
+    /** Deletes it so that it can come back: nothing reads it any more, so nothing of it runs. */
+    trash: (id: string, now: number) => trash.run(now, id).changes > 0,
+    untrash: (id: string) => untrash.run(id).changes > 0,
+    trashed: () => trashed.all() as Trashed[],
+    /** Removes the dashboard for good, all its versions, its agent data and its script records; false when there was no such dashboard. Script secrets' values are removed first, by server/scripts.ts. */
     delete: db.transaction((id: string): boolean => {
       deleteData.run(id);
       deleteVersionData.run(id);

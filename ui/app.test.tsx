@@ -24,7 +24,7 @@ async function setup() {
     read: (input: unknown) => host.harness.behavior.callRpc("read", input),
     card: (input: unknown) => host.harness.behavior.callRpc("card", input),
     list: (input: unknown) => host.harness.behavior.callRpc("list", input),
-    delete: (input: unknown) => host.harness.behavior.callRpc("delete", input),
+    ...Object.fromEntries(["delete", "undelete", "delete_forever", "rename", "favourite", "duplicate"].map((m) => [m, (input: unknown) => host.harness.behavior.callRpc(m, input)])),
     restore: (input: unknown) => host.harness.behavior.callRpc("restore", input),
   } as never;
   const lastPing = () => host.harness.realtimeSignals.at(-1)!;
@@ -475,8 +475,8 @@ describe("Dashboards page", () => {
     await new Promise((resolve) => setTimeout(resolve, 5)); // last changed first: give the second a later time
     await save({ title: "Support queue", program: PROGRAM });
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads({ id: "thread-1", title: "Shop numbers" }) });
-    const rows = await slot.findAllByRole("listitem");
-    expect(rows.map((row) => within(row).getAllByRole("button")[0]!.textContent)).toEqual(["Support queue", "Corner shop sales"]);
+    const rows = within(await slot.findByRole("list", { name: "Your dashboards" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector(".truncate")!.textContent)).toEqual(["Support queue", "Corner shop sales"]);
     expect(rows[1]!.textContent).toMatch(/Changed .+ · 2 versions · Shop numbers/);
     expect(rows[0]!.textContent).toContain("1 version ·");
     expect(slot.inspection.sdkCalls).toEqual([{ method: "threads.list", args: [{ threadIds: ["thread-1"], includeHidden: true }] }]);
@@ -491,10 +491,10 @@ describe("Dashboards page", () => {
 
   test("past 200 origin threads, their titles are asked for in pages of 200, and every row keeps its link", async () => {
     const { rpc } = await setup();
-    const dashboards = Array.from({ length: 201 }, (_, i) => ({ id: i.toString(16).padStart(12, "0"), title: `Board ${i}`, version: 1, versions: 1, updatedAt: 1_000_000 - i, threadId: `thread-${i}` }));
+    const dashboards = Array.from({ length: 201 }, (_, i) => ({ id: i.toString(16).padStart(12, "0"), title: `Board ${i}`, version: 1, versions: 1, createdAt: 1, updatedAt: 1_000_000 - i, threadId: `thread-${i}`, favourite: false }));
     const list = async ({ threadIds }: { threadIds: string[] }) => threadIds.map((id) => ({ id, title: `Thread of ${id}` }));
-    const slot = renderSlot(page, { subPath: "" }, { rpc: { ...(rpc as object), list: async () => ({ dashboards }) } as never, sdk: { threads: { list: list as never } } });
-    const rows = await slot.findAllByRole("listitem");
+    const slot = renderSlot(page, { subPath: "" }, { rpc: { ...(rpc as object), list: async () => ({ dashboards, trashed: [] }) } as never, sdk: { threads: { list: list as never } } });
+    const rows = within(await slot.findByRole("list", { name: "Your dashboards" })).getAllByRole("listitem");
     expect(rows).toHaveLength(201);
     expect(slot.inspection.sdkCalls.map((c) => (c.args[0] as { threadIds: string[] }).threadIds.length)).toEqual([200, 1]);
     expect(within(rows[200]!).getByRole("button", { name: "Thread of thread-200" })).toBeTruthy();
@@ -504,7 +504,7 @@ describe("Dashboards page", () => {
     const { save, rpc } = await setup();
     await save({ title: "Corner shop sales", program: PROGRAM });
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads() });
-    expect((await slot.findByRole("listitem")).textContent).toContain("its thread no longer exists");
+    expect((await slot.findByRole("list", { name: "Your dashboards" })).textContent).toContain("its thread no longer exists");
   });
 
   test("a selected dashboard shows in the side panel's own view, with a way back", async () => {
@@ -517,31 +517,84 @@ describe("Dashboards page", () => {
     expect(slot.inspection.navigateCalls).toEqual([{ method: "toPluginPanel", path: "dashboards", options: { subPath: "" } }]);
   });
 
-  test("delete asks first, then removes the dashboard, its versions and its remembered values", async () => {
+  test("delete can be undone; removing it for good asks first and forgets what this browser kept", async () => {
     const { save, rpc, db } = await setup();
     const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
     await save({ id, patch: card2("This week") });
     await save({ title: "Support queue", program: PROGRAM });
     localStorage.setItem(`test-plugin:remembered:${id}`, JSON.stringify({ $range: "30d" }));
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads() });
-    await slot.findByText("Corner shop sales");
-
-    fireEvent.click(slot.getByRole("button", { name: "Delete Corner shop sales" }));
-    const confirm = slot.getByRole("group", { name: "Confirm deleting Corner shop sales" });
-    expect(confirm.textContent).toContain("Delete it and all 2 versions? This cannot be undone.");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
-    expect(slot.queryByRole("group")).toBeNull();
-    expect(slot.inspection.rpcCalls.map((c) => c.method)).not.toContain("delete");
-
-    fireEvent.click(slot.getByRole("button", { name: "Delete Corner shop sales" }));
-    fireEvent.click(within(slot.getByRole("group")).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(slot.queryByText("Corner shop sales")).toBeNull());
-    expect(slot.getByText("Support queue")).toBeTruthy();
-    expect(db().prepare("SELECT COUNT(*) AS n FROM versions WHERE dashboard_id = ?").get(id)).toEqual({ n: 0 });
-    expect(localStorage.getItem(`test-plugin:remembered:${id}`)).toBeNull();
-
+    fireEvent.click(await slot.findByRole("button", { name: "Delete Corner shop sales" }));
+    expect((await slot.findByRole("status")).textContent).toContain('Deleted "Corner shop sales". It can be restored for 30 days.');
+    expect(slot.queryByRole("button", { name: "Corner shop sales" })).toBeNull();
     const card = renderSlot(app.codeFenceRenderers[0]!, fence(id!), { rpc });
-    expect(await card.findByText(`No dashboard with the id ${id}.`)).toBeTruthy();
+    expect(await card.findByText(/This dashboard was deleted/)).toBeTruthy();
+
+    fireEvent.click(slot.getByRole("button", { name: "Undo" }));
+    expect(await slot.findByRole("button", { name: "Corner shop sales" })).toBeTruthy();
+    expect(slot.queryByRole("status")).toBeNull();
+    expect(localStorage.getItem(`test-plugin:remembered:${id}`)).not.toBeNull(); // as it was left
+
+    fireEvent.click(slot.getByRole("button", { name: "Delete Corner shop sales" }));
+    fireEvent.click(await slot.findByRole("button", { name: "Deleted (1)" }));
+    expect(slot.inspection.navigateCalls.at(-1)).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: "deleted" } });
+    const bin = renderSlot(page, { subPath: "deleted" }, { rpc, sdk: threads() });
+    fireEvent.click(await bin.findByRole("button", { name: "Remove Corner shop sales for good" }));
+    const confirm = bin.getByRole("group", { name: "Confirm removing Corner shop sales" });
+    expect(confirm.textContent).toContain("This cannot be undone.");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(bin.inspection.rpcCalls.map((c) => c.method)).not.toContain("delete_forever");
+    fireEvent.click(bin.getByRole("button", { name: "Remove Corner shop sales for good" }));
+    fireEvent.click(within(bin.getByRole("group")).getByRole("button", { name: "Remove for good" }));
+    expect(await bin.findByText(/Nothing here/)).toBeTruthy();
+    expect(db().prepare("SELECT COUNT(*) AS n FROM versions WHERE dashboard_id = ?").get(id)).toEqual({ n: 0 });
+    await waitFor(() => expect(localStorage.getItem(`test-plugin:remembered:${id}`)).toBeNull());
+  });
+
+  test("search, sort, keep on top, rename and duplicate", async () => {
+    const { save, rpc } = await setup();
+    for (const title of ["Zebra crossings", "Corner shop sales", "Support queue"]) {
+      await save({ title, program: PROGRAM });
+      await new Promise((resolve) => setTimeout(resolve, 3));
+    }
+    const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads({ id: "thread-1", title: "Shop numbers" }) });
+    const names = () => slot.getAllByRole("listitem").flatMap((row) => row.querySelector(".truncate")?.textContent ?? []);
+    await slot.findByText("Zebra crossings");
+    expect(names()).toEqual(["Support queue", "Corner shop sales", "Zebra crossings"]);
+
+    fireEvent.change(slot.getByLabelText("Sort by"), { target: { value: "name" } });
+    expect(names()).toEqual(["Corner shop sales", "Support queue", "Zebra crossings"]);
+    fireEvent.click(slot.getByRole("button", { name: "Keep Zebra crossings on top" }));
+    await waitFor(() => expect(names()[0]).toBe("Zebra crossings"));
+
+    fireEvent.change(slot.getByLabelText("Search dashboards"), { target: { value: "SHOP S" } });
+    expect(names()).toEqual(["Corner shop sales"]);
+    fireEvent.change(slot.getByLabelText("Search dashboards"), { target: { value: "shop num" } }); // its thread's title
+    expect(names()).toHaveLength(3);
+    fireEvent.change(slot.getByLabelText("Search dashboards"), { target: { value: "nothing" } });
+    expect(slot.getByRole("status").textContent).toBe('No dashboard matches "nothing".');
+    fireEvent.change(slot.getByLabelText("Search dashboards"), { target: { value: "" } });
+
+    fireEvent.click(slot.getByRole("button", { name: "Rename Support queue" }));
+    const name = slot.getByLabelText("New name for Support queue");
+    fireEvent.change(name, { target: { value: "  Help desk " } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(await slot.findByText("Help desk")).toBeTruthy();
+    fireEvent.click(slot.getByRole("button", { name: "Rename Help desk" }));
+    fireEvent.change(slot.getByLabelText("New name for Help desk"), { target: { value: "Other" } });
+    fireEvent.keyDown(slot.getByLabelText("New name for Help desk"), { key: "Escape" });
+    expect(slot.getByText("Help desk")).toBeTruthy(); // Escape keeps the old name
+    expect(slot.inspection.rpcCalls.filter((c) => c.method === "rename")).toHaveLength(1);
+
+    fireEvent.click(slot.getByRole("button", { name: "Duplicate Help desk" }));
+    expect(await slot.findByText("Help desk copy")).toBeTruthy();
+  });
+
+  test("an idea opens the New thread screen with its prompt, to read and send", async () => {
+    const { rpc } = await setup();
+    const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads() });
+    fireEvent.click(await slot.findByRole("button", { name: /^Branch health/ }));
+    expect(slot.inspection.navigateCalls).toEqual([{ method: "toCompose", options: { initialPrompt: expect.stringMatching(/^Build a dashboard for this branch/), focusPrompt: true } }]);
   });
 
   test("with no dashboards, it explains how to make one", async () => {

@@ -28,8 +28,9 @@ import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source } from "./server/sources";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
-import { idSchema, registerTools, restoreVersion } from "./server/tools";
+import { idSchema, newId, registerTools, restoreVersion, titleSchema } from "./server/tools";
 import { createWatches } from "./server/watch";
+import { DASHBOARD_SAVED, TRASH_DAYS } from "./shared";
 
 /** source_run's args: a Query's evaluated args object, small. */
 const MAX_ARGS_JSON = 1_000;
@@ -112,23 +113,37 @@ export const rpcContract = defineRpcContract({
     input: z.object({ id: idSchema, version: z.number().int().positive().optional() }).strict(),
     output: z.object({ dashboard: dashboardSchema.nullable(), versions: z.array(z.object({ version: z.number(), createdAt: z.number() })) }),
   },
-  /** What the card in a reply shows; a null title when there is no such dashboard. A thread can hold many cards, so not the program. */
+  /** What the card in a reply shows; a null title when there is no such dashboard, or it was deleted. A thread can hold many cards, so not the program. */
   card: {
     input: z.object({ id: idSchema }).strict(),
-    output: z.object({ title: z.string().nullable() }),
+    output: z.object({ title: z.string().nullable(), deleted: z.boolean() }),
   },
   /** Every dashboard, last changed first; version is the latest, versions how many are kept. threadId is the thread it was made in. */
   list: {
     input: z.null(),
     output: z.object({
-      dashboards: z.array(z.object({ id: z.string(), title: z.string(), version: z.number(), versions: z.number(), updatedAt: z.number(), threadId: z.string().nullable() })),
+      dashboards: z.array(
+        z.object({ id: z.string(), title: z.string(), version: z.number(), versions: z.number(), createdAt: z.number(), updatedAt: z.number(), threadId: z.string().nullable(), favourite: z.boolean() }),
+      ),
+      /** Deleted ones that can still be restored, last deleted first. */
+      trashed: z.array(z.object({ id: z.string(), title: z.string(), deletedAt: z.number() })),
     }),
   },
-  /** Removes the dashboard and its versions from the plugin's database, and its script secrets from the secure store; stops its running scripts. */
+  /** Gives a dashboard another title; no new version. */
+  rename: { input: z.object({ id: idSchema, title: titleSchema }).strict(), output: done },
+  /** Keeps a dashboard at the top of the page's list, or no longer. */
+  favourite: { input: z.object({ id: idSchema, on: z.boolean() }).strict(), output: done },
+  /** A copy of its latest version as a dashboard of its own; without its script approvals and secrets. */
+  duplicate: { input: z.object({ id: idSchema }).strict(), output: z.union([z.object({ ok: z.literal(true), id: z.string() }), failure]) },
+  /** Deletes a dashboard so that it can be restored for TRASH_DAYS; its script secrets and approvals go, and its running scripts stop, now. */
   delete: {
     input: z.object({ id: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }),
   },
+  /** Brings a deleted dashboard back. */
+  undelete: { input: z.object({ id: idSchema }).strict(), output: done },
+  /** Removes a deleted dashboard and its versions from the plugin's database for good. */
+  delete_forever: { input: z.object({ id: idSchema }).strict(), output: done },
   /** Saves an old version's program, theme and sources as a new latest version, through the save check. It approves nothing. */
   restore: {
     input: z.object({ id: idSchema, version: z.number().int().positive() }).strict(),
@@ -249,6 +264,7 @@ function userOnly(handlers: PluginRpcHandlers<typeof rpcContract>): Experimental
 }
 const succeeded = { ok: true as const };
 const failed = (error: string) => ({ ok: false as const, error });
+const gone = failed("There is no such dashboard.");
 
 export function createPlugin(options: PluginOptions = {}) {
   return function plugin(bb: BbPluginApi) {
@@ -272,6 +288,14 @@ export function createPlugin(options: PluginOptions = {}) {
     const sourceRun = createSourceRun(bb, store, connections, scripts);
     const watches = createWatches(bb, store, sourceRun.invalidate);
     bb.onDispose(() => watches.dispose());
+    /** Tells open views and the page that a dashboard's title, place or presence changed. */
+    const changed = (id: string) => {
+      bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0 });
+      return succeeded;
+    };
+    const emptyTrash = () => {
+      for (const d of store.trashed()) if (d.deletedAt < Date.now() - TRASH_DAYS * 86_400_000) store.delete(d.id);
+    };
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
     const projectConfig = (dir: string | null) => (dir === null ? null : path.join(dir, ".mcp.json"));
     bb.rpc.register(rpcContract, userOnly({
@@ -283,14 +307,31 @@ export function createPlugin(options: PluginOptions = {}) {
         const about = (s: Source) => (s.kind === "agent" && s.description ? { description: s.description } : {});
         return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, ...about(s) })) }, versions };
       },
-      card: ({ id }) => ({ title: store.title(id) }),
-      list: () => ({ dashboards: store.list() }),
+      card: ({ id }) => ({ title: store.title(id), deleted: store.trashed().some((d) => d.id === id) }),
+      list() {
+        emptyTrash();
+        return { dashboards: store.list(), trashed: store.trashed() };
+      },
+      rename: ({ id, title }) => (store.rename(id, title) ? changed(id) : gone),
+      favourite: ({ id, on }) => (store.favourite(id, on) ? changed(id) : gone),
+      duplicate({ id }) {
+        const copy = { id: newId(), title: `${(store.title(id) ?? "").slice(0, 115)} copy`, now: Date.now() };
+        if (!store.duplicate(id, copy)) return gone;
+        changed(copy.id);
+        return { ok: true as const, id: copy.id };
+      },
       async delete({ id }) {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known
         if (!removed.ok) throw refuse("conflict", `${removed.error} The dashboard is kept so that its script secrets can be removed later.`);
-        scripts.stopRuns(id); // its approvals go with it, and so does a run in progress
-        return { deleted: store.delete(id) };
+        const deleted = store.trash(id, Date.now());
+        scripts.stopRuns(id); // a run in progress; no new one starts, because nothing finds the dashboard now
+        scripts.keepApprovals(id, []); // a restored one asks again
+        if (deleted) changed(id);
+        return { deleted };
       },
+      undelete: ({ id }) => (store.untrash(id) ? changed(id) : gone),
+      // Only one that was deleted before: what is still in use goes through delete, which can be undone.
+      delete_forever: ({ id }) => (store.trashed().some((d) => d.id === id) && store.delete(id) ? succeeded : gone),
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       source_run: (input) => sourceRun(input),
       files_watch: ({ id, version, view }) => watches.watch(id, version, view),

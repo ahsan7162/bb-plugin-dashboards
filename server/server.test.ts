@@ -45,7 +45,7 @@ describe.each(builds)("%s", (_, load) => {
     expect((await read()).dashboard).toMatchObject({ version: 3, title: "Shop overview" });
     expect((await read(4)).dashboard).toBeNull();
     expect(harness.realtimeSignals.map((s) => s.payload)).toEqual([1, 2, 3].map((version) => ({ dashboardId: id, version })));
-    expect(await harness.behavior.callRpc("list", null)).toEqual({ dashboards: [{ id, title: "Shop overview", version: 3, versions: 3, updatedAt: expect.any(Number), threadId: "thread-1" }] });
+    expect(await harness.behavior.callRpc("list", null)).toEqual({ dashboards: [{ id, title: "Shop overview", version: 3, versions: 3, createdAt: expect.any(Number), updatedAt: expect.any(Number), threadId: "thread-1", favourite: false }], trashed: [] });
   });
 
   test("a failed save stores nothing, publishes nothing and lists the problems", async () => {
@@ -201,7 +201,7 @@ describe.each(builds)("%s", (_, load) => {
     expect(Object.keys((save.inputSchema as { properties: object }).properties).sort()).toEqual(Object.keys(saveInput.shape).sort());
     expect(harness.registrations.rpcMethods.sort()).toEqual([
       "card", "connection_add", "connection_check", "connection_confirm", "connection_edit", "connection_remove", "connection_secret", "connections_list",
-      "delete", "discover", "discover_import", "files_unwatch", "files_watch", "list", "read", "restore", "script_approve", "script_secret", "script_withdraw", "scripts", "source_run",
+      "delete", "delete_forever", "discover", "discover_import", "duplicate", "favourite", "files_unwatch", "files_watch", "list", "read", "rename", "restore", "script_approve", "script_secret", "script_withdraw", "scripts", "source_run", "undelete",
     ]);
     expect(harness.registrations.cli).toBeNull();
   });

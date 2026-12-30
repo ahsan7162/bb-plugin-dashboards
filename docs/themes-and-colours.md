@@ -98,7 +98,7 @@ What the choices change:
 
 Not changed, on purpose or because the library draws them itself: the good, bad and warning colours, the diverging ramp, map land and a few fixed textures inside the charts. The contrast adjustments assume a white card in light mode and a dark grey card (#1e1e1e) in dark mode, not the real card colour.
 
-The choices are stored in the browser's local storage on that device, one entry per dashboard. They create no version, make no model call, and do not reload the dashboard or fetch its data again. Deleting the dashboard from the Dashboards page removes the entry in that browser.
+The choices are stored in the browser's local storage on that device, one entry per dashboard. They create no version, make no model call, and do not reload the dashboard or fetch its data again. Removing the dashboard for good on the Dashboards page removes the entry in that browser.
 
 ## How the layers combine
 

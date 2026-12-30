@@ -12,6 +12,7 @@ const builds: [string, () => Promise<Factory>][] = [
   ["dist/server.js", async () => (await import(/* @vite-ignore */ BUNDLE)).default],
 ];
 
+const LIVE = `root = Dashboard([main])\norders = Query("orders", {}, {rows: []})\nmain = Section("Orders", [Row([Card("Orders", [KeyValues([KeyValue("Orders", @Count(orders.rows), "number")])])])])`;
 type Read = { dashboard: { version: number; title: string; program: string; theme: unknown } | null; versions: { version: number; createdAt: number }[] };
 
 describe.each(builds)("%s", (_, load) => {
@@ -100,7 +101,7 @@ describe.each(builds)("%s", (_, load) => {
     expect((await numbers()).at(-1)).toBe(7);
   });
 
-  test("delete removes the dashboard and all its versions, and only that dashboard", async () => {
+  test("removed for good, a dashboard and all its versions go, and only that dashboard", async () => {
     const { save, harness, db } = await startHost(load);
     const { id } = await save({ title: "Shop orders", program: PROGRAM });
     await save({ id, patch: `main = Section("Orders", [])` });
@@ -108,6 +109,7 @@ describe.each(builds)("%s", (_, load) => {
 
     expect(await harness.behavior.callRpc("delete", { id })).toEqual({ deleted: true });
     expect(await harness.behavior.callRpc("read", { id })).toEqual({ dashboard: null, versions: [] });
+    expect(await harness.behavior.callRpc("delete_forever", { id })).toEqual({ ok: true });
     expect(db().prepare("SELECT dashboard_id AS id FROM versions").all()).toEqual([{ id: other }]);
     expect(db().prepare("SELECT id FROM dashboards").all()).toEqual([{ id: other }]);
     expect(((await harness.behavior.callRpc("list", null)) as { dashboards: { id: string }[] }).dashboards.map((a) => a.id)).toEqual([other]);
@@ -116,6 +118,55 @@ describe.each(builds)("%s", (_, load) => {
     await expect(harness.behavior.callRpc("delete", { id: "../etc" })).rejects.toThrow();
     const again = await save({ id, patch: `main = Section("Orders", [])` });
     expect(again.text).toContain(`There is no dashboard ${id}`);
+  });
+
+  test("a deleted dashboard is out of every reader's sight until it is restored, with its versions and data", async () => {
+    const { save, call, run, harness, db } = await startHost(load);
+    const rpc = (method: string, input: unknown = null) => harness.behavior.callRpc(method, input) as Promise<any>;
+    const { id } = await save({ title: "Shop orders", program: LIVE, sources: [{ name: "orders", kind: "agent" }], data: { orders: { rows: [1] } } });
+    await save({ id, patch: `main = Section("This week", [Row([Card("Orders", [KeyValues([KeyValue("Orders", @Count(orders.rows), "number")])])])])` });
+    expect((await run({ id, version: 2, source: "orders", args: {} })).ok).toBe(true);
+
+    await rpc("delete", { id });
+    expect(await rpc("read", { id })).toEqual({ dashboard: null, versions: [] });
+    expect(await rpc("card", { id })).toEqual({ title: null, deleted: true });
+    expect((await run({ id, version: 2, source: "orders", args: {} })).ok).toBe(false); // nothing of it runs
+    expect((await call("dashboard_list", {})).text).not.toContain(id);
+    expect((await call("dashboard_get", { id })).error).toBe(true);
+    expect((await save({ id, patch: `main = Section("Again", [])` })).error).toBe(true);
+    expect(await rpc("rename", { id, title: "New" })).toMatchObject({ ok: false });
+    const listed = await rpc("list");
+    expect(listed.dashboards).toEqual([]);
+    expect(listed.trashed).toEqual([{ id, title: "Shop orders", deletedAt: expect.any(Number) }]);
+
+    expect(await rpc("undelete", { id })).toEqual({ ok: true });
+    expect((await rpc("read", { id })).versions).toHaveLength(2);
+    expect(await run({ id, version: 2, source: "orders", args: {} })).toMatchObject({ ok: true, data: { rows: [1] } });
+
+    // Only a deleted one can be removed for good, and one deleted over 30 days ago is.
+    expect(await rpc("delete_forever", { id })).toMatchObject({ ok: false });
+    await rpc("delete", { id });
+    db().prepare("UPDATE dashboards SET deleted_at = ? WHERE id = ?").run(Date.now() - 31 * 86_400_000, id);
+    expect((await rpc("list")).trashed).toEqual([]);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM versions WHERE dashboard_id = ?").get(id)).toEqual({ n: 0 });
+  });
+
+  test("rename, keep on top and duplicate: no new version, and a copy is a dashboard of its own", async () => {
+    const { save, run, harness } = await startHost(load);
+    const rpc = (method: string, input: unknown = null) => harness.behavior.callRpc(method, input) as Promise<any>;
+    const { id } = await save({ title: "Shop orders", program: LIVE, theme: { preset: "pastel" }, sources: [{ name: "orders", kind: "agent" }], data: { orders: { rows: [1, 2] } } });
+    expect(await rpc("rename", { id, title: "Orders" })).toEqual({ ok: true });
+    expect(await rpc("favourite", { id, on: true })).toEqual({ ok: true });
+    expect(harness.realtimeSignals.at(-1)!.payload).toEqual({ dashboardId: id, version: 1 }); // open views and the page hear of it
+    expect((await rpc("list")).dashboards).toEqual([expect.objectContaining({ id, title: "Orders", version: 1, versions: 1, favourite: true })]);
+
+    const { id: copy } = await rpc("duplicate", { id });
+    expect((await rpc("read", { id: copy })).dashboard).toMatchObject({ title: "Orders copy", version: 1, program: (await rpc("read", { id })).dashboard.program, theme: { preset: "pastel" } });
+    expect(await run({ id: copy, version: 1, source: "orders", args: {} })).toMatchObject({ ok: true, data: { rows: [1, 2] } });
+    await save({ id: copy, patch: `main = Section("Changed", [Row([Card("N", [KeyValues([KeyValue("N", @Count(orders.rows), "number")])])])])` });
+    expect((await rpc("read", { id })).dashboard.version).toBe(1); // the original is as it was
+    expect(await rpc("duplicate", { id: "0123456789ab" })).toMatchObject({ ok: false });
+    await expect(rpc("rename", { id, title: "  " })).rejects.toThrow();
   });
 
   test("a theme saved with a free-form font still loads, without the font", async () => {

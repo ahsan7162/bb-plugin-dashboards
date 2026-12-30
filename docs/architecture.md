@@ -42,7 +42,7 @@ flowchart LR
 
 The server imports only `server/generated.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (21): `read`, `card`, `list`, `delete`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (26): `read`, `card`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
@@ -57,6 +57,7 @@ RPC functions (21): `read`, `card`, `list`, `delete`, `restore`, `source_run`, `
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
 | `ui/components/` | The plugin's 59 components, its Card with a look, and their styles. |
 | `ui/gallery.tsx` | The Dashboards page and its Connections section switch. |
+| `ui/starters.ts` | The prompts to start from, on that page. |
 | `ui/connections.tsx` | The Connections section. |
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |
 | `ui/colours.tsx` | The viewer's Colours control and its colour maths. |

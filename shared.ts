@@ -159,3 +159,6 @@ export const PRESETS: Record<string, { light: Tokens; dark?: Tokens; font?: Font
   },
 };
 export const PRESET_NAMES = Object.keys(PRESETS) as [string, ...string[]];
+
+/** How long a deleted dashboard can be restored. */
+export const TRASH_DAYS = 30;

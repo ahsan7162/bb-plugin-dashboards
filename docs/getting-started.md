@@ -70,7 +70,14 @@ The newest 100 versions stay available in the header's version list, read-only, 
 ## Reopening a dashboard
 
 - Click its card again in the thread where it was made.
-- Or open the Dashboards page from bb's navigation. It lists every dashboard, last changed first, with its number of versions and a link to the thread it was made in. Click a title to open the dashboard on the page; "All dashboards" goes back to the list. Delete asks first, then removes the dashboard with all its versions.
+- Or open the Dashboards page from bb's navigation. It lists every dashboard with when it changed, its number of versions and a link to the thread it was made in. Click a title to open the dashboard on the page; "All dashboards" goes back to the list.
+
+On the page you can also:
+
+- search by the dashboard's or its thread's title, and sort by last changed, newest or name;
+- keep a dashboard on top with its star, rename it, or duplicate it. A copy starts at version 1 and is changed on its own; it does not take over script approvals or secrets;
+- delete a dashboard. Undo brings it back at once, and "Deleted" keeps it for 30 days, with all its versions. "Remove for good" does not wait;
+- start from an idea: each opens bb's New thread screen with a prompt ready to read, change and send.
 
 <!-- SCREENSHOT dashboards-page-dark.png (the picture is ready at screenshots/dashboards-page-dark.png): the Dashboards page, dark mode: the Dashboards / Connections switch and five invented dashboards, each with its last change, number of versions, a link to the thread it was made in, and Delete. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![The Dashboards page listing five dashboards with their last change, versions, thread link and Delete](screenshots/dashboards-page-dark.png) and, if you want it, this caption on its own line: *Every dashboard in one list.* -->
 

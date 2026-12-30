@@ -88,7 +88,7 @@ A dashboard follows bb's theme in light and dark mode. Charts start from bb's ma
 
 ### The Dashboards page
 
-A page in bb's navigation lists every dashboard, last changed first, with its number of versions and a link to the thread it was made in. Open one there, or delete it with all its versions. The page's Connections section manages the plugin's MCP connections. See [docs/getting-started.md](docs/getting-started.md#reopening-a-dashboard).
+A page in bb's navigation lists every dashboard. Search and sort them, keep the ones you use most on top, rename or duplicate them, and undo a delete for 30 days. Ready prompts get you started: branch health, test results, this computer's load and more. The page's Connections section manages the plugin's MCP connections. See [docs/getting-started.md](docs/getting-started.md#reopening-a-dashboard).
 
 <img width="3200" height="2000" alt="10-page" src="https://github.com/user-attachments/assets/944e59dc-4c95-4321-84ab-623f6e814724" />
 

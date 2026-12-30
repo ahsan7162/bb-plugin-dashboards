@@ -19,6 +19,8 @@ import { themeSchema } from "./theme";
 import { validateProgram } from "./validate";
 
 export const MAX_PROGRAM = 100_000;
+export const titleSchema = z.string().trim().min(1).max(120);
+export const newId = () => randomBytes(6).toString("hex");
 export const idSchema = z.string().regex(/^[0-9a-f]{12}$/, "a dashboard id: 12 characters, 0-9 and a-f");
 
 /** Where the guide is when skills are and are not available: said by dashboard_get, the guide's other home. */
@@ -33,7 +35,7 @@ export const TOOL_NAMES = ["dashboard_save", "dashboard_get", "dashboard_list", 
  */
 export const saveInput = z.object({
   id: idSchema.optional(),
-  title: z.string().trim().min(1).max(120).optional(),
+  title: titleSchema.optional(),
   program: z.string().min(1).max(MAX_PROGRAM).optional(),
   patch: z.string().min(1).max(MAX_PROGRAM).optional(),
   theme: themeSchema.nullable().optional(),
@@ -382,7 +384,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
       const title = input.title ?? current!.title;
       const theme = input.theme === undefined ? (current?.theme ?? null) : input.theme;
-      const id = current?.id ?? randomBytes(6).toString("hex");
+      const id = current?.id ?? newId();
       const origin = current?.origin ?? (await originOf(bb.sdk, ctx.threadId));
       const version = current
         ? store.addVersion({ id, title, program, theme, sources, data: input.data, now })

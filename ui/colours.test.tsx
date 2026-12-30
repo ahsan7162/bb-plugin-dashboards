@@ -102,6 +102,7 @@ async function setup() {
     read: (input: unknown) => host.harness.behavior.callRpc("read", input),
     list: (input: unknown) => host.harness.behavior.callRpc("list", input),
     delete: (input: unknown) => host.harness.behavior.callRpc("delete", input),
+    delete_forever: (input: unknown) => host.harness.behavior.callRpc("delete_forever", input),
     source_run: (input: unknown) => host.harness.behavior.callRpc("source_run", input),
   } as never;
   return { ...host, rpc };
@@ -211,7 +212,7 @@ describe("the Colours popover", () => {
     }
   });
 
-  test("choices belong to one dashboard, apply to its old versions too, and go when it is deleted", async () => {
+  test("choices belong to one dashboard, apply to its old versions too, and go when it is removed for good", async () => {
     const host = await setup();
     const { id } = await host.save({ title: "Corner shop sales", program: PROGRAM });
     await host.save({ id, patch: `main = Section("Orders", [Row([Card("Version two", [KeyValues([KeyValue("Orders", 7, "number")])])])])` });
@@ -233,9 +234,11 @@ describe("the Colours popover", () => {
     const page = renderSlot({ component: DashboardsPage }, { subPath: "" }, { rpc: host.rpc, sdk: { threads: { list: async () => [] as never } } });
     await page.findByText("Corner shop sales");
     fireEvent.click(page.getByRole("button", { name: "Delete Corner shop sales" }));
-    fireEvent.click(within(page.getByRole("group")).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(page.queryByText("Corner shop sales")).toBeNull());
-    expect(localStorage.getItem(key(id!))).toBeNull();
+    await page.findByRole("button", { name: "Undo" }); // deleted by now
+    const bin = renderSlot({ component: DashboardsPage }, { subPath: "deleted" }, { rpc: host.rpc, sdk: { threads: { list: async () => [] as never } } });
+    fireEvent.click(await bin.findByRole("button", { name: "Remove Corner shop sales for good" }));
+    fireEvent.click(within(bin.getByRole("group")).getByRole("button", { name: "Remove for good" }));
+    await waitFor(() => expect(localStorage.getItem(key(id!))).toBeNull());
     expect(localStorage.getItem(`test-plugin:remembered:${id}`)).toBeNull();
   });
 

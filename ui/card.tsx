@@ -15,13 +15,18 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
   const panel = experimental_useAppPanel();
   const navigate = useBbNavigate();
   const [title, setTitle] = useState<string | null | undefined>(undefined); // null: no such dashboard
+  const [deleted, setDeleted] = useState(false);
   const [declined, setDeclined] = useState(false);
 
   useEffect(() => {
     if (id === null) return;
     let live = true;
     rpc.current.call("card", { id }).then(
-      ({ title }) => live && setTitle(title),
+      (card) => {
+        if (!live) return;
+        setTitle(card.title);
+        setDeleted(card.deleted);
+      },
       () => {}, // the card still opens the panel, which shows the error itself
     );
     return () => {
@@ -39,7 +44,13 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
   }, [id]);
 
   if (id === null) return <Original />;
-  if (title === null) return <p className="my-2 rounded-md border border-border p-3 text-sm text-muted-foreground">No dashboard with the id {id}.</p>;
+  if (title === null) {
+    return (
+      <p className="my-2 rounded-md border border-border p-3 text-sm text-muted-foreground">
+        {deleted ? "This dashboard was deleted. The Dashboards page can restore it for a while." : `No dashboard with the id ${id}.`}
+      </p>
+    );
+  }
   const open = () => setDeclined(!panel.openTab({ tab: DASHBOARD_TAB, params: { dashboardId: id }, title: title ?? "Dashboard" }));
   return (
     <div className="my-2 rounded-md border border-border bg-card p-3 text-sm">

@@ -109,7 +109,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 ## Browser storage
 
 - Remembered filter, tab and selection choices and the Colours choices are kept in the browser's local storage on one device. They do not follow you to another device or browser.
-- Deleting a dashboard removes those entries only in the browser where you clicked Delete.
+- Removing a dashboard for good removes those entries only in the browser where you did it, and not when its 30 days run out.
 - Remembered choices are not saved when they exceed 20,000 characters for one dashboard; Colours choices are capped at 500 characters.
 
 ## Components

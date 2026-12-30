@@ -236,7 +236,7 @@ describe("agent source", () => {
     expect(await host.run({ id: host.id, version: 1, source: "incidents", args: {} })).toEqual({ ok: true, data: { rows: [{ id: "INC-31", severity: "high" }] }, fetchedAt: Date.parse("2026-01-01T09:00:00Z") });
   });
 
-  test("each version shows the data stored while it was the latest; a restore and the latest show the newest; delete removes it all", async () => {
+  test("each version shows the data stored while it was the latest; a restore and the latest show the newest; removing it for good removes it all", async () => {
     const host = await withSources({}, [{ name: "incidents", kind: "agent" }]);
     const rows = async (version: number) => ((await host.run({ id: host.id, version, source: "incidents", args: {} })) as { data: { rows: string[] } }).data.rows;
     await host.save({ id: host.id, data: { incidents: { rows: ["v1 data"] } } });
@@ -250,6 +250,7 @@ describe("agent source", () => {
     expect(await rows(4)).toEqual(["v3 newer"]); // agent data is fetched, not part of the layout a restore brings back
     expect(await rows(1)).toEqual(["v1 data"]);
     await host.rpc("delete", { id: host.id });
+    await host.rpc("delete_forever", { id: host.id });
     expect(host.db().prepare("SELECT COUNT(*) AS n FROM agent_data_versions").get()).toEqual({ n: 0 });
   });
 
@@ -536,10 +537,12 @@ describe("dashboard_save with sources and data", () => {
     expect(host.db().prepare("SELECT COUNT(*) AS n FROM versions").get()).toEqual({ n: 1 });
   });
 
-  test("deleting the dashboard deletes its stored data", async () => {
+  test("removing the dashboard for good removes its stored data", async () => {
     const host = await withSources({}, [INCIDENTS]);
     await host.save({ id: host.id, data: { incidents: [] } });
     await host.harness.behavior.callRpc("delete", { id: host.id });
+    expect(host.db().prepare("SELECT COUNT(*) AS n FROM agent_data").get()).toEqual({ n: 1 }); // it can still be restored
+    await host.harness.behavior.callRpc("delete_forever", { id: host.id });
     expect(host.db().prepare("SELECT COUNT(*) AS n FROM agent_data").get()).toEqual({ n: 0 });
   });
 
