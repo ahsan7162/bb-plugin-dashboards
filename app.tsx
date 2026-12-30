@@ -5,7 +5,7 @@ import { Suspense, lazy, type ComponentType } from "react";
 import { definePluginApp, type ExperimentalThreadTabProps, type JsonValue, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { CARD_LANGUAGE } from "./shared";
 import { DashboardCard } from "./ui/card";
-import { DASHBOARD_TAB, DASHBOARDS_PAGE, loadPage, loadPanel } from "./ui/places";
+import { DASHBOARD_TAB, DASHBOARDS_PAGE, ICON, loadPage, loadPanel } from "./ui/places";
 
 function later<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
   // An update of the plugin replaces its files: a window opened before it asks for ones that are gone.
@@ -20,8 +20,19 @@ function later<P extends object>(load: () => Promise<ComponentType<P>>): Compone
 const DashboardTab = later<ExperimentalThreadTabProps & { params: JsonValue | null }>(async () => (await loadPanel()).DashboardTab);
 const DashboardsPage = later<PluginNavPanelProps>(async () => (await loadPage()).DashboardsPage);
 
+/** assets/icon.svg. */
+const Icon = ({ className }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="7" height="9" rx="1" />
+    <rect x="14" y="3" width="7" height="5" rx="1" />
+    <rect x="14" y="12" width="7" height="9" rx="1" />
+    <rect x="3" y="16" width="7" height="5" rx="1" />
+  </svg>
+);
+
 export default definePluginApp((app) => {
-  app.slots.experimental_tab({ ...DASHBOARD_TAB, title: "Dashboard", icon: "LayoutDashboard", component: DashboardTab });
+  app.experimental_icons.register({ name: ICON, component: Icon });
+  app.slots.experimental_tab({ ...DASHBOARD_TAB, title: "Dashboard", icon: ICON, component: DashboardTab });
   app.slots.experimental_codeFenceRenderer({ id: "dashboard-card", languages: [CARD_LANGUAGE], component: DashboardCard });
   app.slots.navPanel({ ...DASHBOARDS_PAGE, component: DashboardsPage });
 });

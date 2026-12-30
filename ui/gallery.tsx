@@ -167,7 +167,7 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
       <ul className="grid gap-2 sm:grid-cols-2">
         {STARTERS.map((s) => (
           <li key={s.title}>
-            <button type="button" className="h-full w-full rounded-md border border-border p-3 text-left hover:bg-accent" onClick={() => start(s.prompt)}>
+            <button type="button" className="flex h-full w-full flex-col items-start rounded-md border border-border p-3 text-left hover:bg-accent" onClick={() => start(s.prompt)}>
               <span className="block font-medium text-foreground">{s.title}</span>
               <span className="block text-xs text-muted-foreground">{s.about}</span>
             </button>

@@ -12,7 +12,7 @@
     "name": "bb Dashboards",
     "description": "Dashboards built by prompting an agent that open in their own side-panel tab, stay interactive, refresh their own data and change when you ask again.",
     "branding": {
-      "icon": "LayoutDashboard"
+      "icon": "./assets/icon.svg"
     },
     "server": "./server.ts",
     "app": "./app.tsx",
