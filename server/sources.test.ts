@@ -4,7 +4,7 @@
 // from bb's built-in plugins, shaped like theirs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
+import { deferred, FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
 import { RATE_LIMIT } from "./run";
 import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, SOURCES_HELP, inside, parseCsv } from "./sources";
 import { MAX_OUTPUT_CHARS, resultText } from "./tools";
@@ -297,6 +297,60 @@ describe("agent source", () => {
 });
 
 describe("file watching", () => {
+  test.each(["late", "rejected", "renewed"])("trash during watch registration (%s)", async (outcome) => {
+    const gate = deferred<{ ok: true }>();
+    const started = deferred<void>();
+    const calls: string[] = [];
+    const host = await startHost(load, {}, { callHostRpc: ({ method }) => {
+      calls.push(method);
+      if (calls.length > 1) return { ok: true };
+      started.resolve();
+      return gate.promise;
+    } });
+    const sources = [{ name: "orders", kind: "file", path: "orders.json" }, { name: "notes", kind: "file", path: "notes.csv", root: "storage" }];
+    const { id } = await host.save({ title: "Shop", program: reading("orders", "notes"), sources });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "panel" });
+    const registering = watch();
+    await started.promise;
+    await host.rpc("delete", { id });
+    if (outcome === "renewed") {
+      await host.rpc("undelete", { id });
+      expect((await watch()).watching).toBe(2);
+    }
+    if (outcome === "rejected") gate.reject(new Error("timeout"));
+    else gate.resolve({ ok: true });
+    expect((await registering).ok).toBe(false);
+    expect(calls).toEqual(outcome === "renewed" ? ["watch", "watch", "watch"] : ["watch", "unwatch"]);
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:panel:environment` });
+    expect(host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data")).toHaveLength(outcome === "renewed" ? 1 : 0);
+  });
+
+  test("trash cancels a trailing ping and restore respects the previous ping's floor", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const host = await startHost(load, {}, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "orders.json" }] });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "v" });
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:v:environment` });
+    const count = () => host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data").length;
+    await watch();
+    await signal();
+    await signal();
+    await host.rpc("delete", { id });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count()).toBe(1);
+    await host.rpc("undelete", { id });
+    await watch();
+    await signal();
+    await signal();
+    await host.rpc("delete", { id });
+    await host.rpc("undelete", { id });
+    await watch();
+    await signal();
+    expect(count()).toBe(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count()).toBe(3);
+  });
+
   test("an open view's watch reaches the host entry; a change drops the cached answer and pings the views; unwatch stops it", async () => {
     const calls: { method: string; input: unknown; hostId: string }[] = [];
     const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON, [`${STORAGE}/notes.csv`]: "id\n1\n" };
@@ -365,6 +419,24 @@ describe("history source", () => {
   const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON };
   const program = `root = Dashboard([main])\ntrend = Query("trend", {}, {points: []})\nmain = Section("Trend", [Row([Card("Orders over time", [TimeSeries(trend.points.label, [Series("Orders", trend.points.value)])])])])`;
   const sources = [{ name: "orders", kind: "file", path: "data/orders.json" }, { name: "trend", kind: "history", of: "orders", value: "rows", every: 60, keep: 3 }];
+
+  test("a late history read cannot record or return points after trash", async () => {
+    const host = await startHost(load, files);
+    const { id } = await host.save({ title: "Trend", program, sources });
+    const started = deferred<void>();
+    const gate = deferred<void>();
+    host.harness.sdk.stub("files.read", (async () => {
+      started.resolve();
+      await gate.promise;
+      return { content: ORDERS_JSON, contentEncoding: "utf8", path: "orders.json", sha256: "0", sizeBytes: ORDERS_JSON.length };
+    }) as never);
+    const trend = host.run({ id, version: 1, source: "trend", args: {} });
+    await started.promise;
+    await host.rpc("delete", { id });
+    gate.resolve();
+    expect((await trend).ok).toBe(false);
+    expect(host.db().prepare("SELECT * FROM source_history").all()).toEqual([]);
+  });
 
   test("records the number (a list's length) when its source answers, at most one point per every seconds, keeping the newest", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

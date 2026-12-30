@@ -336,6 +336,17 @@ export function createPlugin(options: PluginOptions = {}) {
       bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0 });
       return succeeded;
     };
+    // An immediate restore makes the dashboard visible again, but cannot revive an old request.
+    const pending = new Set<{ id: string; cancelled: boolean }>();
+    async function whileActive<T>(id: string, work: (cancelled: () => boolean) => Promise<T>) {
+      const request = { id, cancelled: false };
+      pending.add(request);
+      try {
+        return await work(() => request.cancelled);
+      } finally {
+        pending.delete(request);
+      }
+    }
     const emptyTrash = () => {
       for (const d of store.trashed()) if (d.deletedAt < Date.now() - TRASH_DAYS * 86_400_000) store.delete(d.id);
     };
@@ -425,23 +436,27 @@ export function createPlugin(options: PluginOptions = {}) {
         changed(id);
         return { ok: true as const, id };
       },
-      async delete({ id }) {
+      delete: ({ id }) => scripts.withSecrets(id, async () => {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known
         if (!removed.ok) throw refuse("conflict", `${removed.error} The dashboard is kept so that its script secrets can be removed later.`);
         const deleted = store.trash(id, Date.now());
         scripts.stopRuns(id); // a run in progress; no new one starts, because nothing finds the dashboard now
         scripts.keepApprovals(id, []); // a restored one asks again
         store.dropAnswers(id);
-        if (deleted) changed(id);
+        if (deleted) {
+          for (const request of pending) if (request.id === id) request.cancelled = true;
+          watches.forget(id);
+          changed(id);
+        }
         return { deleted };
-      },
+      }),
       undelete: ({ id }) => (store.untrash(id) ? changed(id) : gone),
       // Only one that was deleted before: what is still in use goes through delete, which can be undone.
       delete_forever: ({ id }) => (store.trashed().some((d) => d.id === id) && store.delete(id) ? succeeded : gone),
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
-      files_watch: ({ id, version, view }) => watches.watch(id, version, view),
+      files_watch: ({ id, version, view }) => whileActive(id, (cancelled) => watches.watch(id, version, view, cancelled)),
       files_unwatch: async ({ id, view }) => (await watches.unwatch(id, view), { ok: true as const }),
       async scripts({ id, version }) {
         const dashboard = store.get(id, version);
@@ -466,26 +481,28 @@ export function createPlugin(options: PluginOptions = {}) {
           approved: approvals.map((a) => ({ source: a.source, runner: a.runner, code: a.code, secrets: states(a.secrets), approvedAt: a.approvedAt })),
         };
       },
-      async script_approve({ id, source, hash }) {
+      script_approve: ({ id, source, hash }) => whileActive(id, async (cancelled) => {
         const found = latestScript(id, source);
         if (found === null) return failed(`"${source}" is not a script source of this dashboard's latest version.`);
         if (scriptHash(found.script) !== hash) return failed("The script changed since you opened it. Review it again.");
         const where = await scripts.folder(found.dashboard.origin);
         if (!where.ok) return failed(where.error);
-        scripts.approve(id, found.script);
+        const latest = latestScript(id, source);
+        if (cancelled() || !latest || scriptHash(latest.script) !== hash) return failed("The script changed since you opened it. Review it again.");
+        scripts.approve(id, latest.script);
         return succeeded;
-      },
+      }),
       script_withdraw({ id, source }) {
         store.dropAnswers(id, source);
         return scripts.withdraw(id, source) ? succeeded : failed(`"${source}" has no approval to withdraw.`);
       },
-      async script_secret({ id, name, value }) {
+      script_secret: ({ id, name, value }) => scripts.withSecrets(id, async () => {
         const dashboard = store.get(id);
         if (dashboard === null) return failed("There is no such dashboard.");
         const declared = dashboard.sources.filter(isScript).some((s) => s.secrets?.includes(name));
         if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
         return scripts.setSecret(id, name, value);
-      },
+      }),
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
       connection_edit({ id, config }) {

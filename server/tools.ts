@@ -290,12 +290,17 @@ export function saveProblems(program: string, sources: readonly Source[], data: 
 }
 
 /** After a new version is stored: the ping that moves open views forward, then approvals and script secrets cut to its scripts. */
-export async function afterSave(bb: Pick<BbPluginApi, "realtime" | "log">, scripts: Pick<Scripts, "keepApprovals" | "prune">, id: string, version: number, sources: readonly Source[], created: boolean) {
+export async function afterSave(bb: Pick<BbPluginApi, "realtime" | "log">, store: Store, scripts: Pick<Scripts, "keepApprovals" | "prune" | "withSecrets">, id: string, version: number, sources: readonly Source[], created: boolean) {
   bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version });
   // A source that is no longer a script loses its approval; a secret no script names loses its value
   // (a failure to remove one leaves it for the next save or the dashboard's delete).
   scripts.keepApprovals(id, sources.filter(isScript).map((s) => s.name));
-  const pruned = created ? { ok: true } : await scripts.prune(id, sources.filter(isScript).flatMap((s) => s.secrets ?? []));
+  if (created) return;
+  const pruned = await scripts.withSecrets(id, () => {
+    // A newer save may have declared the name again while a write was finishing.
+    const latest = store.get(id);
+    return scripts.prune(id, latest?.sources.filter(isScript).flatMap((s) => s.secrets ?? []) ?? []);
+  });
   if (!pruned.ok) bb.log.warn(`dashboard ${id}: a script secret no longer declared could not be removed yet`);
 }
 
@@ -309,7 +314,7 @@ export async function restoreVersion(
   bb: Pick<BbPluginApi, "realtime" | "log">,
   store: Store,
   connections: Pick<Connections, "byName">,
-  scripts: Pick<Scripts, "keepApprovals" | "prune">,
+  scripts: Pick<Scripts, "keepApprovals" | "prune" | "withSecrets">,
   id: string,
   version: number,
 ): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
@@ -319,7 +324,7 @@ export async function restoreVersion(
   const problems = saveProblems(old.program, old.sources, {}, connections);
   if (problems.length > 0) return { ok: false, error: `Version ${version} cannot be restored: it no longer passes the save check. ${problems.join(" ")}` };
   const restored = store.addVersion({ id, title: current.title, program: old.program, theme: old.theme, sources: old.sources, now: Date.now() });
-  await afterSave(bb, scripts, id, restored, old.sources, false);
+  await afterSave(bb, store, scripts, id, restored, old.sources, false);
   return { ok: true, version: restored };
 }
 
@@ -337,7 +342,7 @@ function changedStatements(before: string, after: string): string[] {
 export async function saveByHand(
   bb: Pick<BbPluginApi, "realtime" | "log">,
   store: Store,
-  scripts: Pick<Scripts, "keepApprovals" | "prune">,
+  scripts: Pick<Scripts, "keepApprovals" | "prune" | "withSecrets">,
   { id, base, program }: { id: string; base: number; program: string },
 ): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
   const current = store.get(id);
@@ -346,7 +351,7 @@ export async function saveByHand(
   const problems = saveProblems(program, current.sources, {}, null);
   if (problems.length > 0) return { ok: false, error: `This cannot be saved: ${problems.join(" ")}` };
   const version = store.addVersion({ id, title: current.title, program, theme: current.theme, sources: current.sources, now: Date.now(), byHand: true });
-  await afterSave(bb, scripts, id, version, current.sources, false);
+  await afterSave(bb, store, scripts, id, version, current.sources, false);
   return { ok: true, version };
 }
 
@@ -374,7 +379,7 @@ const createKnown = () => {
 /** Ends the themes topic: how an agent finds looks/ by itself; the page's "Make one like it" names one in its prompt. */
 const SAMPLES = `\n\nWhole samples of how far a look can go, each a program with its theme and css. Read one when the user asks for a striking look or one like these, and build your own from it: ${LOOKS.map((l) => `topic look-${l.name} (${l.style})`).join(", ")}.`;
 
-export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
+export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "withSecrets" | "keepApprovals">) {
   const known = createKnown();
   /** Why this save would undo what the user changed by hand and this thread has not read, or null. */
   const undoes = (current: Dashboard, thread: string | null | undefined, input: { program?: string; patch?: string }): string | null => {
@@ -446,7 +451,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         ? store.addVersion({ id, title, program, theme, sources, data: input.data, now })
         : store.create({ id, title, program, theme, sources, data: input.data, now, origin });
       if (input.program !== undefined || known.get(id, ctx.threadId) === current?.version) known.set(id, ctx.threadId, version); // a patch alone shows it nothing of the rest
-      await afterSave(bb, scripts, id, version, sources, current === null);
+      await afterSave(bb, store, scripts, id, version, sources, current === null);
       if (input.data !== undefined) bb.realtime.publish(DASHBOARD_DATA, { dashboardId: id, sources: Object.keys(input.data) });
       const card = `Saved "${title}" as dashboard ${id}, version ${version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(id)}`;
       return `${card}${connectionHint(sources, connections)}${await scriptNote(id, origin, sources, scripts)}`;

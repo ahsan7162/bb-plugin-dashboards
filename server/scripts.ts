@@ -165,7 +165,20 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
     }
   }
 
+  // A write and its marker must finish together before pruning, including a prune on save.
+  const writes = new Map<string, Promise<void>>();
   return {
+    async withSecrets<T>(id: string, work: () => Promise<T>): Promise<T> {
+      const previous = writes.get(id) ?? Promise.resolve();
+      const result = previous.then(work);
+      const done = result.then(() => {}, () => {});
+      writes.set(id, done);
+      try {
+        return await result;
+      } finally {
+        if (writes.get(id) === done) writes.delete(id);
+      }
+    },
     /** Stops every running script and what it started; for the plugin's dispose. */
     stopAll: () => unload.abort(),
     folder,

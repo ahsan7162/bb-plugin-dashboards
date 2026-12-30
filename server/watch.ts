@@ -24,6 +24,15 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
   /** Watches started for open views, by key: which dashboard, which sources and where. */
   const active = new Map<string, { id: string; sources: string[]; hostId: string }>();
 
+  const registering = new Map<string, () => boolean>();
+  async function stop(key: string, hostId: string) {
+    try {
+      await host.call("unwatch", { key }, { hostId, timeoutMs: 10_000 });
+    } catch {
+      // A host that is away will expire the lease itself.
+    }
+  }
+
   /** Per dashboard: when it was last pinged, the sources changed since, and the trailing ping waiting. */
   const pings = new Map<string, { last: number; pending: Set<string>; timer?: NodeJS.Timeout }>();
   const flush = (id: string) => {
@@ -58,7 +67,8 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
 
   return {
     /** Watches the file sources of a version for one open view; how many files are watched, or why none. */
-    async watch(id: string, version: number, view: string): Promise<{ ok: true; watching: number } | { ok: false; error: string }> {
+    async watch(id: string, version: number, view: string, cancelled: () => boolean): Promise<{ ok: true; watching: number } | { ok: false; error: string }> {
+      const gone = { ok: false as const, error: "There is no such dashboard." };
       const dashboard = store.get(id, version);
       if (dashboard === null) return { ok: false, error: `There is no version ${version} of this dashboard.` };
       if (dashboard.origin.threadId === null) return { ok: false, error: "This dashboard does not know the thread it was made in." };
@@ -70,17 +80,25 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
         const here = files.filter((f) => (f.root ?? "environment") === root).slice(0, MAX_WATCHED_FILES);
         if (here.length === 0) continue;
         const folder = await folderOf(bb.sdk, dashboard.origin.threadId, root);
+        if (cancelled()) return gone;
         if (!folder.ok) {
           errors.push(folder.error);
           continue;
         }
         const targets = here.map((f) => path.resolve(folder.path, f.path)).filter((target) => inside(folder.path, target));
+        registering.set(key, cancelled);
         try {
           await host.call("watch", { key, root: folder.path, files: targets }, { hostId: folder.hostId, timeoutMs: 10_000 });
+          if (cancelled()) return gone;
           active.set(key, { id, sources: here.map((f) => f.name), hostId: folder.hostId });
           watching += targets.length;
         } catch (cause) {
+          if (cancelled()) return gone;
           errors.push(`The files could not be watched: ${message(cause)}`);
+        } finally {
+          if (registering.get(key) === cancelled) registering.delete(key);
+          // A timeout may still have registered. A restored view may also have reused this key.
+          if (cancelled() && !active.has(key) && !registering.has(key)) void stop(key, folder.hostId);
         }
       }
       return watching === 0 && errors.length > 0 ? { ok: false, error: errors.join(" ") } : { ok: true, watching };
@@ -93,6 +111,21 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
       for (const stop of unsubscribe) stop();
     },
 
+    /** Forget locally at once. A host that is slow to unwatch must not hold up trash. */
+    forget(id: string) {
+      for (const [key, watch] of active) {
+        if (watch.id !== id) continue;
+        active.delete(key);
+        void stop(key, watch.hostId);
+      }
+      const ping = pings.get(id);
+      if (ping) {
+        clearTimeout(ping.timer);
+        ping.timer = undefined;
+        ping.pending.clear(); // keep the last ping time across a quick restore
+      }
+    },
+
     /** Stops one view's watches. */
     async unwatch(id: string, view: string): Promise<void> {
       await Promise.all(
@@ -101,7 +134,7 @@ export function createWatches(bb: Pick<BbPluginApi, "hosts" | "sdk" | "realtime"
           const watch = active.get(key);
           if (watch === undefined) return;
           active.delete(key);
-          await host.call("unwatch", { key }, { hostId: watch.hostId, timeoutMs: 10_000 }).catch(() => {}); // its lease ends it anyway
+          await stop(key, watch.hostId);
         }),
       );
     },

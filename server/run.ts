@@ -123,6 +123,7 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
       const own = series(dashboard, declared);
       if (own === null) return fail(`"${source}" records "${declared.of}", which is not a source it can record in version ${version}.`);
       const answer = await sourceRun({ id, version, source: declared.of, args: {} });
+      if (store.title(id) === null) return fail("There is no such dashboard.");
       const value = answer.ok ? pickValue(answer.data, declared.value) : null;
       if (answer.ok && value !== null) store.addPoint(id, own.key, answer.fetchedAt, value, declared.every ?? HISTORY_EVERY, declared.keep ?? HISTORY_KEEP);
       const points = pointsOf(id, own.key);
