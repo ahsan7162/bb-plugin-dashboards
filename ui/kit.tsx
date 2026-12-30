@@ -218,6 +218,7 @@ export function Tips() {
       if (next === on) return;
       if (e.type === "focusin" && !next?.matches(":focus-visible")) return; // a click asks for no name
       if (e.type === "pointerover" && (e as PointerEvent).pointerType === "touch") return;
+      if (root.matches(":active")) return; // nor does a drag, which also moves the focus
       const soon = own.matches(":popover-open");
       clearTimeout(timer);
       on = next;

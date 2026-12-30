@@ -953,7 +953,7 @@ export function EditLayer(props: {
                   </button>
                   {(hand.widths || rowSized.length > 0) && <span className="bbd-ui-divider" aria-hidden="true" />}
                   {hand.widths && (
-                    <Picker aria-label="Width" className="mx-1 w-40" value={custom === undefined ? (hand.widths.now ?? "") : "custom"} onChange={(e) => e.target.value !== "custom" && !busy && props.change(setWidth(program, hand.target, e.target.value as CardWidth) ?? program, without(styles, sizing?.written ?? [], ["width"]))}>
+                    <Picker aria-label="Width" className="mx-1 w-36" value={custom === undefined ? (hand.widths.now ?? "") : "custom"} onChange={(e) => e.target.value !== "custom" && !busy && props.change(setWidth(program, hand.target, e.target.value as CardWidth) ?? program, without(styles, sizing?.written ?? [], ["width"]))}>
                       {custom !== undefined && <option value="custom">{`${Math.round(custom)}% width`}</option>}
                       {hand.widths.now === null && <option value="">Width</option>}
                       {[...new Set([...hand.widths.options, ...(hand.widths.now ? [hand.widths.now] : [])])].map((w) => (
