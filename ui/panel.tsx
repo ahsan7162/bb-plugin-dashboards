@@ -36,12 +36,11 @@ import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
+import { DASHBOARDS_PAGE } from "./places";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
-
-export const DASHBOARD_TAB = { id: "dashboard", context: { kind: "thread" }, availability: "action" } as const;
 
 // The library's tokens pointed at bb's own CSS variables, so a dashboard follows bb's palette in both
 // modes. bb has no chart palette (no --chart-* variables): series 1 to 4 take bb's main colour and the
@@ -120,9 +119,6 @@ const isWebUrl = (url: unknown) => {
 export const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** The dashboard's side-panel tab. A continue-conversation action goes to the tab's thread. */
-/** The Dashboards page (ui/gallery.tsx), which also shows one dashboard full width at the subPath of its id. */
-export const DASHBOARDS_PAGE = { id: "dashboards", title: "Dashboards", icon: "LayoutDashboard", path: "dashboards" } as const;
-
 export function DashboardTab({ threadId, params }: ExperimentalThreadTabProps & { params: JsonValue | null }) {
   const id = dashboardIdFrom(params);
   const visible = experimental_useTabVisible(); // false outside a panel tab, so only the tab asks

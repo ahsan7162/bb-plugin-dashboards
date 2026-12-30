@@ -352,6 +352,7 @@ describe("only the user's side may call the plugin: another plugin is refused on
     script_withdraw: (w) => ({ id: w.id, source: "jobs" }),
     script_secret: (w) => ({ id: w.id, name: "QUEUE_READ_TOKEN", value: "invented-other-token" }),
     connections_list: () => null,
+    card: (w) => ({ id: w.id }),
     connection_add: () => ({ name: "other-shop", config: { kind: "http", url: "http://127.0.0.1:9/mcp", secretHeaders: [] } }),
     connection_edit: (w) => ({ id: w.conn, config: { kind: "http", url: "http://127.0.0.1:9/other", secretHeaders: [] } }),
     connection_secret: (w) => ({ id: w.conn, slot: "token", value: "invented-other-token" }),

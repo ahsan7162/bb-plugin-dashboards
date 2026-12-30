@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { experimental_useAppPanel, useBbNavigate, useRpc, type ExperimentalCodeFenceRendererProps } from "@get-bb/plugin-sdk/app";
 import { dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
-import { DASHBOARDS_PAGE } from "./gallery";
-import { DASHBOARD_TAB } from "./panel";
+import { DASHBOARD_TAB, DASHBOARDS_PAGE, loadPanel } from "./places";
 
 export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceRendererProps) {
   const id = status === "streaming" ? null : dashboardIdFrom(code);
@@ -21,13 +20,22 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
   useEffect(() => {
     if (id === null) return;
     let live = true;
-    rpc.current.call("read", { id }).then(
-      ({ dashboard }) => live && setTitle(dashboard?.title ?? null),
+    rpc.current.call("card", { id }).then(
+      ({ title }) => live && setTitle(title),
       () => {}, // the card still opens the panel, which shows the error itself
     );
     return () => {
       live = false;
     };
+  }, [id]);
+
+  // The panel's code, fetched while bb has nothing else to do, so the first open does not wait for it.
+  useEffect(() => {
+    if (id === null) return;
+    const load = () => void loadPanel().catch(() => {}); // opening asks again, and shows why it failed
+    if (typeof requestIdleCallback !== "function") return void setTimeout(load, 2000);
+    const wait = requestIdleCallback(load, { timeout: 10_000 });
+    return () => cancelIdleCallback(wait);
   }, [id]);
 
   if (id === null) return <Original />;

@@ -103,6 +103,9 @@ export function useSendToAgent() {
   );
 }
 
+/** Answers kept for a hidden tab, by source and arguments: each can be a megabyte. */
+const KEPT_ANSWERS = 24; // twice the sources a dashboard may have
+
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 /**
@@ -146,7 +149,9 @@ export function useLiveData(options: {
             const answer = await now.current.run({ id: now.current.id, version: now.current.version!, source, args }).catch((cause: unknown): RunAnswer => ({ ok: false, error: message(cause) }));
             setStates((s) => ({ ...s, [source]: { fetchedAt: answer.ok ? answer.fetchedAt : (s[source]?.fetchedAt ?? null), error: answer.ok ? null : answer.error } }));
             if (!answer.ok) throw new Error(answer.error); // the library shows its notice and keeps the defaults
+            last.current.delete(key); // the newest goes last
             last.current.set(key, answer.data);
+            if (last.current.size > KEPT_ANSWERS) last.current.delete(last.current.keys().next().value!); // a search typed letter by letter asks many times
             lastBySource.current.set(source, answer.data);
             return answer.data;
           },

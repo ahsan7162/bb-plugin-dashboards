@@ -112,6 +112,11 @@ export const rpcContract = defineRpcContract({
     input: z.object({ id: idSchema, version: z.number().int().positive().optional() }).strict(),
     output: z.object({ dashboard: dashboardSchema.nullable(), versions: z.array(z.object({ version: z.number(), createdAt: z.number() })) }),
   },
+  /** What the card in a reply shows; a null title when there is no such dashboard. A thread can hold many cards, so not the program. */
+  card: {
+    input: z.object({ id: idSchema }).strict(),
+    output: z.object({ title: z.string().nullable() }),
+  },
   /** Every dashboard, last changed first; version is the latest, versions how many are kept. threadId is the thread it was made in. */
   list: {
     input: z.null(),
@@ -278,6 +283,7 @@ export function createPlugin(options: PluginOptions = {}) {
         const about = (s: Source) => (s.kind === "agent" && s.description ? { description: s.description } : {});
         return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, ...about(s) })) }, versions };
       },
+      card: ({ id }) => ({ title: store.title(id) }),
       list: () => ({ dashboards: store.list() }),
       async delete({ id }) {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known

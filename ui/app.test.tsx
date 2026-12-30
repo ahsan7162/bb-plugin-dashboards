@@ -22,6 +22,7 @@ async function setup() {
   const host = await startHost(async () => (await import("../server")).default);
   const rpc = {
     read: (input: unknown) => host.harness.behavior.callRpc("read", input),
+    card: (input: unknown) => host.harness.behavior.callRpc("card", input),
     list: (input: unknown) => host.harness.behavior.callRpc("list", input),
     delete: (input: unknown) => host.harness.behavior.callRpc("delete", input),
     restore: (input: unknown) => host.harness.behavior.callRpc("restore", input),
@@ -40,8 +41,17 @@ describe("registrations", () => {
   test("a fence renderer for bb-dashboard, a thread action tab and the Dashboards page", () => {
     expect(card.languages).toEqual(["bb-dashboard"]);
     expect(app.tabs).toHaveLength(1);
-    expect(app.tabs[0]).toMatchObject({ id: "dashboard", context: { kind: "thread" }, availability: "action", component: DashboardTab });
-    expect(app.navPanels).toEqual([expect.objectContaining({ id: "dashboards", title: "Dashboards", path: "dashboards", component: DashboardsPage })]);
+    expect(app.tabs[0]).toMatchObject({ id: "dashboard", context: { kind: "thread" }, availability: "action" });
+    expect(app.navPanels).toEqual([expect.objectContaining({ id: "dashboards", title: "Dashboards", path: "dashboards" })]);
+  });
+
+  test("the tab and the page load what draws a dashboard when they are first shown", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
+    const slot = renderSlot({ component: app.tabs[0]!.component as typeof DashboardTab }, tabProps(id!), { rpc });
+    expect(await slot.findByText("Today")).toBeTruthy();
+    const list = renderSlot(page, { subPath: "" }, { rpc, sdk: { threads: { list: async () => [] as never } } });
+    expect(await list.findByRole("button", { name: "Corner shop sales" })).toBeTruthy();
   });
 });
 
@@ -51,6 +61,7 @@ describe("card", () => {
     const { id } = await save({ title: "Corner shop sales", program: PROGRAM });
     const slot = renderSlot(card, fence(`${id}\n`), { rpc, experimental_panel: { openTab: () => true } });
     expect(await slot.findByText("Corner shop sales")).toBeTruthy();
+    expect(slot.inspection.rpcCalls).toEqual([{ method: "card", input: { id } }]); // not the whole dashboard
     fireEvent.click(slot.getByRole("button", { name: "Open in side panel" }));
     expect(slot.inspection.experimental_panelCalls).toEqual([
       { method: "openTab", options: { tab: { id: "dashboard", context: { kind: "thread" }, availability: "action" }, params: { dashboardId: id }, title: "Corner shop sales" } },

@@ -1,9 +1,24 @@
 // bb-plugin-dashboards frontend: the card in replies, the dashboard's side-panel tab and the Dashboards page.
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+// bb loads this file when it starts, for everyone and every day, so what draws a dashboard loads on its own when
+// one is shown (React's lazy: the SDK's own is newer than the bb this plugin supports).
+import { Suspense, lazy, type ComponentType } from "react";
+import { definePluginApp, type ExperimentalThreadTabProps, type JsonValue, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { CARD_LANGUAGE } from "./shared";
 import { DashboardCard } from "./ui/card";
-import { DASHBOARDS_PAGE, DashboardsPage } from "./ui/gallery";
-import { DASHBOARD_TAB, DashboardTab } from "./ui/panel";
+import { DASHBOARD_TAB, DASHBOARDS_PAGE, loadPage, loadPanel } from "./ui/places";
+
+function later<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  // An update of the plugin replaces its files: a window opened before it asks for ones that are gone.
+  const failed = () => <p role="alert" className="p-3 text-sm">Dashboards did not load. Reload this window to try again.</p>;
+  const Part = lazy(async () => ({ default: await load().catch(() => failed) })) as unknown as ComponentType<P>;
+  return (props) => (
+    <Suspense fallback={<p className="p-3 text-sm text-muted-foreground">Loading…</p>}>
+      <Part {...props} />
+    </Suspense>
+  );
+}
+const DashboardTab = later<ExperimentalThreadTabProps & { params: JsonValue | null }>(async () => (await loadPanel()).DashboardTab);
+const DashboardsPage = later<PluginNavPanelProps>(async () => (await loadPage()).DashboardsPage);
 
 export default definePluginApp((app) => {
   app.slots.experimental_tab({ ...DASHBOARD_TAB, title: "Dashboard", icon: "LayoutDashboard", component: DashboardTab });

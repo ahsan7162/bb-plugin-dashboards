@@ -89,6 +89,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
   const insertDashboard = db.prepare(`INSERT INTO dashboards (id, title, thread_id, environment_id, host_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const touchDashboard = db.prepare(`UPDATE dashboards SET title = ?, updated_at = ? WHERE id = ?`);
   const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, sources, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
+  const titleOf = db.prepare(`SELECT title FROM dashboards WHERE id = ?`);
   const nextNumber = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM versions WHERE dashboard_id = ?`);
   const all = db.prepare(
     `SELECT a.id, a.title, a.thread_id, a.updated_at, MAX(v.number) AS number, COUNT(*) AS versions FROM dashboards a JOIN versions v ON v.dashboard_id = a.id GROUP BY a.id ORDER BY a.updated_at DESC`,
@@ -168,6 +169,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
       const row = (version === undefined ? latest.get(id) : exact.get(id, version)) as Row | undefined;
       return row ? toDashboard(row) : null;
     },
+    /** Its title alone, without reading its program and theme; null when there is no such dashboard. */
+    title: (id: string) => (titleOf.get(id) as { title: string } | undefined)?.title ?? null,
     list(): DashboardSummary[] {
       return (all.all() as (Pick<Row, "id" | "title" | "thread_id" | "updated_at" | "number"> & { versions: number })[]).map((r) => ({
         id: r.id,

@@ -42,13 +42,14 @@ flowchart LR
 
 The server imports only `server/generated.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (20): `read`, `list`, `delete`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (21): `read`, `card`, `list`, `delete`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
 | File | What it does |
 | --- | --- |
-| `app.tsx` | Registers the three surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, and the Dashboards page. |
+| `app.tsx` | Registers the three surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, and the Dashboards page. bb loads it at startup, so it holds only these and the card (about 16 KB); what draws a dashboard loads when one is shown, or while bb is idle once a card is on screen. |
+| `ui/places.ts` | The tab's and the page's names, and how their code loads. |
 | `ui/card.tsx` | The card in a reply: the dashboard's title and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |
 | `ui/live.tsx` | Live data: one function per declared source, the pause while the tab is hidden, and the re-run hook. |

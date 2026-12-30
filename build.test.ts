@@ -6,23 +6,33 @@ import { expect, test } from "vitest";
 
 const read = (file: string) => readFileSync(new URL(`./dist/${file}`, import.meta.url), "utf8");
 
+const meta = () => JSON.parse(read("app.meta.json")) as { chunks: string[]; entryChunks: string[]; runtimeSlots: string[]; chunkRuntimeSlots: string[] };
+/** What bb loads when it starts, for everyone: app.js and the chunks it imports. */
+const atStart = () => ["app.js", ...meta().entryChunks].map(read).join("\n");
+/** The chunk that draws a dashboard, loaded when one is shown. */
+const panel = () => meta().chunks.map(read).find((chunk) => chunk.includes("Try fetching the data again"))!;
+
+test("what bb loads at startup is the card and the slots, not what draws a dashboard", () => {
+  expect(atStart().length).toBeLessThan(40_000); // it was 1.35 MB
+  expect(atStart()).not.toContain("Try fetching the data again");
+  expect(meta().entryChunks.length).toBeLessThan(5);
+});
+
 test("app bundle", () => {
-  const app = read("app.js");
+  const app = atStart() + panel();
   expect(app).not.toMatch(/devtools|cdn\.jsdelivr\.net/); // react-lang's development mode loads devtools from a CDN
   expect(app).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|new WebSocket|EventSource/);
   expect(app + read("app.css")).not.toMatch(/KaTeX_/);
   expect(app + read("app.css")).not.toMatch(/data:font/); // bundled typefaces load in chunks of their own, only when a dashboard names one
-  expect(JSON.parse(read("app.meta.json")).runtimeSlots).toEqual(expect.arrayContaining(["react", "reactDom"]));
+  expect([...meta().runtimeSlots, ...meta().chunkRuntimeSlots]).toEqual(expect.arrayContaining(["react", "reactDom"])); // from bb, not bundled
   expect(app).not.toMatch(/notifications\/initialized|modelcontextprotocol/);
   // One copy of the dashboard library, the patched one (vendor/): a second one's contexts would not reach the first's cards.
-  expect(app.match(/Try fetching the data again/g)).toHaveLength(1);
+  expect(meta().chunks.map(read).join().match(/Try fetching the data again/g)).toHaveLength(1);
 });
 
 test("app chunks: only what a dashboard can load, not a file per icon or code language", () => {
   // OpenUI's react-components brings those; stubs/ and package.json's overrides leave them out. Without them it is over 4,000.
-  const { chunks, entryChunks } = JSON.parse(read("app.meta.json")) as { chunks: string[]; entryChunks: string[] };
-  expect(chunks.length).toBeLessThan(20);
-  expect(entryChunks.length).toBeLessThan(5);
+  expect(meta().chunks.length).toBeLessThan(20);
 });
 
 test("server bundle", () => {
