@@ -8,7 +8,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ScriptsView } from "../server";
 import { SCRIPT_MIN_REFRESH_SECONDS } from "../shared";
-import { CONTROL } from "./colours";
+import { CONTROL, keepInside } from "./colours";
 import { SecretField } from "./connections";
 import { flagLines } from "./flags";
 import type { QueryInfo } from "./live";
@@ -293,7 +293,7 @@ export function ScriptBadge(props: { approved: Approved[]; onRead: (source: stri
         Runs a script
       </button>
       {open && (
-        <div id={listId} className="absolute right-0 top-full z-40 mt-1 w-80 space-y-2 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg">
+        <div ref={keepInside} id={listId} className="absolute right-0 top-full z-40 mt-1 w-80 space-y-2 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg">
           <ul aria-label="Approved scripts" className="space-y-2">
             {props.approved.map((a) => (
               <li key={a.source} className="space-y-1">

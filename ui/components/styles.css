@@ -631,6 +631,13 @@
     opacity: 0.45;
   }
 }
+/* What shows is the last answer, and a new one is on its way or did not come: the outermost card or number fades. */
+[data-old] {
+  opacity: 0.62;
+}
+[data-old] [data-old] {
+  opacity: 1;
+}
 .bbd-hidden {
   position: absolute;
   width: 1px;

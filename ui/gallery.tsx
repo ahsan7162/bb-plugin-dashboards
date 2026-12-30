@@ -13,7 +13,7 @@ import {
   useSdk,
   type PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
-import { DASHBOARD_SAVED, TRASH_DAYS, dashboardIdFrom } from "../shared";
+import { ALERTS_CHANGED, DASHBOARD_SAVED, TRASH_DAYS, dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
 import { ConnectionsSection } from "./connections";
 import { DashboardView, forgetDashboard, when } from "./panel";
@@ -25,6 +25,7 @@ export const DELETED = "deleted";
 export const THREADS_PER_CALL = 200;
 
 type Summary = { id: string; title: string; versions: number; createdAt: number; updatedAt: number; threadId: string | null; favourite: boolean };
+type Firing = { id: string; label: string; side: "above" | "below"; shown: string };
 type Trashed = { id: string; title: string; deletedAt: number };
 type Changed = { ok: true } | { ok: false; error: string };
 const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent";
@@ -56,6 +57,7 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   const pluginId = experimental_usePluginId();
   const [dashboards, setDashboards] = useState<Summary[] | undefined>(undefined);
   const [trashed, setTrashed] = useState<Trashed[]>([]);
+  const [firing, setFiring] = useState<Firing[]>([]); // numbers past their limit now
   const [threads, setThreads] = useState<Map<string, string>>(new Map()); // origin threads that still exist: id → title
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -84,6 +86,9 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   }, [sdk]);
 
   useEffect(() => void load(), [load]);
+  const loadFiring = useCallback(() => void rpc.current.call("alerts_firing", null).then((r) => setFiring(r.firing), () => {}), []);
+  useEffect(loadFiring, [loadFiring]);
+  useRealtime(ALERTS_CHANGED, loadFiring);
   useRealtime(DASHBOARD_SAVED, () => void load());
   const connection = useRealtimeConnectionState();
   const lastConnection = useRef(connection);
@@ -264,6 +269,11 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
                           "its thread no longer exists"
                         )}
                       </p>
+                      {firing.some((f) => f.id === a.id) && (
+                        <p className="text-xs text-[var(--warning-text)]">
+                          Past its limit: {firing.filter((f) => f.id === a.id).map((f) => `${f.label} is ${f.side} ${f.shown}`).join(", ")}
+                        </p>
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center">
                       <IconButton label={`Rename ${a.title}`} onClick={() => setRenaming({ id: a.id, title: a.title })}>

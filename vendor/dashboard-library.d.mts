@@ -2,4 +2,4 @@
 import type { Context } from "react";
 export * from "@openuidev/dashboard-library";
 /** The state a part is drawn in, over the one it works out itself; null leaves it to the part. */
-export declare const ViewStateContext: Context<"loading" | "empty" | "no-results" | "error" | "invalid" | "partial" | null>;
+export declare const ViewStateContext: Context<"loading" | "old" | "empty" | "no-results" | "error" | "invalid" | "partial" | null>;

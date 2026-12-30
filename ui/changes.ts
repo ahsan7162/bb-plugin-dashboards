@@ -1,7 +1,7 @@
 // What one version changed from another, in words: which parts it added, took out or changed, by the name the
 // user sees. The changed lines of the program are there too, for who reads them (ui/panel.tsx).
 import { createStreamingParser } from "@openuidev/react-lang";
-import { partsIn, type Known } from "./answers";
+import { partsIn } from "../ast";
 import { labelOf } from "./edit";
 import { library } from "./library";
 
@@ -19,7 +19,7 @@ const called = (type: string) => CALLED[type] ?? type.replace(/([a-z])([A-Z])/g,
 
 /** Every part of the program: its name, what is written in it apart from the parts below, and the card or section it sits in. */
 function partsOf(program: string): Found[] {
-  const known = library.components as unknown as Known;
+  const known = new Set(Object.keys(library.components));
   const root = createStreamingParser(library.toJSONSchema(), library.root).set(program, true).root as { typeName: string; props: Props } | null;
   const found: Found[] = [];
   const walk = (type: string, props: Props, within: string) => {

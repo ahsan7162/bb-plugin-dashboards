@@ -1,38 +1,36 @@
-// The card bb shows for an ```bb-dashboard block in a reply: the dashboard's title and a button
-// that opens it in the side panel, or points to the Dashboards page when bb declines. While streaming,
+// The card bb shows for an ```bb-dashboard block in a reply: the dashboard's title, its first numbers as its sources
+// last gave them, and a button that opens it in the side panel, or points to the Dashboards page when bb declines. While streaming,
 // or when the body is not a dashboard id, it is bb's own code block.
-import { useEffect, useRef, useState } from "react";
-import { experimental_useAppPanel, useBbNavigate, useRpc, type ExperimentalCodeFenceRendererProps } from "@get-bb/plugin-sdk/app";
-import { dashboardIdFrom } from "../shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { experimental_useAppPanel, useBbNavigate, useRealtime, useRpc, type ExperimentalCodeFenceRendererProps } from "@get-bb/plugin-sdk/app";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
+import { Headlines, type Headline } from "./headlines";
 import { DASHBOARD_TAB, DASHBOARDS_PAGE, loadPanel } from "./places";
 
 export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceRendererProps) {
   const id = status === "streaming" ? null : dashboardIdFrom(code);
   const client = useRpc<typeof rpcContract>();
-  const rpc = useRef(client); // the SDK does not promise a stable client; the title loads once per id
+  const rpc = useRef(client); // the SDK does not promise a stable client; load must not change with it
   rpc.current = client;
   const panel = experimental_useAppPanel();
   const navigate = useBbNavigate();
-  const [title, setTitle] = useState<string | null | undefined>(undefined); // null: no such dashboard
-  const [deleted, setDeleted] = useState(false);
+  const [card, setCard] = useState<{ title: string | null; deleted: boolean; headlines: Headline[]; asOf: number | null } | null>(null); // a null title: no such dashboard
   const [declined, setDeclined] = useState(false);
 
-  useEffect(() => {
+  const latest = useRef(0); // only the newest request may set state
+  const load = useCallback(() => {
     if (id === null) return;
-    let live = true;
+    const request = ++latest.current;
     rpc.current.call("card", { id }).then(
-      (card) => {
-        if (!live) return;
-        setTitle(card.title);
-        setDeleted(card.deleted);
-      },
+      (next) => request === latest.current && setCard(next),
       () => {}, // the card still opens the panel, which shows the error itself
     );
-    return () => {
-      live = false;
-    };
   }, [id]);
+  useEffect(load, [load]);
+  const changed = (payload: unknown) => dashboardIdFrom(payload) === id && load();
+  useRealtime(DASHBOARD_SAVED, changed);
+  useRealtime(DASHBOARD_DATA, changed);
 
   // The panel's code, fetched while bb has nothing else to do, so the first open does not wait for it.
   useEffect(() => {
@@ -44,10 +42,11 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
   }, [id]);
 
   if (id === null) return <Original />;
+  const title = card?.title;
   if (title === null) {
     return (
       <p className="my-2 rounded-md border border-border p-3 text-sm text-muted-foreground">
-        {deleted ? "This dashboard was deleted. The Dashboards page can restore it for a while." : `No dashboard with the id ${id}.`}
+        {card?.deleted ? "This dashboard was deleted. The Dashboards page can restore it for a while." : `No dashboard with the id ${id}.`}
       </p>
     );
   }
@@ -60,6 +59,7 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
           Open in side panel
         </button>
       </div>
+      {card && <Headlines headlines={card.headlines} asOf={card.asOf} />}
       {declined && (
         <p role="status" className="pt-2 text-muted-foreground">
           The side panel is not available here. Open it from the{" "}

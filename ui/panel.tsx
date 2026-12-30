@@ -25,12 +25,13 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider, type ThemeProviderProps } from "../vendor/dashboard-library.mjs";
-import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, UNATTENDED, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
 import { CONTROL, ICON_CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
+import { UpdatedAt, updatedAgo } from "./components/live";
 import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
@@ -40,6 +41,7 @@ import { deliver, deliveredNotice, helperKey } from "./helper";
 import { DASHBOARDS_PAGE } from "./places";
 import { changesBetween } from "./changes";
 import { Skeleton } from "./skeleton";
+import { WatchControl } from "./watch";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
@@ -238,6 +240,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     return { declared: parsed.stateDeclarations, queries, root: parsed.root };
   }, [program]);
   const run = useCallback((input: RunInput) => rpc.current.call("source_run", input), []);
+  const lastKnown = useCallback((input: RunInput) => rpc.current.call("source_last", input), []);
   const readVersion = useCallback((version: number) => rpc.current.call("read", { id, version }), [id]);
   const shownVersion = dashboard?.version;
   const hasScripts = (dashboard?.sources ?? []).some((s) => s.kind === "script");
@@ -278,6 +281,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   );
   const { toolProvider, live, dataStored } = useLiveData({
     run,
+    lastKnown,
     id,
     version: dashboard?.version ?? null,
     sources,
@@ -354,7 +358,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const free = queries.filter((q) => sources.some((x) => x.name === q.source && x.kind !== "agent" && !x.waiting)).map((q) => q.id);
   // A script source that cannot run yet has its own line (ScriptNotices) instead.
   const noticed = (name: string) => view !== null && (view.blocked !== null || view.sources.some((x) => x.name === name && (!x.approved || x.secrets.some((secret) => !secret.set))));
-  const failing = sources.flatMap((s) => (live.states[s.name]?.error && !s.waiting && !noticed(s.name) ? [{ name: s.name, error: live.states[s.name]!.error! }] : []));
+  const failing = sources.flatMap((s) => (live.states[s.name]?.error && !s.waiting && !noticed(s.name) ? [{ name: s.name, ...live.states[s.name]! }] : []));
 
   const approve = async (source: ScriptsView["sources"][number]) => { // the dialog's copy: its hash is what the user read
     const result = await rpc.current.call("script_approve", { id, source: source.name, hash: source.hash }).catch(failed);
@@ -480,7 +484,14 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       <header className="flex flex-wrap items-center gap-2 pb-2">
         <div className="min-w-40 flex-1">
           <h2 className="truncate text-base font-medium text-foreground" title={dashboard.title}>{dashboard.title}</h2>
-          {mode && <span className="block text-xs text-muted-foreground">{mode}</span>}
+          {mode && (
+            <p className="text-xs text-muted-foreground">
+              <span>{mode}</span>
+              <LiveContext.Provider value={liveValue}>
+                <UpdatedAt />
+              </LiveContext.Provider>
+            </p>
+          )}
         </div>
         {/* The controls stay together: to the right of the title, or as one row under it when the panel is narrow. */}
         <div role="group" aria-label="View controls" className="flex flex-wrap items-center gap-1.5">
@@ -504,6 +515,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               <RefreshCw size={13} aria-hidden="true" />
             </button>
           )}
+          {sources.some((s) => UNATTENDED.includes(s.kind)) && <WatchControl id={id} />}
           <ColourControl choices={colours} onChange={chooseColours} />
           <button
             type="button"
@@ -595,6 +607,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       {failing.map((f) => (
         <p key={f.name} className="pb-2 text-xs text-destructive" role="status">
           Source {f.name} did not load: {f.error}
+          {f.fetchedAt !== null && ` What shows is its last answer. ${updatedAgo(f.fetchedAt, Date.now())}.`}
         </p>
       ))}
       {shown && ready ? (

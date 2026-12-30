@@ -27,6 +27,7 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_AGENT_BYTES = 256 * 1024;
 export const MAX_COMMITS = 100;
 export const MAX_CHANGED_FILES = 200;
+export const MAX_THREADS = 200;
 export const MAX_MCP_ARGS = 2_000;
 export const MAX_API_PATH = 500;
 /** A history source keeps at most this many points; by default HISTORY_KEEP, one every HISTORY_EVERY seconds at most. */
@@ -68,6 +69,7 @@ export const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ name, kind: z.literal("git_commits") }).strict(),
   z.object({ name, kind: z.literal("git_changes") }).strict(),
   z.object({ name, kind: z.literal("pull_request") }).strict(),
+  z.object({ name, kind: z.literal("bb"), read: z.enum(["threads", "usage"]).describe('"threads": every thread in bb and what waits for the user; "usage": how much of each provider\'s limits is used') }).strict(),
   z.object({ name, kind: z.literal("agent"), description: z.string().trim().min(1).max(300).optional().describe("What you fetch for it and with which tool") }).strict(),
   z
     .object({
@@ -160,7 +162,7 @@ export function patchSources(current: readonly Source[], patch: SourcePatch): { 
   if (sources.length > MAX_SOURCES) problems.push(`sourcePatch leaves ${sources.length} sources; the limit is ${MAX_SOURCES}.`);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, sources };
 }
-export const KINDS = ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp", "api", "script", "history"] as const satisfies readonly SourceKind[];
+export const KINDS = ["file", "git_commits", "git_changes", "pull_request", "bb", "agent", "mcp", "api", "script", "history"] as const satisfies readonly SourceKind[];
 
 /** A Query's args, per kind. Strict: nothing else, so the browser can never send a path or a thread. */
 export const ARGS = {
@@ -168,6 +170,7 @@ export const ARGS = {
   git_commits: z.object({ limit: z.number().int().min(1).max(MAX_COMMITS).optional() }).strict(),
   git_changes: z.object({ scope: z.enum(["branch", "uncommitted"]).optional() }).strict(),
   pull_request: z.object({}).strict(),
+  bb: z.object({}).strict(),
   agent: z.object({}).strict(),
   mcp: z.record(z.string(), z.unknown()), // only the declaration's overridable names; server/run.ts checks
   api: queryValues, // query string values; only the declaration's overridable names, server/run.ts checks
@@ -193,6 +196,7 @@ type Sdk = BbPluginApi["sdk"];
 
 /** Runs a self-refreshing source for the thread; agent sources are read from the store by the caller. */
 export async function runSource(sdk: Sdk, source: Source, args: Record<string, unknown>, threadId: string | null): Promise<Answer> {
+  if (source.kind === "bb") return (source.read === "threads" ? readThreads(sdk) : readUsage(sdk)).catch((cause: unknown) => fail(`Could not read "${source.name}": ${message(cause)}`)); // bb's own, whatever the thread
   if (threadId === null) return fail("This dashboard does not know the thread it was made in.");
   try {
     switch (source.kind) {
@@ -470,6 +474,32 @@ async function readPullRequest(sdk: Sdk, threadId: string): Promise<Answer> {
   };
 }
 
+// --- bb's own threads and usage limits
+
+async function readThreads(sdk: Sdk): Promise<Answer> {
+  const [threads, projects] = await Promise.all([sdk.threads.list({ limit: MAX_THREADS }), sdk.projects.list({ includePersonal: true })]);
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const rows = threads.map((t) => ({
+    title: t.title ?? t.titleFallback ?? "Untitled",
+    project: names.get(t.projectId) ?? null,
+    state: t.hasPendingInteraction ? "waiting" : t.status === "error" ? "failed" : t.status === "idle" ? "idle" : "working",
+    unread: t.latestAttentionAt > (t.lastReadAt ?? 0),
+    provider: t.providerId,
+    branch: t.environmentBranchName,
+    createdAt: t.createdAt,
+    changedAt: t.updatedAt,
+  }));
+  const count = (state: string) => rows.filter((r) => r.state === state).length;
+  return { ok: true, data: { total: rows.length, waiting: count("waiting"), working: count("working"), failed: count("failed"), idle: count("idle"), unread: rows.filter((r) => r.unread).length, rows } };
+}
+
+/** Never the account's address, which bb gives too. */
+async function readUsage(sdk: Sdk): Promise<Answer> {
+  const answer = Object.entries(await sdk.system.usageLimits({}));
+  const rows = answer.flatMap(([provider, u]) => (u.status === "ok" ? u.windows.map((w) => ({ provider, limit: w.label, usedPercent: w.usedPercent, resetsAt: w.resetsAt })) : []));
+  return { ok: true, data: { rows, notRead: answer.filter(([, u]) => u.status !== "ok").map(([provider, u]) => ({ provider, why: u.status })) } };
+}
+
 // --- what dashboard_sources lists. Only the kinds it cannot run carry an invented sample; the rest are tried for real.
 
 const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: string; sample?: unknown }> = {
@@ -493,15 +523,20 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
     args: "none",
     refresh: "refreshes itself",
   },
+  bb: {
+    declare: '{name: "threads", kind: "bb", read: "threads"}: bb\'s own threads, counted by state (waiting, working…), then listed. read: "usage": how much of each provider\'s limits is used.',
+    args: "none",
+    refresh: "refreshes itself",
+  },
   agent: {
     declare: `{name: "incidents", kind: "agent", description: "Open incidents from the help desk tool, last 7 days"}: data you fetch with your own tools. Store each result with dashboard_save data: {incidents: <JSON>}, at most ${MAX_AGENT_BYTES / 1024} KB per source; id and data alone add no version.`,
     args: "none",
     refresh: "refresh asks an agent (a whole agent turn)",
-    sample: { rows: [{ id: "INC-31", title: "Checkout slow for card payments", severity: "high", opened: "2026-01-01" }] },
+    sample: { rows: [{ id: "INC-31", title: "Slow checkout", severity: "high", opened: "2026-01-01" }] },
   },
   mcp: {
     declare:
-      '{name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}: a confirmed read-only tool of a connection the user added on the plugin\'s Connections page (listed here). args are fixed; a Query may set only the names in overridable, over them. The result is the tool\'s structured content, else its text parsed as JSON, else the text; up to 1 MB.',
+      '{name: "stock", kind: "mcp", connection: "widget-shop", tool: "count_widgets", args: {colour: "teal"}, overridable: ["colour"]}: a confirmed read-only tool of a connection the user added on the plugin\'s Connections page (listed here). args are fixed; a Query may set only the names in overridable, over them. The result is the tool\'s structured content, else its text, parsed when it is JSON; up to 1 MB.',
     args: "only the names in overridable",
     refresh: "refreshes itself",
   },
@@ -512,21 +547,21 @@ const SAMPLES: Record<SourceKind, { declare: string; args: string; refresh: stri
     refresh: "refreshes itself",
   },
   history: {
-    declare: `{name: "failingTrend", kind: "history", of: "pr", value: "checks.failed", every: 600, keep: 144}: a number from another declared source over time. Each time that source answers while the dashboard is open, its value at the dotted path (a number; a list counts as its length) is kept as a point, at most one every ${HISTORY_EVERY} s by default (every, at least ${MIN_REFRESH_SECONDS}), the newest ${HISTORY_KEEP} by default (keep, at most ${MAX_HISTORY}). Nothing is recorded while no one has the dashboard open, so there are gaps.`,
+    declare: `{name: "failingTrend", kind: "history", of: "pr", value: "checks.failed", every: 600, keep: 144}: a number from another declared source over time. Each time that source answers, its value at the dotted path (a number; a list counts as its length) is kept as a point, at most one every ${HISTORY_EVERY} s by default (every, at least ${MIN_REFRESH_SECONDS}), the newest ${HISTORY_KEEP} by default (keep, at most ${MAX_HISTORY}). Nothing is recorded while it is closed, unless the user turns on refreshing then.`,
     args: "none",
     refresh: "refreshes itself, with the source it records",
-    sample: { points: [{ at: 1767225600000, label: "Jan 1, 09:00", value: 2 }, { at: 1767226200000, label: "Jan 1, 09:10", value: 0 }], latest: 0, error: null },
+    sample: { points: [{ at: 1767225600000, label: "Jan 1, 09:00", value: 2 }], latest: 2, error: null },
   },
   script: {
-    declare: `{name: "jobs", kind: "script", runner: "python3", why: "Open jobs per state from the shop's job queue tool", code: "<the whole script>", secrets: ["QUEUE_READ_TOKEN"]}: a script run on the bb server's own machine in the thread's environment folder, only after the user read and approved it in the panel (never on Windows, never for an environment on another machine). runner is one of ${RUNNERS.join(", ")}; code at most ${MAX_SCRIPT_CODE} characters. It gets the Query's args as JSON on standard input and must print one JSON value on standard output; its environment holds only bb's tool path and the secret variables named, whose values the user enters in the panel. Up to 1 MB of output, ${SCRIPT_TIMEOUT_MS / 1000} s per run, one run at a time, a refresh interval of at least ${SCRIPT_MIN_REFRESH_SECONDS} s. Any change to runner, code or secret names needs the user's approval again. dashboard_sources never runs a script.`,
-    args: "any JSON object, given to the script on standard input",
+    declare: `{name: "jobs", kind: "script", runner: "python3", why: "Open jobs per state from the shop's job queue tool", code: "<the whole script>", secrets: ["QUEUE_READ_TOKEN"]}: a script run on the bb server's own machine in the thread's environment folder, only after the user read and approved it in the panel (never on Windows, never on another machine). runner is one of ${RUNNERS.join(", ")}; code at most ${MAX_SCRIPT_CODE} characters. It gets the Query's args as JSON on standard input and must print one JSON value on standard output; its environment holds only bb's tool path and the secret variables named, whose values the user enters in the panel. Up to 1 MB of output, ${SCRIPT_TIMEOUT_MS / 1000} s per run, one run at a time, a refresh interval of at least ${SCRIPT_MIN_REFRESH_SECONDS} s. Any change to runner, code or secret names needs the user's approval again. dashboard_sources never runs a script.`,
+    args: "any JSON object",
     refresh: "refreshes itself once the user approves it",
-    sample: { rows: [{ state: "queued", jobs: 4 }, { state: "running", jobs: 2 }, { state: "failed", jobs: 1 }] },
+    sample: { rows: [{ state: "queued", jobs: 4 }] },
   },
 };
 
 export const SOURCES_HELP = [
-  "Sources a dashboard can declare. See a source's real result before you write the program: dashboard_sources with kind (and path, root for a file; args for its options) runs it once for this thread; for an mcp source give connection and tool (and args for the tool), for an api source connection and path (and args for the query string).",
+  "Sources a dashboard can declare. See a source's real result before you write the program: dashboard_sources with kind (path, root for a file; path threads or usage for bb) runs it once for this thread; for an mcp source give connection and tool (and args for the tool), for an api source connection and path (and args for the query string).",
   `Pass them as dashboard_save's sources (saved with each version; left out, the current list stays), or only the new or changed ones as sourcePatch with id ({name, kind: null} removes one). Read one with its own statement: name = Query("name", {args}, {defaults}, seconds). seconds is optional and written in, at least ${MIN_REFRESH_SECONDS} (${SCRIPT_MIN_REFRESH_SECONDS} for a script source). Failures come back as a message, never as made-up data.`,
   ...KINDS.map((kind) => {
     const s = SAMPLES[kind];

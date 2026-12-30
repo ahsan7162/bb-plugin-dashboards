@@ -453,11 +453,11 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
 
   bb.agents.registerTool({
     name: "dashboard_sources",
-    description: `No arguments: the source kinds a dashboard can declare and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once for this thread; connection alone: its tools. Cut at 6,000 characters.`,
+    description: `No arguments: the source kinds a dashboard can declare and the user's connections. kind (path for a file), connection and tool, or connection and path (web API): runs one once; connection alone: its tools. Cut at 6,000 characters.`,
     presentation: { label: { pending: "Reading dashboard sources", completed: "Read dashboard sources" } },
     parameters: z.object({
       kind: z.enum(KINDS).optional(),
-      path: z.string().min(1).max(500).optional().describe("File path, relative; or a web API's path"),
+      path: z.string().min(1).max(500).optional().describe("File path, relative; web API path; for bb, threads or usage"),
       root: z.enum(["environment", "storage"]).optional(),
       args: z.record(z.string(), z.unknown()).optional().describe("Query args, or the tool's"),
       connection: z.string().min(1).max(40).optional(),
@@ -499,7 +499,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         if (path !== undefined || root !== undefined || args !== undefined) return error("A script source is never run from here; declare it in dashboard_save's sources.");
         return answer(`${SOURCES_HELP.split("\n").find((l) => l.startsWith("- script"))}\ndashboard_sources never runs a script, and neither does dashboard_save: a script runs only from the panel, after the user approved it there. ${NEVER_APPROVE}`, "");
       }
-      const declared = sourceSchema.safeParse({ name: "trial", kind, ...(path !== undefined && { path }), ...(root !== undefined && { root }) });
+      const declared = sourceSchema.safeParse({ name: "trial", kind, ...(path !== undefined && { [kind === "bb" ? "read" : "path"]: path }), ...(root !== undefined && { root }) });
       if (!declared.success) return error(`Not a valid ${kind} source: ${z.prettifyError(declared.error)}`);
       const parsed = ARGS[kind].safeParse(args ?? {});
       if (!parsed.success) return error(`Wrong args for ${kind}: ${z.prettifyError(parsed.error)}`);

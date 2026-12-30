@@ -27,6 +27,17 @@ export function useTick(ms: number) {
   }, [ms, visible]);
 }
 
+/** For the panel's header: how old the oldest thing on screen is; nothing until every source answered or failed. */
+export function UpdatedAt() {
+  useTick(15_000);
+  const { queries, states } = useLive();
+  const read = [...new Set(queries.map((q) => q.source))].flatMap((name) => states[name] ?? []);
+  const times = read.flatMap((s) => s.fetchedAt ?? []);
+  if (times.length === 0) return null;
+  const ago = updatedAgo(Math.min(...times), Date.now()).replace("Updated", "updated");
+  return <span>{read.some((s) => s.old && !s.error) ? ` · ${ago}, reading again…` : ` · ${ago}`}</span>;
+}
+
 export const Freshness = defineComponent({
   name: "Freshness",
   props: z.object({ source: z.string() }),

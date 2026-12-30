@@ -129,7 +129,7 @@ describe.each(builds)("%s", (_, load) => {
 
     await rpc("delete", { id });
     expect(await rpc("read", { id })).toEqual({ dashboard: null, versions: [] });
-    expect(await rpc("card", { id })).toEqual({ title: null, deleted: true });
+    expect(await rpc("card", { id })).toEqual({ title: null, deleted: true, headlines: [], asOf: null });
     expect((await run({ id, version: 2, source: "orders", args: {} })).ok).toBe(false); // nothing of it runs
     expect((await call("dashboard_list", {})).text).not.toContain(id);
     expect((await call("dashboard_get", { id })).error).toBe(true);

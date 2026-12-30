@@ -14,7 +14,7 @@ const PATCHES: { file: string; why: string; find: string; replace: string }[] = 
     file: "components/shared/States/States.mjs",
     why: "At rest: the same three places as while refreshing, so React keeps a card's content (a table's sort and page, focus) through a refresh.",
     find: `if (!state) return /* @__PURE__ */ jsx(Fragment$1, { children });`,
-    replace: `if (!state) return /* @__PURE__ */ jsxs(Fragment$1, { children: [children, null, null] });`,
+    replace: `if (!state || state === "old") return /* @__PURE__ */ jsxs(Fragment$1, { children: [children, null, null] });`,
   },
   {
     file: "components/shared/States/States.mjs",
@@ -26,6 +26,24 @@ const PATCHES: { file: string; why: string; find: string; replace: string }[] = 
 		"aria-busy": true,
 		children: [`,
     replace: `if (state === "refreshing") return /* @__PURE__ */ jsxs(Fragment$1, {
+		children: [`,
+  },
+  {
+    file: "components/structure/Card/Card.mjs",
+    why: "A card whose data is out of date says so, for styles.css to fade it.",
+    find: `		"aria-label": title,
+		children: [`,
+    replace: `		"aria-label": title,
+		"data-old": override === "old" ? "" : void 0,
+		children: [`,
+  },
+  {
+    file: "components/metrics/Kpi/Kpi.mjs",
+    why: "The same for a number.",
+    find: `		"aria-label": props.label,
+		children: [`,
+    replace: `		"aria-label": props.label,
+		"data-old": override === "old" ? "" : void 0,
 		children: [`,
   },
   {

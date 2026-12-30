@@ -19,6 +19,8 @@ import {
   type PluginRpcHandlers,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { formatValue, typedAs } from "./format";
+import { createBackground } from "./server/background";
 import { configSchema, connectionName, createConnections, slotsOf, type Connection, type Timeouts } from "./server/connections";
 import { discover, draftFor } from "./server/discover";
 import { hostPath } from "./server/mcp";
@@ -30,8 +32,12 @@ import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
 import { idSchema, newId, registerTools, restoreVersion, titleSchema } from "./server/tools";
 import { createWatches } from "./server/watch";
-import { DASHBOARD_SAVED, TRASH_DAYS } from "./shared";
+import { ALERTS_CHANGED, BACKGROUND_MINUTES, DASHBOARD_SAVED, MAX_ALERTS, TRASH_DAYS, UNATTENDED } from "./shared";
 
+/** Dashboards on bb's home page at most. */
+const MAX_HOME = 6;
+/** The last changed ones shown there while none is kept on top. */
+const MAX_RECENT = 2;
 /** source_run's args: a Query's evaluated args object, small. */
 const MAX_ARGS_JSON = 1_000;
 
@@ -49,6 +55,16 @@ const dashboardSchema = z.object({
 /** A dashboard as the browser receives it. */
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
+const sourceArgs = z.record(z.string(), z.unknown()).refine((args) => JSON.stringify(args).length <= MAX_ARGS_JSON, `at most ${MAX_ARGS_JSON} characters of arguments`);
+/** One headline number, as text the way the dashboard formats it. */
+const headline = z.object({
+  label: z.string(),
+  value: z.union([z.number(), z.string()]).nullable(),
+  text: z.string(),
+  delta: z.object({ text: z.string(), tone: z.enum(["neutral", "good", "bad"]) }).nullable(),
+  trend: z.array(z.number()),
+});
+const alert = z.object({ id: z.number(), label: z.string(), side: z.enum(["above", "below"]), shown: z.string(), firing: z.boolean() });
 const connectionId = z.string().regex(/^[0-9a-f]{12}$/, "a connection id");
 const viewId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "a view id");
 const slot = z.string().regex(/^(token|env\.[A-Za-z_][A-Za-z0-9_]{0,63}|header\.[A-Za-z0-9-]{1,64})$/, "a secret slot");
@@ -116,8 +132,26 @@ export const rpcContract = defineRpcContract({
   /** What the card in a reply shows; a null title when there is no such dashboard, or it was deleted. A thread can hold many cards, so not the program. */
   card: {
     input: z.object({ id: idSchema }).strict(),
-    output: z.object({ title: z.string().nullable(), deleted: z.boolean() }),
+    output: z.object({ title: z.string().nullable(), deleted: z.boolean(), headlines: z.array(headline), asOf: z.number().nullable() }),
   },
+  /** For bb's home page: the dashboards kept on top, or else the last changed, with their headline numbers. */
+  home: { input: z.null(), output: z.object({ dashboards: z.array(z.object({ id: z.string(), title: z.string(), headlines: z.array(headline), asOf: z.number().nullable() })) }) },
+  /** A source's last good answer, to show at once while a new one is on its way; null when there is none. */
+  source_last: {
+    input: z.object({ id: idSchema, version: z.number().int().positive(), source: z.string().min(1).max(40), args: sourceArgs }).strict(),
+    output: z.object({ data: z.unknown(), fetchedAt: z.number() }).nullable(),
+  },
+  /** What a dashboard does while no one has it open: how often it refreshes, its alerts, the numbers one can be set on (and the unit it is typed in), and the sources left out. */
+  watching: {
+    input: z.object({ id: idSchema }).strict(),
+    output: z.object({ minutes: z.number().nullable(), alerts: z.array(alert), numbers: z.array(z.object({ label: z.string(), text: z.string(), unit: z.string() })), skipped: z.array(z.string()) }),
+  },
+  background_set: { input: z.object({ id: idSchema, minutes: z.union(BACKGROUND_MINUTES.map((m) => z.literal(m))).nullable() }).strict(), output: done },
+  /** A limit on a headline number, as typed in its unit; turns background refresh on when it was off, since nothing else checks it. */
+  alert_add: { input: z.object({ id: idSchema, label: z.string().min(1).max(200), side: z.enum(["above", "below"]), bound: z.number() }).strict(), output: done },
+  alert_remove: { input: z.object({ id: idSchema, alert: z.number().int() }).strict(), output: done },
+  /** Every alert past its limit now, for the badge and the Dashboards page. */
+  alerts_firing: { input: z.null(), output: z.object({ firing: z.array(z.object({ id: z.string(), title: z.string(), label: z.string(), side: z.enum(["above", "below"]), shown: z.string() })) }) },
   /** Every dashboard, last changed first; version is the latest, versions how many are kept. threadId is the thread it was made in. */
   list: {
     input: z.null(),
@@ -156,7 +190,7 @@ export const rpcContract = defineRpcContract({
         id: idSchema,
         version: z.number().int().positive(),
         source: z.string().min(1).max(40),
-        args: z.record(z.string(), z.unknown()).refine((args) => JSON.stringify(args).length <= MAX_ARGS_JSON, `at most ${MAX_ARGS_JSON} characters of arguments`),
+        args: sourceArgs,
       })
       .strict(),
     output: z.union([z.object({ ok: z.literal(true), data: z.unknown(), fetchedAt: z.number() }), z.object({ ok: z.literal(false), error: z.string() })]),
@@ -286,6 +320,7 @@ export function createPlugin(options: PluginOptions = {}) {
     });
     registerTools(bb, store, connections, scripts);
     const sourceRun = createSourceRun(bb, store, connections, scripts);
+    const background = createBackground(bb, store, sourceRun);
     const watches = createWatches(bb, store, sourceRun.invalidate);
     bb.onDispose(() => watches.dispose());
     /** Tells open views and the page that a dashboard's title, place or presence changed. */
@@ -295,6 +330,11 @@ export function createPlugin(options: PluginOptions = {}) {
     };
     const emptyTrash = () => {
       for (const d of store.trashed()) if (d.deletedAt < Date.now() - TRASH_DAYS * 86_400_000) store.delete(d.id);
+    };
+    /** The answers kept from a connection's data go when it, its secrets or its confirmed tools change: they may be what it no longer gives. */
+    const forgetConnection = (id: string) => {
+      const found = connections.list().find((c) => c.id === id);
+      if (found) store.dropConnectionAnswers(found.name);
     };
     emptyTrash(); // on every start too, so the page need not be opened for it
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
@@ -308,7 +348,55 @@ export function createPlugin(options: PluginOptions = {}) {
         const about = (s: Source) => (s.kind === "agent" && s.description ? { description: s.description } : {});
         return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, ...about(s) })) }, versions };
       },
-      card: ({ id }) => ({ title: store.title(id), deleted: store.trashed().some((d) => d.id === id) }),
+      card({ id }) {
+        const dashboard = store.get(id);
+        if (dashboard === null) return { title: null, deleted: store.trashed().some((d) => d.id === id), headlines: [], asOf: null };
+        background.start(dashboard);
+        return { title: dashboard.title, deleted: false, ...background.numbers(dashboard) };
+      },
+      home() {
+        const all = store.list();
+        const kept = all.filter((d) => d.favourite).slice(0, MAX_HOME);
+        const dashboards = (kept.length > 0 ? kept : all.slice(0, MAX_RECENT)).flatMap(({ id, title }) => {
+          const dashboard = store.get(id);
+          if (dashboard === null) return [];
+          background.start(dashboard);
+          return [{ id, title, ...background.numbers(dashboard) }];
+        });
+        return { dashboards };
+      },
+      source_last({ id, version, source, args }) {
+        const dashboard = store.get(id, version);
+        return dashboard && sourceRun.last(dashboard, source, args);
+      },
+      watching({ id }) {
+        const dashboard = store.get(id);
+        if (dashboard === null) return { minutes: null, alerts: [], numbers: [], skipped: [] };
+        const numbers = background.numbers(dashboard).headlines.filter((h) => typeof h.value !== "string").map((h) => ({ label: h.label, text: h.text, unit: typedAs(h.format).unit }));
+        return { minutes: store.background(id), alerts: store.alerts(id), numbers, skipped: dashboard.sources.filter((s) => !UNATTENDED.includes(s.kind)).map((s) => s.name) };
+      },
+      background_set({ id, minutes }) {
+        if (!store.setBackground(id, minutes)) return gone;
+        bb.realtime.publish(ALERTS_CHANGED, null);
+        return succeeded;
+      },
+      alert_add({ id, label, side, bound }) {
+        const dashboard = store.get(id);
+        if (dashboard === null) return gone;
+        const number = background.numbers(dashboard).headlines.find((h) => h.label === label);
+        if (number === undefined) return failed(`The dashboard has no number "${label}" any more.`);
+        const value = bound / typedAs(number.format).times;
+        if (store.alerts(id).length >= MAX_ALERTS) return failed(`A dashboard has at most ${MAX_ALERTS} alerts.`);
+        store.addAlert(id, { label, side, bound: value, shown: formatValue(value, number.format) }, Date.now());
+        if (store.background(id) === null) store.setBackground(id, BACKGROUND_MINUTES[0]);
+        return succeeded;
+      },
+      alert_remove({ id, alert }) {
+        if (!store.removeAlert(id, alert)) return failed("There is no such alert.");
+        bb.realtime.publish(ALERTS_CHANGED, null);
+        return succeeded;
+      },
+      alerts_firing: () => ({ firing: store.firing() }),
       list() {
         emptyTrash();
         return { dashboards: store.list(), trashed: store.trashed() };
@@ -327,6 +415,7 @@ export function createPlugin(options: PluginOptions = {}) {
         const deleted = store.trash(id, Date.now());
         scripts.stopRuns(id); // a run in progress; no new one starts, because nothing finds the dashboard now
         scripts.keepApprovals(id, []); // a restored one asks again
+        store.dropAnswers(id);
         if (deleted) changed(id);
         return { deleted };
       },
@@ -369,7 +458,10 @@ export function createPlugin(options: PluginOptions = {}) {
         scripts.approve(id, found.script);
         return succeeded;
       },
-      script_withdraw: ({ id, source }) => (scripts.withdraw(id, source) ? succeeded : failed(`"${source}" has no approval to withdraw.`)),
+      script_withdraw({ id, source }) {
+        store.dropAnswers(id, source);
+        return scripts.withdraw(id, source) ? succeeded : failed(`"${source}" has no approval to withdraw.`);
+      },
       async script_secret({ id, name, value }) {
         const dashboard = store.get(id);
         if (dashboard === null) return failed("There is no such dashboard.");
@@ -379,11 +471,23 @@ export function createPlugin(options: PluginOptions = {}) {
       },
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
-      connection_edit: ({ id, config }) => connections.edit(id, config),
-      connection_secret: ({ id, slot, value }) => connections.setSecret(id, slot, value),
+      connection_edit({ id, config }) {
+        forgetConnection(id);
+        return connections.edit(id, config);
+      },
+      connection_secret({ id, slot, value }) {
+        forgetConnection(id);
+        return connections.setSecret(id, slot, value);
+      },
       connection_check: ({ id }) => connections.check(id),
-      connection_confirm: ({ id, tools }) => connections.confirm(id, tools),
-      connection_remove: ({ id }) => connections.remove(id),
+      connection_confirm({ id, tools }) {
+        forgetConnection(id);
+        return connections.confirm(id, tools);
+      },
+      connection_remove({ id }) {
+        forgetConnection(id);
+        return connections.remove(id);
+      },
       discover: ({ folder }) => discover({ user: userConfig, project: projectConfig(folder) }, (name) => connections.byName(name) !== null),
       async discover_import({ source, folder, name }) {
         const file = source === "user" ? userConfig : projectConfig(folder);

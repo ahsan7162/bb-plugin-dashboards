@@ -8,20 +8,25 @@
 // limited per dashboard and source, a script runs one at a time, and every failure is a value. A history
 // source runs the source it records (through this same function, so its cache and limits apply), keeps
 // the number it reads as a point, and answers with the kept points.
+// Each good answer is also kept in the database as the source's last one (at most once every KEEP_EVERY_MS), for
+// opening a dashboard again and for its headline numbers.
+import { createHash } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { Connections } from "./connections";
 import type { Scripts } from "./scripts";
-import { ARGS, HISTORY_EVERY, HISTORY_KEEP, MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS, pickValue, runSource } from "./sources";
-import type { Store } from "./store";
+import { ARGS, HISTORY_EVERY, HISTORY_KEEP, MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS, pickValue, runSource, type Source } from "./sources";
+import type { Dashboard, Store } from "./store";
 
 /** Real runs (not cache answers) allowed per dashboard and source in one window. */
 export const RATE_LIMIT = { runs: 20, windowMs: 60_000 };
 const MAX_CACHED = 200;
+const KEEP_EVERY_MS = 30_000;
 
 export type RunAnswer = { ok: true; data: unknown; fetchedAt: number } | { ok: false; error: string };
 export type RunInput = { id: string; version: number; source: string; args: Record<string, unknown> };
 
+const labelOf = (at: number) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const fail = (error: string): RunAnswer => ({ ok: false, error });
 
 export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, connections: Pick<Connections, "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "run">) {
@@ -45,7 +50,41 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     for (const [key, entry] of cache) if (entry.id === id && sources.includes(entry.source)) cache.delete(key);
   };
 
-  return Object.assign(sourceRun, { invalidate });
+  /** When a source's last answer was written down: at most once every KEEP_EVERY_MS, however often it refreshes. */
+  const written = new Map<string, number>();
+  const answerKey = (declared: Source, args: unknown) => createHash("sha256").update(JSON.stringify([declared, args])).digest("hex");
+  const keep = (id: string, declared: Source, args: unknown, data: unknown, at: number) => {
+    const key = answerKey(declared, args);
+    if (at - (written.get(`${id}${key}`) ?? 0) < KEEP_EVERY_MS) return;
+    if (written.size > 1_000) written.clear();
+    written.set(`${id}${key}`, at);
+    if (store.title(id) !== null) store.keepAnswer(id, { key, source: declared.name, connection: "connection" in declared ? declared.connection : null, data, at }); // it may have been deleted meanwhile
+  };
+  const series = (dashboard: Dashboard, declared: Extract<Source, { kind: "history" }>) => {
+    const base = dashboard.sources.find((s) => s.name === declared.of);
+    return base === undefined || base.kind === "history" ? null : { base, key: JSON.stringify([base, declared.value ?? null]) }; // another declaration starts another series
+  };
+  const pointsOf = (id: string, key: string) => store.points(id, key).map((p) => ({ at: p.at, label: labelOf(p.at), value: p.value }));
+
+  /** A source's last good answer, without running it: what the agent stored, the points kept, or what the last run gave. Null for none, and for a script not approved now. */
+  function last(dashboard: Dashboard, source: string, args: Record<string, unknown>): { data: unknown; fetchedAt: number } | null {
+    const declared = dashboard.sources.find((s) => s.name === source);
+    if (declared === undefined) return null;
+    if (declared.kind === "agent") {
+      const stored = store.getData(dashboard.id, source, dashboard.version);
+      return stored && { data: stored.data, fetchedAt: stored.storedAt };
+    }
+    if (declared.kind === "history") {
+      const own = series(dashboard, declared);
+      const points = own === null ? [] : pointsOf(dashboard.id, own.key);
+      return points.length === 0 ? null : { data: { points, latest: points.at(-1)!.value, error: null }, fetchedAt: points.at(-1)!.at };
+    }
+    if (declared.kind === "script" && !scripts.isApproved(dashboard.id, declared)) return null;
+    const parsed = ARGS[declared.kind].safeParse(args);
+    return parsed.success ? store.answer(dashboard.id, answerKey(declared, parsed.data)) : null;
+  }
+
+  return Object.assign(sourceRun, { invalidate, last });
   async function sourceRun({ id, version, source, args }: RunInput): Promise<RunAnswer> {
     const dashboard = store.get(id, version);
     if (dashboard === null) return fail(`There is no version ${version} of dashboard ${id}.`);
@@ -81,14 +120,12 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     }
     if (declared.kind === "history") {
       // Not cached: a new point must show at once. The recorded source's run is cached and limited as its own.
-      const base = dashboard.sources.find((s) => s.name === declared.of);
-      if (base === undefined || base.kind === "history") return fail(`"${source}" records "${declared.of}", which is not a source it can record in version ${version}.`);
+      const own = series(dashboard, declared);
+      if (own === null) return fail(`"${source}" records "${declared.of}", which is not a source it can record in version ${version}.`);
       const answer = await sourceRun({ id, version, source: declared.of, args: {} });
-      const series = JSON.stringify([base, declared.value ?? null]); // another declaration starts another series
       const value = answer.ok ? pickValue(answer.data, declared.value) : null;
-      if (answer.ok && value !== null) store.addPoint(id, series, answer.fetchedAt, value, declared.every ?? HISTORY_EVERY, declared.keep ?? HISTORY_KEEP);
-      const label = (at: number) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-      const points = store.points(id, series).map((p) => ({ at: p.at, label: label(p.at), value: p.value }));
+      if (answer.ok && value !== null) store.addPoint(id, own.key, answer.fetchedAt, value, declared.every ?? HISTORY_EVERY, declared.keep ?? HISTORY_KEEP);
+      const points = pointsOf(id, own.key);
       const error = answer.ok ? (value === null ? `"${declared.of}" has no number${declared.value ? ` at ${declared.value}` : ""}.` : null) : answer.error;
       return { ok: true, data: { points, latest: points.at(-1)?.value ?? null, error }, fetchedAt: answer.ok ? answer.fetchedAt : Date.now() };
     }
@@ -110,6 +147,7 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     cache.set(key, entry); // in flight too, so two panels asking at once share one run
     void answer.then((r) => {
       if (!r.ok && cache.get(key) === entry) cache.delete(key); // a failure may be retried at once
+      if (r.ok) keep(id, declared, parsed.data, r.data, r.fetchedAt);
     });
     return answer;
   }

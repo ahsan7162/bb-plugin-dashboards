@@ -58,12 +58,19 @@ This page collects every known limit of bb Dashboards and every part that has no
 - A failed run is not cached, so it can be retried at once, within the rate limit of 20 runs a minute per dashboard and source. For a script this means a failed run can be retried before the 30-second floor.
 - File, git, pull request and script sources read through the thread the dashboard was made in. When that thread is deleted, or its environment folder is gone, they fail with a message.
 - Data an agent stores for an agent source is kept as the latest result and as the last one stored while each version was the latest. A restore is a new latest version, so it shows the newest data. Versions saved before this was kept show the latest data. Each result is at most 256 KB; with the newest 100 versions kept, one source can hold up to about 100 results.
-- A history source records only while someone has the dashboard open, so its trend has gaps. Its points live beside the dashboard, not in a version: an old version with the same declaration shows the same points.
+- A history source records while someone has the dashboard open, or on the timer set for it while closed; otherwise its trend has gaps. Its points live beside the dashboard, not in a version: an old version with the same declaration shows the same points.
 - Size caps: 12 sources per dashboard, files up to 1 MB, 100 commits, 200 changed files listed (the totals still count every file), MCP results up to 1 MB, script output up to 1 MB.
 - Each refresh of an MCP source makes two requests to the server: it lists the tools to check the read-only mark, then calls the tool.
 - Tool listings stop after 20 pages. Tools beyond that can be neither confirmed nor called.
 - The pull request source depends on bb's built-in GitHub pull request status plugin, and the git sources on bb's built-in Git plugin.
 - When the agent tries a source with `dashboard_sources`, it runs against the agent's current thread, while the saved dashboard reads through the thread it was made in. The two differ when a dashboard is changed from another thread.
+
+## While it is closed
+
+- The timer and the limits run in bb's server: nothing is read or checked while bb is not running or the computer sleeps.
+- A limit is set on one of the first four numbers, by its name. When a later version renames that number, the limit stops until you set it again; the bell says so.
+- Limits are checked on the timer, not on every change: a number that passes a limit and comes back between two reads is missed.
+- Only number parts count (a KPI, tile, stat, gauge, counter or comparison), not a chart's points or a table's cells.
 
 ## Connections
 

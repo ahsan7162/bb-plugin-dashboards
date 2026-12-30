@@ -29,6 +29,9 @@ flowchart LR
 | `server/theme.ts` | The shape of a dashboard's theme. |
 | `server/sources.ts` | Source declarations and their arguments, the file, git and pull request readers, the CSV parser, and the source help the agent reads. |
 | `server/run.ts` | `source_run`: looks up the declaration, checks arguments, applies the refresh floor, the cache and the rate limit, and sends the run to the right reader. |
+| `server/background.ts` | What happens while a dashboard is closed: the timer that reads its unattended sources, the limits and their notifications, and the numbers for its card and the home page. |
+| `server/headline.ts` | A dashboard's first numbers, worked out from its program and its sources' last answers without drawing it. |
+| `ast.ts`, `format.ts` | Reading a parsed program, and numbers as text: used by both halves. |
 | `server/connections.ts` | The plugin's MCP and web API connections: records, secrets, open clients, the read-only filter, and the `api` source's GET. |
 | `server/watch.ts` | File watching for open views: asks the host entry to watch a version's file sources, and on a change drops their cached answers and pings the views. |
 | `server/watch-contract.ts` | The contract between the server and the host entry: `watch`, `unwatch` and the `changed` signal. |
@@ -40,19 +43,21 @@ flowchart LR
 | `server/generated.ts` | Generated: the parser schema, the guide, topics, signatures and theme token names. |
 | `shared.ts` | Constants used by both halves: realtime channel names, the card's block language, the script refresh floor, the id check and the font choices. It imports nothing. |
 
-The server imports only `server/generated.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
+The server imports only `server/generated.ts`, `ast.ts`, `format.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (26): `read`, `card`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (33): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
 | File | What it does |
 | --- | --- |
-| `app.tsx` | Registers the three surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, and the Dashboards page. bb runs it at startup, so it holds only these and the card (about 16 KB). What draws a dashboard is in files of its own: bb downloads them in the background right after startup, and they run when a dashboard is first shown, or while bb is idle once a card is on screen. |
+| `app.tsx` | Registers the surfaces: the side-panel tab, the renderer for `bb-dashboard` blocks, the Dashboards page with its badge, and the section on bb's home page. bb runs it at startup, so it holds only these, the card and the home section (about 20 KB). What draws a dashboard is in files of its own: bb downloads them in the background right after startup, and they run when a dashboard is first shown, or while bb is idle once a card is on screen. |
 | `ui/places.ts` | The tab's and the page's names, and how their code loads. |
-| `ui/card.tsx` | The card in a reply: the dashboard's title and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
+| `ui/card.tsx` | The card in a reply: the dashboard's title, its first numbers (`ui/headlines.tsx`) and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |
-| `ui/live.tsx` | Live data: one function per declared source, the pause while the tab is hidden, and the re-run hook. |
+| `ui/home.tsx` | The section on bb's home page and the sidebar badge. |
+| `ui/watch.tsx` | The bell: the timer while closed, and the limits. |
+| `ui/live.tsx` | Live data: one function per declared source, the last known answer while the first one is on its way, the pause while the tab is hidden, and the re-run hook. |
 | `ui/answers.tsx` | What no source has answered yet: works out from the parsed program which values depend on it, and leaves them out at the root. |
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
 | `ui/components/` | The plugin's 59 components, its Card with a look, and their styles. |
@@ -67,7 +72,7 @@ RPC functions (26): `read`, `card`, `list`, `rename`, `favourite`, `duplicate`, 
 
 ## Storage
 
-- The plugin's database is bb's per-plugin SQLite database. Its tables hold dashboards, versions, agent data, connections, script approvals and script secret names; never a secret value. Migrations are append-only.
+- The plugin's database is bb's per-plugin SQLite database. Its tables hold dashboards, versions, agent data, sources' last answers, limits, connections, script approvals and script secret names; never a secret value. Migrations are append-only.
 - The browser's local storage holds remembered `$variable` values and Colours choices, per dashboard.
 - The operating system's secure store holds secret values, under the service `bb-dashboards`.
 
@@ -90,7 +95,8 @@ A new version of the dashboard redraws in the same renderer, so filter choices a
 ## Realtime
 
 - Each save, and each restore of an old version, publishes the dashboard's id and new version on one realtime channel; storing agent data, or a change to a watched file, publishes the id and the source names on another, without a new version.
-- An open view of that dashboard loads it again, or re-runs the queries that read those sources. The Dashboards page reloads its list.
+- A limit passed, met again, added or removed publishes an empty notice on a third, for the badge, the bell and the Dashboards page.
+- An open view of that dashboard loads it again, or re-runs the queries that read those sources. Its cards in replies and the home page read its numbers again. The Dashboards page reloads its list.
 - Notices carry only ids, a version number and source names. They are not replayed if missed, so a view loads again whenever its realtime connection returns.
 
 ## Generated files

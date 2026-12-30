@@ -189,6 +189,37 @@ describe("git and pull request sources", () => {
     expect(((await onMain.run({ id: onMain.id, version: 1, source: "changes", args: {} })).data as { scope: string }).scope).toBe("uncommitted");
   });
 
+  test("bb: its threads with what waits for the user, and its usage limits without the account's address; needs no thread of its own", async () => {
+    const both = [{ name: "threads", kind: "bb", read: "threads" }, { name: "usage", kind: "bb", read: "usage" }];
+    const host = await withSources({}, both);
+    noEnvironment(host);
+    const thread = (t: object) => ({ ...makeThreadResponse({ id: "t" }), environmentBranchName: null, hasPendingInteraction: false, ...t });
+    const { sdk } = host.harness;
+    sdk.stub("threads.list", (async () => [
+      thread({ projectId: "p1", title: "Fix the till", status: "idle", hasPendingInteraction: true, latestAttentionAt: 5, lastReadAt: 1 }),
+      thread({ projectId: "p2", title: null, titleFallback: "count stock", status: "active", latestAttentionAt: 1, lastReadAt: 1 }),
+      thread({ projectId: "p1", title: "Old", status: "error", latestAttentionAt: 1, lastReadAt: null }),
+    ]) as never);
+    sdk.stub("projects.list", (async () => [{ id: "p1", name: "Corner shop" }]) as never);
+    const ask = (source: string) => host.run({ id: host.id, version: 1, source, args: {} });
+    const threads = (await ask("threads")).data as { rows: unknown[] };
+    expect(threads).toMatchObject({ total: 3, waiting: 1, working: 1, failed: 1, idle: 0, unread: 2 });
+    expect(threads.rows.slice(0, 2)).toMatchObject([{ title: "Fix the till", project: "Corner shop", state: "waiting", unread: true }, { title: "count stock", project: null, state: "working", unread: false }]);
+
+    sdk.stub("system.usageLimits", (async () => ({
+      codex: { status: "ok", accountEmail: "someone@shop.example", planLabel: "Pro", windows: [{ label: "Weekly", usedPercent: 40, resetsAt: "2026-01-05T00:00:00Z" }] },
+      other: { status: "unauthenticated" },
+    })) as never);
+    const usage = await ask("usage");
+    expect(usage.data).toEqual({ rows: [{ provider: "codex", limit: "Weekly", usedPercent: 40, resetsAt: "2026-01-05T00:00:00Z" }], notRead: [{ provider: "other", why: "unauthenticated" }] });
+    expect((await host.call("dashboard_sources", { kind: "bb", path: "threads" })).text).toContain("Fix the till");
+    expect((await host.call("dashboard_sources", { kind: "bb" })).error).toBe(true);
+    sdk.stub("threads.list", (async () => Promise.reject(new Error("bb is starting"))) as never);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + MIN_REFRESH_SECONDS * 1000);
+    expect(await ask("threads")).toEqual({ ok: false, error: 'Could not read "threads": bb is starting' });
+  });
+
   test("pull_request: checks, review and mergeability; a clear value when there is none; an error when bb cannot tell", async () => {
     const host = await withSources({}, sources);
     plugins(host, gitAnswers());
@@ -563,7 +594,7 @@ describe("dashboard_sources", () => {
     const host = await startHost(load);
     const { text, error } = await host.call("dashboard_sources", {});
     expect(error).toBe(false);
-    for (const kind of ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp"]) expect(text).toContain(`- ${kind} (`);
+    for (const kind of ["file", "git_commits", "git_changes", "pull_request", "bb", "agent", "mcp"]) expect(text).toContain(`- ${kind} (`);
     expect(text).toContain("on the base branch itself, or with no base branch, only the uncommitted work");
     expect(text).toContain("Connections: none.");
     expect(text).toContain(`at least ${MIN_REFRESH_SECONDS}`);

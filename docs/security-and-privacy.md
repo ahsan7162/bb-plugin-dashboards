@@ -8,7 +8,8 @@ bb Dashboards is read-only by design: a dashboard can show data but has no way t
 | --- | --- |
 | The program | The save check refuses `Mutation` in any form. No component submits a form or calls anything; the only actions are opening an `http`/`https` link and sending a message to a thread. |
 | Live data from the browser | The browser can only name a declared source of a saved version. The server looks up the declaration, checks the arguments strictly for that kind, and runs it. The browser never sends a path, a command, a tool name or a thread. |
-| Built-in sources | Fixed read functions in the plugin: a file read through bb inside the thread's folder (links that lead outside are refused), and the read methods of bb's built-in Git and GitHub pull request status plugins. |
+| Built-in sources | Fixed read functions in the plugin: a file read through bb inside the thread's folder (links that lead outside are refused), the read methods of bb's built-in Git and GitHub pull request status plugins, and bb's own thread list and usage limits (never the account's address). |
+| Refreshing while closed | Off until you turn it on for a dashboard. It reads the same sources the same way, never a script and never through the agent. |
 | Web API connections | Only GET requests, only for paths under the address you added (checked after the path is resolved, so `..` and another host are refused), with no redirect followed and the answer cut at 1 MB. The token and headers go only to that address. GET is meant to read; whether an API keeps to that is the API's own matter. |
 | MCP connections | Only tools the server marks read-only (`readOnlyHint: true`) and that you confirmed can be called, and the mark is checked again at every call. A refused tool is never sent to the server. No setting allows a write tool. |
 | Frame | Two nested sandboxed frames with no network and no way to navigate away (below). |
@@ -49,7 +50,7 @@ This was tested in a real browser: a test dashboard whose frame tries to leave m
 
 ## What is stored where
 
-Nothing the plugin keeps leaves your machine.
+What the plugin keeps stays on your machine. One thing can leave it, and only if you set it up: a limit you put on a number sends its name, value, limit and the dashboard's title through bb's notifications, and bb delivers those to your phone through Expo and the phone's own push service when you connected one.
 
 The plugin's own database (bb's per-plugin SQLite database):
 
@@ -58,6 +59,8 @@ The plugin's own database (bb's per-plugin SQLite database):
 | `dashboards` | Each dashboard's id, title, creation and change times, and the ids of the thread, environment and machine it was made in |
 | `versions` | The newest 100 versions' program, theme and declared sources (file paths, MCP arguments and full script text included) |
 | `agent_data` | The latest result the agent stored for each agent source |
+| `last_answers` | The last good answer of each source, so a dashboard opens with its last values. At most 256 KB each and 24 per dashboard. Gone at once when the dashboard is deleted, a script's approval is withdrawn, or its connection, that connection's secrets or its confirmed tools change |
+| `alerts` | Each limit: the number's name, above or below, the limit, and whether it is past it now |
 | `connections` | Each connection's name, its command, arguments and plain variables or its address, which of its secrets are set (never the values), and its confirmed tools with their descriptions and input schemas |
 | `script_approvals` | Each approval: dashboard, source name, hash, runner, script text, secret names and time |
 | `script_secrets` | Which script secret names have a value set, per dashboard (never the values) |

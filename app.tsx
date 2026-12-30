@@ -6,6 +6,7 @@ import { Suspense, lazy, type ComponentType } from "react";
 import { definePluginApp, type ExperimentalThreadTabProps, type JsonValue, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { CARD_LANGUAGE } from "./shared";
 import { DashboardCard } from "./ui/card";
+import { HomeDashboards, useAlertBadge } from "./ui/home";
 import { DASHBOARD_TAB, DASHBOARDS_PAGE, ICON, loadPage, loadPanel } from "./ui/places";
 import { Skeleton } from "./ui/skeleton";
 
@@ -36,5 +37,6 @@ export default definePluginApp((app) => {
   app.experimental_icons.register({ name: ICON, component: Icon });
   app.slots.experimental_tab({ ...DASHBOARD_TAB, title: "Dashboard", icon: ICON, component: DashboardTab });
   app.slots.experimental_codeFenceRenderer({ id: "dashboard-card", languages: [CARD_LANGUAGE], component: DashboardCard });
-  app.slots.navPanel({ ...DASHBOARDS_PAGE, component: DashboardsPage });
+  app.slots.navPanel({ ...DASHBOARDS_PAGE, component: DashboardsPage, experimental_useBadge: useAlertBadge });
+  app.slots.homepageSection({ id: "home-dashboards", title: "Dashboards", component: HomeDashboards });
 });

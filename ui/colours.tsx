@@ -241,6 +241,14 @@ const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-acc
 export const ICON_CONTROL = "inline-flex h-6 w-6 items-center justify-center rounded-md border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 export const CONTROL = "inline-flex h-6 items-center rounded-md border border-border px-2 text-xs leading-none hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
+/** For a header popover's ref: it hangs from its button's right edge, which in a narrow panel is near the left one, so it moves back into view. */
+export const keepInside = (popover: HTMLElement | null) => {
+  const header = popover?.closest("header");
+  if (!popover || !header) return;
+  const out = header.getBoundingClientRect().left - popover.getBoundingClientRect().left;
+  if (out > 0) popover.style.right = `${-out}px`;
+};
+
 /** The header's Colours button and its popover. Every pick applies at once; Reset forgets them all. */
 export function ColourControl({ choices, onChange }: { choices: Choices; onChange: (next: Choices) => void }) {
   const [open, setOpen] = useState(false);
@@ -276,7 +284,7 @@ export function ColourControl({ choices, onChange }: { choices: Choices; onChang
         <Palette size={13} aria-hidden="true" />
       </button>
       {open && (
-        <div id={popover} role="dialog" aria-label="Dashboard colours" className="bbd-pop absolute right-0 top-full z-40 mt-1 w-64 space-y-3 rounded-md border border-border bg-background p-3 text-xs text-foreground shadow-lg">
+        <div ref={keepInside} id={popover} role="dialog" aria-label="Dashboard colours" className="bbd-pop absolute right-0 top-full z-40 mt-1 w-64 space-y-3 rounded-md border border-border bg-background p-3 text-xs text-foreground shadow-lg">
           <div role="group" aria-labelledby={`${group}-accent`} className="space-y-1.5">
             <p id={`${group}-accent`} className="font-medium">
               Accent

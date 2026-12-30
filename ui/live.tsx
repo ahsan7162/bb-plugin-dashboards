@@ -4,18 +4,21 @@
 // queries once. LiveContext tells Freshness and RefreshButton when each source last answered, its kind,
 // and how to re-run queries; Bridge, mounted inside the Renderer by the Dashboard root, does the re-run.
 // A script source waiting for the user's approval is never asked for: its function refuses at once.
+// The first time a query runs in a view and takes its time, the last answer the server kept shows meanwhile
+// (its state says old), and the new one takes its place when it is there.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { ACTION_STEPS, useTriggerAction } from "@openuidev/react-lang";
 import type { RunAnswer, RunInput } from "../server/run";
 
-export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "agent" | "mcp" | "api" | "script" | "history";
+export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "bb" | "agent" | "mcp" | "api" | "script" | "history";
 /** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. description: an agent source's saved note on what it holds. */
 export type SourceInfo = { name: string; kind: SourceKind; waiting?: string; description?: string };
 /** A Query statement of the shown program, the source it reads and its refresh interval in seconds, if any. */
 export type QueryInfo = { id: string; source: string; refresh?: number | null };
 export const WAITING = "waiting for your approval";
 export const CANNOT_RUN = "scripts cannot run here";
-export type SourceState = { fetchedAt: number | null; error: string | null };
+/** old: what shows is the last answer from before, while a new one is on its way. */
+export type SourceState = { fetchedAt: number | null; error: string | null; old?: boolean };
 
 export type Live = {
   sources: SourceInfo[];
@@ -103,6 +106,11 @@ export function useSendToAgent() {
   );
 }
 
+/** How long a query's first run may take before the last kept answer is shown instead of nothing. */
+export const PATIENCE_MS = 150;
+/** How long the answer that replaces an old one waits for the Renderer to ask for it. */
+const HANDOVER_MS = 5_000;
+
 /** Answers kept for a hidden tab, by source and arguments: each can be a megabyte. */
 const KEPT_ANSWERS = 24; // twice the sources a dashboard may have
 
@@ -114,6 +122,8 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
  */
 export function useLiveData(options: {
   run: (input: RunInput) => Promise<RunAnswer>;
+  /** The last answer the server kept for it, or null: never runs the source. */
+  lastKnown: (input: RunInput) => Promise<{ data?: unknown; fetchedAt: number } | null>;
   id: string;
   version: number | null;
   sources: SourceInfo[];
@@ -128,6 +138,8 @@ export function useLiveData(options: {
   const [states, setStates] = useState<Record<string, SourceState>>({});
   const last = useRef(new Map<string, unknown>()); // by version, source and args
   const lastBySource = useRef(new Map<string, unknown>()); // the newest answer of each source, whatever its args
+  const opened = useRef(new Set<string>()); // the runs that were not the first of their kind any more
+  const fresh = useRef(new Map<string, RunAnswer>()); // answers that came after an old one was shown, for the re-run that puts them there
   const held = useRef<(() => void)[]>([]); // calls made while hidden with no last result, waiting to be shown
   const runner = useRef<(ids: string[]) => void>(() => {});
   const rerun = useCallback((ids: string[]) => runner.current(ids), []);
@@ -146,7 +158,25 @@ export function useLiveData(options: {
               if (last.current.has(key)) return last.current.get(key);
               await new Promise<void>((resolve) => held.current.push(resolve));
             }
-            const answer = await now.current.run({ id: now.current.id, version: now.current.version!, source, args }).catch((cause: unknown): RunAnswer => ({ ok: false, error: message(cause) }));
+            const input = { id: now.current.id, version: now.current.version!, source, args };
+            const ready = fresh.current.get(key);
+            const work = ready ? Promise.resolve(ready) : now.current.run(input).catch((cause: unknown): RunAnswer => ({ ok: false, error: message(cause) }));
+            if (!ready && !opened.current.has(key)) {
+              opened.current.add(key);
+              const kept = async () => (await new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)), now.current.lastKnown(input).catch(() => null));
+              const old = await Promise.race([work.then(() => null), kept()]);
+              if (old) {
+                void work.then((answer) => {
+                  fresh.current.set(key, answer);
+                  setTimeout(() => fresh.current.delete(key), HANDOVER_MS);
+                  rerun(now.current.queries.filter((q) => q.source === source).map((q) => q.id));
+                });
+                setStates((s) => ({ ...s, [source]: { fetchedAt: old.fetchedAt, error: null, old: true } }));
+                lastBySource.current.set(source, old.data);
+                return old.data;
+              }
+            }
+            const answer = await work;
             setStates((s) => ({ ...s, [source]: { fetchedAt: answer.ok ? answer.fetchedAt : (s[source]?.fetchedAt ?? null), error: answer.ok ? null : answer.error } }));
             if (!answer.ok) throw new Error(answer.error); // the library shows its notice and keeps the defaults
             last.current.delete(key); // the newest goes last
@@ -157,7 +187,7 @@ export function useLiveData(options: {
           },
         ]),
       ),
-    [names],
+    [names, rerun],
   );
 
   // Shown again after being hidden: release held calls, and re-run the rest once.
@@ -177,7 +207,10 @@ export function useLiveData(options: {
   // The Renderer starts over (another version is shown): nothing has answered in it yet.
   const drawn = useRef(renderKey);
   useLayoutEffect(() => {
-    if (drawn.current !== renderKey) setStates({});
+    if (drawn.current !== renderKey) {
+      setStates({});
+      opened.current.clear();
+    }
     drawn.current = renderKey;
   }, [renderKey]);
 
@@ -192,6 +225,7 @@ export function useLiveData(options: {
   /** The agent stored new data for these sources: re-run the queries that read them (when shown; showing re-runs anyway). */
   const dataStored = useCallback(
     (stored: string[]) => {
+      fresh.current.clear(); // from before the change
       if (now.current.visible) rerun(now.current.queries.filter((q) => stored.includes(q.source)).map((q) => q.id));
     },
     [rerun],

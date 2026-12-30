@@ -1767,7 +1767,7 @@ function StateFrame({ children, compact, auto = null }) {
 	const override = useViewState();
 	const refreshing = useContext(RefreshingContext);
 	const state = override ?? auto ?? (refreshing ? "refreshing" : null);
-	if (!state) return /* @__PURE__ */ jsxs(Fragment$1, { children: [
+	if (!state || state === "old") return /* @__PURE__ */ jsxs(Fragment$1, { children: [
 		children,
 		null,
 		null
@@ -9509,6 +9509,7 @@ function Kpi(props) {
 	return /* @__PURE__ */ jsxs("section", {
 		className: "openui-dashboard-card openui-dashboard-kpi",
 		"aria-label": props.label,
+		"data-old": override === "old" ? "" : void 0,
 		children: [
 			(override ?? (writing ? "loading" : null)) === "loading" ? /* @__PURE__ */ jsx(Sheen, {}) : null,
 			/* @__PURE__ */ jsx("div", {
@@ -13085,6 +13086,7 @@ function Card({ title, children, width, subtitle, controls, hasControls, hasCont
 		ref,
 		className: `openui-dashboard-card ${widthClass(width, "half")}`,
 		"aria-label": title,
+		"data-old": override === "old" ? "" : void 0,
 		children: [
 			(override ?? auto) === "loading" ? /* @__PURE__ */ jsx(Sheen, {}) : null,
 			/* @__PURE__ */ jsxs("header", {

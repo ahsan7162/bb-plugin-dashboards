@@ -35,7 +35,7 @@ import type {} from "react-dom"; // FragmentInstance's methods
 import { split, tokenize } from "@openuidev/lang-core";
 import type { ComponentRenderProps } from "@openuidev/react-lang";
 import { ViewStateContext } from "../vendor/dashboard-library.mjs";
-import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, type Known, type Waiting } from "./answers";
+import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, type Components, type Waiting } from "./answers";
 import { library } from "./library";
 
 type Props = Record<string, unknown>;
@@ -78,7 +78,7 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     const self = useMemo(() => ({ id, depth }), [id, depth]);
     // The root leaves out what no source has answered, for every part under it (ui/answers.tsx).
     const answers = useContext(parent === null ? AnswersContext : NoAnswers);
-    const props = useMemo(() => (answers === null ? p.props : (answered(p.props, answers, library.components as Known) as typeof p.props)), [p.props, answers]);
+    const props = useMemo(() => (answers === null ? p.props : (answered(p.props, answers, library.components as Components) as typeof p.props)), [p.props, answers]);
     const waiting = ((props as Props)[WAITING_PROP] as Waiting | undefined) ?? null;
     useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props, parent: parent?.id ?? null, depth }));
     const ref = useCallback(
@@ -91,8 +91,8 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     return (
       <Fragment ref={ref}>
         <ParentContext.Provider value={self}>
-          {/* A library Kpi draws its own loading state; our number parts ask WaitingContext. */}
-          <ViewStateContext.Provider value={waiting === "loading" && type === "Kpi" ? "loading" : null}>
+          {/* The library's cards and Kpis draw these states themselves; our number parts ask WaitingContext. */}
+          <ViewStateContext.Provider value={waiting === "old" || (waiting === "loading" && type === "Kpi") ? waiting : null}>
             <WaitingContext.Provider value={waiting}><Comp {...p} props={props} /></WaitingContext.Provider>
           </ViewStateContext.Provider>
         </ParentContext.Provider>

@@ -21,6 +21,10 @@ export type Dashboard = {
 };
 export type DashboardSummary = Pick<Dashboard, "id" | "title" | "version" | "createdAt" | "updatedAt"> & { versions: number; threadId: string | null; favourite: boolean };
 export type Trashed = Pick<Dashboard, "id" | "title"> & { deletedAt: number };
+export type Alert = { id: number; label: string; side: "above" | "below"; bound: number; shown: string; firing: boolean };
+/** A source's last answer is kept when it is at most this long as JSON, and the newest few per dashboard. */
+export const MAX_ANSWER = 256 * 1024;
+const KEEP_ANSWERS = 24; // twice the sources a dashboard may have: a filter's last value or two
 /** Versions kept per dashboard; a save deletes older ones. */
 export const KEEP_VERSIONS = 100;
 export type Store = ReturnType<typeof openStore>;
@@ -85,6 +89,18 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `ALTER TABLE dashboards ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0`,
     // When it was deleted: from then on every read passes it by, until it is restored or removed for good.
     `ALTER TABLE dashboards ADD COLUMN deleted_at INTEGER`,
+    // The last good answer of each source and arguments, to show at once when a dashboard is opened again and for its
+    // headline numbers (server/headline.ts). connection: whose data it is, so that it goes when the connection does.
+    `CREATE TABLE last_answers (
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id), key TEXT NOT NULL, source TEXT NOT NULL, connection TEXT,
+      data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (dashboard_id, key))`,
+    // Refreshing while no one has it open (server/background.ts): every so many minutes, null for never, and when it last did.
+    `ALTER TABLE dashboards ADD COLUMN background INTEGER`,
+    `ALTER TABLE dashboards ADD COLUMN background_at INTEGER`,
+    // A limit on one headline number, by its label; shown: the limit as that number is written. firing: past the limit at the last look, so one crossing tells once.
+    `CREATE TABLE alerts (
+      id INTEGER PRIMARY KEY, dashboard_id TEXT NOT NULL REFERENCES dashboards(id), label TEXT NOT NULL,
+      side TEXT NOT NULL, bound REAL NOT NULL, shown TEXT NOT NULL, firing INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
   ]);
 
   const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;
@@ -137,6 +153,24 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
   );
   const pointsOf = db.prepare(`SELECT at, value FROM source_history WHERE dashboard_id = ? AND series = ? ORDER BY at`);
   const deleteHistory = db.prepare(`DELETE FROM source_history WHERE dashboard_id = ?`);
+  const putAnswer = db.prepare(
+    `INSERT INTO last_answers (dashboard_id, key, source, connection, data, fetched_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dashboard_id, key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`,
+  );
+  const pruneAnswers = db.prepare(`DELETE FROM last_answers WHERE dashboard_id = ? AND key IN (SELECT key FROM last_answers WHERE dashboard_id = ? ORDER BY fetched_at DESC LIMIT -1 OFFSET ${KEEP_ANSWERS})`);
+  const answerOf = db.prepare(`SELECT data, fetched_at FROM last_answers WHERE dashboard_id = ? AND key = ?`);
+  const dropAnswers = db.prepare(`DELETE FROM last_answers WHERE dashboard_id = ?`);
+  const dropSourceAnswers = db.prepare(`DELETE FROM last_answers WHERE dashboard_id = ? AND source = ?`);
+  const dropConnectionAnswers = db.prepare(`DELETE FROM last_answers WHERE connection = ?`);
+  const setBackground = db.prepare(`UPDATE dashboards SET background = ? WHERE id = ? AND deleted_at IS NULL`);
+  const ranBackground = db.prepare(`UPDATE dashboards SET background_at = ? WHERE id = ?`);
+  const backgroundOf = db.prepare(`SELECT background FROM dashboards WHERE id = ? AND deleted_at IS NULL`);
+  const dueBackground = db.prepare(`SELECT id FROM dashboards WHERE background IS NOT NULL AND deleted_at IS NULL AND COALESCE(background_at, 0) <= ? - background * 60000 ORDER BY COALESCE(background_at, 0)`);
+  const insertAlert = db.prepare(`INSERT INTO alerts (dashboard_id, label, side, bound, shown, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
+  const alertsOf = db.prepare(`SELECT id, label, side, bound, shown, firing FROM alerts WHERE dashboard_id = ? ORDER BY id`);
+  const removeAlert = db.prepare(`DELETE FROM alerts WHERE dashboard_id = ? AND id = ?`);
+  const removeAlerts = db.prepare(`DELETE FROM alerts WHERE dashboard_id = ?`);
+  const fire = db.prepare(`UPDATE alerts SET firing = ? WHERE id = ?`);
+  const firing = db.prepare(`SELECT x.label, x.side, x.shown, a.id, a.title FROM alerts x JOIN dashboards a ON a.id = x.dashboard_id WHERE x.firing = 1 AND a.background IS NOT NULL AND a.deleted_at IS NULL ORDER BY a.title`);
   const deleteApprovals = db.prepare(`DELETE FROM script_approvals WHERE dashboard_id = ?`);
   const deleteScriptSecrets = db.prepare(`DELETE FROM script_secrets WHERE dashboard_id = ?`);
 
@@ -208,6 +242,32 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
       addVersion({ id: copy.id, title: copy.title, program, theme, sources, data, now: copy.now });
       return true;
     }),
+    /** Keeps a source's answer as its last good one; one too long to keep takes the older one's place all the same. */
+    keepAnswer: db.transaction((id: string, a: { key: string; source: string; connection: string | null; data: unknown; at: number }) => {
+      const json = JSON.stringify(a.data ?? null);
+      if (json.length > MAX_ANSWER) return void dropSourceAnswers.run(id, a.source);
+      putAnswer.run(id, a.key, a.source, a.connection, json, a.at);
+      pruneAnswers.run(id, id);
+    }),
+    answer(id: string, key: string): { data: unknown; fetchedAt: number } | null {
+      const row = answerOf.get(id, key) as { data: string; fetched_at: number } | undefined;
+      return row ? { data: JSON.parse(row.data) as unknown, fetchedAt: row.fetched_at } : null;
+    },
+    /** Forgets the kept answers of a dashboard, or of one of its sources. */
+    dropAnswers: (id: string, source?: string) => void (source === undefined ? dropAnswers.run(id) : dropSourceAnswers.run(id, source)),
+    /** Forgets every answer that came through this connection. */
+    dropConnectionAnswers: (connection: string) => void dropConnectionAnswers.run(connection),
+    /** Minutes between refreshes while no one has it open; null for none. */
+    background: (id: string) => (backgroundOf.get(id) as { background: number | null } | undefined)?.background ?? null,
+    setBackground: (id: string, minutes: number | null) => setBackground.run(minutes, id).changes > 0,
+    ranBackground: (id: string, now: number) => void ranBackground.run(now, id),
+    dueBackground: (now: number) => (dueBackground.all(now) as { id: string }[]).map((r) => r.id),
+    alerts: (id: string) => (alertsOf.all(id) as (Omit<Alert, "firing"> & { firing: number })[]).map((a): Alert => ({ ...a, firing: a.firing === 1 })),
+    addAlert: (id: string, a: Omit<Alert, "id" | "firing">, now: number) => void insertAlert.run(id, a.label, a.side, a.bound, a.shown, now),
+    removeAlert: (id: string, alert: number) => removeAlert.run(id, alert).changes > 0,
+    setFiring: (alert: number, on: boolean) => void fire.run(on ? 1 : 0, alert),
+    /** Every alert past its limit at the last look, with its dashboard; none of a dashboard that is no longer looked at. */
+    firing: () => firing.all() as { id: string; title: string; label: string; side: "above" | "below"; shown: string }[],
     /** Every kept version's number and save time, newest first; empty when there is no such dashboard. */
     versions(id: string): { version: number; createdAt: number }[] {
       return versionsOf.all(id) as { version: number; createdAt: number }[];
@@ -224,6 +284,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
       deleteData.run(id);
       deleteVersionData.run(id);
       deleteHistory.run(id);
+      dropAnswers.run(id);
+      removeAlerts.run(id);
       deleteApprovals.run(id);
       deleteScriptSecrets.run(id);
       deleteVersions.run(id);

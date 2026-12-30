@@ -344,13 +344,13 @@ main = Section("Incidents", [Row([Card("Open", [KeyValues([KeyValue("Open incide
 describe("the mode label", () => {
   test.each([
     ["no sources", [], PROGRAM, null],
-    ["only self-refreshing sources", [...FILE, { name: "pr", kind: "pull_request" }], program(), "Refreshes itself"],
-    ["an agent source", [...FILE, { name: "incidents", kind: "agent" }], program(), "Refresh asks the agent"],
+    ["only self-refreshing sources", [...FILE, { name: "pr", kind: "pull_request" }], program(), "Refreshes itself · updated just now"],
+    ["an agent source", [...FILE, { name: "incidents", kind: "agent" }], program(), "Refresh asks the agent · updated just now"],
   ])("with %s", async (_, sources, body, label) => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Shop", program: body, sources });
     const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
     await slot.findByRole("heading", { name: "Shop" });
-    expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditLatest: version 1`); // the other controls are icons
+    await waitFor(() => expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditLatest: version 1`)); // the other controls are icons
   });
 });

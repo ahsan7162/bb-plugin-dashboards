@@ -3,6 +3,8 @@
 /** Realtime channel; each save publishes `{ dashboardId, version }` on it. */
 export const DASHBOARD_SAVED = "dashboard-saved";
 /** Realtime channel; storing agent data publishes `{ dashboardId, sources }` on it (no new version). */
+/** An alert passed its limit, came back, or was removed. */
+export const ALERTS_CHANGED = "dashboard-alerts";
 export const DASHBOARD_DATA = "dashboard-data";
 /** The shortest refresh interval of a script source, in seconds: refused below it at save, answered from the cache when asked sooner. */
 export const SCRIPT_MIN_REFRESH_SECONDS = 30;
@@ -162,3 +164,9 @@ export const PRESET_NAMES = Object.keys(PRESETS) as [string, ...string[]];
 
 /** How long a deleted dashboard can be restored. */
 export const TRASH_DAYS = 30;
+
+/** Sources nobody has to be there for: read-only, no model call, and not a script, which the user approved to run while they look. */
+export const UNATTENDED = ["file", "git_commits", "git_changes", "pull_request", "mcp", "api", "history", "bb"];
+/** Minutes between refreshes while no one has a dashboard open. */
+export const BACKGROUND_MINUTES = [5, 15, 60] as const;
+export const MAX_ALERTS = 10;

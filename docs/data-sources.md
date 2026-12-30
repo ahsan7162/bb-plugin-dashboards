@@ -37,10 +37,11 @@ The agent can see a real result before it writes the program: `dashboard_sources
 | `git_commits` | The branch's commits since it left its base branch, newest first | `{limit}`: 1 to 100, default 20 | by itself | none on the base branch itself |
 | `git_changes` | Changed files with lines added and deleted | `{scope}`: `"branch"` (default) or `"uncommitted"` | by itself | 200 files listed; totals count all |
 | `pull_request` | The branch's pull request with checks, review and mergeability | none | by itself | needs bb's GitHub pull request status plugin |
+| `bb` | bb's own threads and what waits for you (`read: "threads"`), or how much of each provider's limits is used (`read: "usage"`) | none | by itself | 200 threads, archived ones left out |
 | `agent` | Data the agent fetched with its own tools and stored | none | asks an agent in the dashboard's helper chat | 256 KB per source; the latest result, and the last one per version |
 | `mcp` | A confirmed read-only tool of one of the plugin's MCP connections | only the names the declaration allows | by itself | result up to 1 MB; see [connections.md](connections.md) |
 | `api` | A GET of a path under the address of one of the plugin's web API connections | only the query string names the declaration allows | by itself | 1 MB, 20 s, no redirects; see [connections.md](connections.md) |
-| `history` | A number from another of the dashboard's sources over time | none | with the source it records, while the dashboard is open | newest 200 points by default (1,000 at most); gaps while closed |
+| `history` | A number from another of the dashboard's sources over time | none | with the source it records, while the dashboard is open or [refreshes while closed](#while-it-is-closed) | newest 200 points by default (1,000 at most) |
 | `script` | A script you read and approved, run on your machine | any JSON object, on the script's standard input | by itself, once approved | 20 s, 1 MB output; see [scripts.md](scripts.md) |
 
 The `file`, `git_commits`, `git_changes`, `pull_request` and `script` kinds read through the thread the dashboard was made in, which is recorded when the dashboard is first saved. A later change from another thread does not move it. When that thread is deleted, or its environment folder is gone, those sources fail with a message.
@@ -80,6 +81,15 @@ The result is `{scope, branch, base, files: [{path, previousPath, kind, addition
 ```
 
 Read through bb's built-in GitHub pull request status plugin. The result is `{exists, number, title, url, state, base, head, updatedAt, checks: {state, passed, failed, pending, total}, review: {state, requests}, mergeability, attention}`, or `{exists: false, message}` when the branch has no pull request.
+
+### bb
+
+```text
+{name: "threads", kind: "bb", read: "threads"}
+{name: "usage", kind: "bb", read: "usage"}
+```
+
+`threads` gives `{total, waiting, working, failed, idle, unread, rows: [{title, project, state, unread, provider, branch, createdAt, changedAt}]}` for every thread that is not archived. `state` is `waiting` (it asked you something), `working`, `failed` or `idle`. `usage` gives `{rows: [{provider, limit, usedPercent, resetsAt}], notRead: [{provider, why}]}`; the account's address, which bb also knows, is left out. It reads bb itself, not the thread the dashboard was made in.
 
 ### agent
 
@@ -131,7 +141,7 @@ trend = Query("failingTrend", {}, {points: []}, 600)
 TimeSeries(trend.points.label, [Series("Failing checks", trend.points.value)])
 ```
 
-Points are recorded only while someone has the dashboard open (nothing runs in the background), so a trend has gaps for the time it was closed. When the recorded source fails, the points kept so far still show and `error` says why. A changed declaration of the recorded source, or another `value`, starts a new series.
+Points are recorded while someone has the dashboard open, or on the timer set for it [while it is closed](#while-it-is-closed); otherwise a trend has gaps for the time it was closed. When the recorded source fails, the points kept so far still show and `error` says why. A changed declaration of the recorded source, or another `value`, starts a new series.
 
 ### script
 
@@ -149,6 +159,19 @@ Runs only after you read and approved it in the panel. Details in [scripts.md](s
 - `RefreshButton()` re-runs every source now; `RefreshButton("Refresh incidents", "incidents")` re-runs one. File, git, pull request, MCP and approved script sources re-run at once. For agent sources it sends the message described above instead, and waits ("Asked the agent…") until the new data arrives, the message could not be sent, or 30 seconds pass, so repeated clicks do not queue more agent turns.
 - While the dashboard's side-panel tab is hidden, nothing is fetched: queries answer from their last result, and a query with no result yet waits. When the tab shows again, the queries run once. On the Dashboards page there is no tab to hide.
 - When the agent stores new data, or saves a new version, open panels show it without a reload: the server sends a realtime notice with only the dashboard's id and the version or source names, and the panel fetches the rest. A panel that was disconnected loads the dashboard again when the connection returns, because missed notices are not replayed.
+
+## Opening a dashboard again
+
+The server keeps the last good answer of each source (up to 256 KB each, 24 per dashboard). When you open a dashboard and a source has not answered within a moment, the cards that use it show that last answer, faded, and the header says how old it is. The new answer takes its place when it comes. When the source fails instead, the last answer stays, with the reason and its age. A source that never answered shows no value at all.
+
+## While it is closed
+
+The bell in a dashboard's header sets what happens while no one has it open:
+
+- **Refresh while closed**: off (the default), every 5 or 15 minutes, or every hour. bb reads the dashboard's sources on that timer, with the filters at their first values. Scripts are never run then, and the agent is never asked; the bell names the sources left out. It runs only while bb runs.
+- **Tell me when a number passes a limit**: pick one of the dashboard's first four numbers, above or below, and a limit in that number's own unit. bb's notification tells you once when the number passes it, and again only after it came back. A read that failed changes nothing. Adding a limit turns the refresh on if it was off, because nothing else checks it. At most 10 per dashboard.
+
+A number past its limit also shows as a badge on Dashboards in bb's sidebar and in the list on the Dashboards page. The card in a reply and the dashboards on bb's home page show the same first numbers, from the last answers.
 
 ## The refresh floor and the rate limit
 

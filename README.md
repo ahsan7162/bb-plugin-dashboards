@@ -59,10 +59,13 @@ A dashboard declares named, read-only sources and reads each with a `Query` stat
 - a read-only tool of an MCP server you added on the Connections page;
 - a GET request to a web API you added there, with its token and headers;
 - a script you read and approved, run on your machine;
+- bb itself: your threads and which of them wait for you, and how much of each provider's limits is used;
 - the history of a number from another source, for a trend that source cannot give;
 - data the agent fetches and stores, when nothing else reaches it ("Refresh asks the agent").
 
-All but the last refresh by themselves, every 10 seconds at the shortest, and pause while the tab is hidden. `Freshness` shows when a source last answered; `RefreshButton` refreshes now. See [docs/data-sources.md](docs/data-sources.md), [docs/connections.md](docs/connections.md) and [docs/scripts.md](docs/scripts.md).
+All but the last refresh by themselves, every 10 seconds at the shortest, and pause while the tab is hidden. `Freshness` shows when a source last answered; `RefreshButton` refreshes now. Opened again, a dashboard shows its last known values at once, faded and dated, until the new ones are there.
+
+The bell in the header keeps a dashboard fresh **while it is closed** (every 5 or 15 minutes, or every hour) and **tells you when a number passes a limit** you set, with one notification per crossing. No model call either way. Its first numbers also show on its card in the reply and on bb's home page. See [docs/data-sources.md](docs/data-sources.md), [docs/connections.md](docs/connections.md) and [docs/scripts.md](docs/scripts.md).
 
 <img width="3200" height="2000" alt="04-live" src="https://github.com/user-attachments/assets/45fe0099-8bef-48a2-88cd-e8bfac365bee" />
 <img width="3200" height="2000" alt="05-connections" src="https://github.com/user-attachments/assets/6b6e7d21-75bd-493b-bc85-221459465ad8" />
@@ -285,7 +288,7 @@ The full list is [docs/limits.md](docs/limits.md). The main ones:
 - Windows and Linux secure stores are checked only by the exact commands they would run. Scripts are not supported on Windows.
 - Approving and then running a script was never clicked through in the real app; it is covered by tests.
 - Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), refreshing while no one has it open, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, clicking a library chart or table row.
-- Only the newest 100 versions of a dashboard are kept. A history source records only while the dashboard is open, so its trend has gaps.
+- Only the newest 100 versions of a dashboard are kept. A history source records while the dashboard is open, or on the timer you set for it while it is closed.
 - An approved script is not sandboxed, an MCP server's read-only mark is its own claim, and an agent allowed to run shell commands can do what the Dashboards page does.
 - No capture of real network traffic was made; the no-network claims come from tests.
 

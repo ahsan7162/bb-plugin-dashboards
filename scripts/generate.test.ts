@@ -137,9 +137,9 @@ describe("the authoring guide and its topics", () => {
 
   it("explain live data: sources, the minimum interval, Freshness, RefreshButton, agent refresh, and a JSON-file example", () => {
     const live = TOPICS["live-data"]!;
-    for (const kind of ["file", "git_commits", "git_changes", "pull_request", "agent", "mcp"]) expect(live).toContain(`- ${kind}:`);
+    for (const kind of ["file", "git_commits", "git_changes", "pull_request", "bb", "agent", "mcp"]) expect(live).toContain(`- ${kind}:`);
     expect(live).toContain("on the base branch itself, or with no base branch, only the uncommitted work"); // what readChanges does there
-    expect(live).toContain("file, git, pull_request, mcp and api sources refresh themselves");
+    expect(live).toContain("file, git, pull_request, bb, mcp and api sources refresh themselves");
     expect(live).toContain("You cannot add or change a connection");
     expect(live).toContain(`at least ${MIN_REFRESH_SECONDS}`);
     expect(live).toContain("keep the data out of the program");
