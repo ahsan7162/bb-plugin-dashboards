@@ -35,6 +35,12 @@ const PATCHES: { file: string; why: string; find: string; replace: string }[] = 
     replace: `export { RefreshingContext, STATE_COPY, ViewStateContext, useViewState };`,
   },
   {
+    file: "components/metrics/Kpis/Kpis.mjs",
+    why: "On a phone, tiles go two across instead of one, so the first chart is on the first screen (styles.css hides their sparklines there).",
+    find: `Math.max(1, Math.min(MAX_PER_ROW, Math.floor(el.clientWidth / MIN_TILE)))`,
+    replace: `Math.max(el.clientWidth >= 260 ? 2 : 1, Math.min(MAX_PER_ROW, Math.floor(el.clientWidth / MIN_TILE)))`,
+  },
+  {
     file: "components/tables/Table/Table.mjs",
     why: "Whether a column holds dates is worked out once per column, not for every cell: the time grew with the square of the rows.",
     find: `function isDateColumn(column) {`,

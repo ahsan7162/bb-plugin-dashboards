@@ -6,13 +6,14 @@ import { definePluginApp, type ExperimentalThreadTabProps, type JsonValue, type 
 import { CARD_LANGUAGE } from "./shared";
 import { DashboardCard } from "./ui/card";
 import { DASHBOARD_TAB, DASHBOARDS_PAGE, ICON, loadPage, loadPanel } from "./ui/places";
+import { Skeleton } from "./ui/skeleton";
 
 function later<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
   // An update of the plugin replaces its files: a window opened before it asks for ones that are gone.
   const failed = () => <p role="alert" className="p-3 text-sm">Dashboards did not load. Reload this window to try again.</p>;
   const Part = lazy(async () => ({ default: await load().catch(() => failed) })) as unknown as ComponentType<P>;
   return (props) => (
-    <Suspense fallback={<p className="p-3 text-sm text-muted-foreground">Loading…</p>}>
+    <Suspense fallback={<Skeleton />}>
       <Part {...props} />
     </Suspense>
   );

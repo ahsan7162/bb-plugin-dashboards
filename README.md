@@ -39,7 +39,7 @@ flowchart LR
 
 ### Dashboards that open in the side panel
 
-The agent's reply holds a small `bb-dashboard` block with the dashboard's id, which bb draws as a card. "Open in side panel" opens the dashboard in its own tab beside the thread. The header shows the title, how the dashboard refreshes, and the Edit, Colours, What changed, Export, Full page and version controls. Full page opens the same dashboard full width in bb's main area, on the Dashboards page, where a layout made for a wide screen has room. If bb cannot open the side panel where the card is, the card points to the Dashboards page. See [docs/getting-started.md](docs/getting-started.md).
+The agent's reply holds a small `bb-dashboard` block with the dashboard's id, which bb draws as a card. "Open in side panel" opens the dashboard in its own tab beside the thread. The header shows the title, how the dashboard refreshes, and the controls: Edit, Refresh, Colours, What changed, Export, Full page and the version list. Full page opens the same dashboard full width in bb's main area, on the Dashboards page, where a layout made for a wide screen has room. If bb cannot open the side panel where the card is, the card points to the Dashboards page. See [docs/getting-started.md](docs/getting-started.md).
 
 <img width="3200" height="2000" alt="02-card" src="https://github.com/user-attachments/assets/165489b8-be99-4215-9389-da5217a93088" />
 

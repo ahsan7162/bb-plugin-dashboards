@@ -9690,7 +9690,7 @@ function Kpis(props) {
 		const el = strip.current;
 		if (!el) return;
 		const update = () => {
-			const perRow = compact ? Math.max(1, Math.min(MAX_COMPACT, Math.floor(el.clientWidth / MIN_COMPACT))) : Math.max(1, Math.min(MAX_PER_ROW, Math.floor(el.clientWidth / MIN_TILE)));
+			const perRow = compact ? Math.max(1, Math.min(MAX_COMPACT, Math.floor(el.clientWidth / MIN_COMPACT))) : Math.max(el.clientWidth >= 260 ? 2 : 1, Math.min(MAX_PER_ROW, Math.floor(el.clientWidth / MIN_TILE)));
 			const next = columns(items.length, perRow);
 			setCols((current) => current === next ? current : next);
 		};

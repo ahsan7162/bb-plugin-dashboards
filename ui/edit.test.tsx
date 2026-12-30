@@ -13,7 +13,7 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
 import { FOLDER, TEST_PATH, memorySecrets, startHost } from "../test/host";
 import { POPOVER, QUOTE_CAP, REQUEST_CAP, editable, placePopover } from "./edit";
-import { CONTROL } from "./colours";
+import { CONTROL, ICON_CONTROL } from "./colours";
 import { DashboardsPage } from "./gallery";
 import { library } from "./library";
 import { DashboardTab, DashboardView } from "./panel";
@@ -123,7 +123,7 @@ describe("the Edit toggle", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  test("Edit, Colours, What changed, Export, Full page (in the panel) and the version list sit together in one group, in that order, in one shared box, pressed or not", async () => {
+  test("Edit, Colours, What changed, Export, Full page (in the panel) and the version list sit together in one group, in that order, in boxes of one size, pressed or not", async () => {
     const host = await setup();
     const onPage = () => renderSlot({ component: DashboardsPage }, { subPath: host.id }, { rpc: host.rpc, sdk: { threads: { send, list: async () => [] as never } } });
     for (const [render, inPanel] of [[() => inTab(host), true], [onPage, false]] as const) {
@@ -137,7 +137,7 @@ describe("the Edit toggle", () => {
         fireEvent.click(fullPage[0]!);
         expect(slot.inspection.navigateCalls.at(-1)).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: host.id } });
       }
-      for (const control of controls) expect(control.className.startsWith(`${CONTROL}`)).toBe(true);
+      for (const control of controls) expect(control.className.startsWith(CONTROL) || control.className.startsWith(ICON_CONTROL)).toBe(true);
       expect(group.parentElement!.tagName).toBe("HEADER");
       const before = editButton(slot).className;
       fireEvent.click(editButton(slot));

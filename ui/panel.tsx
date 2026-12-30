@@ -8,6 +8,7 @@
 // only while the user's approval matches it; until then the rest of the dashboard works without it.
 // The viewer's own colours (ui/colours.tsx) go over bb's mapping and the dashboard's saved theme.
 // Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version and send a change request.
+import { Download, GitCompareArrows, Maximize2, Pencil, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   experimental_saveFile,
@@ -28,7 +29,7 @@ import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WID
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
-import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
+import { CONTROL, ICON_CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
 import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
@@ -37,6 +38,7 @@ import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
 import { DASHBOARDS_PAGE } from "./places";
+import { Skeleton } from "./skeleton";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
@@ -314,7 +316,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {
-    return error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the dashboard: {error}</p> : <p className="p-3 text-sm text-muted-foreground">Loading…</p>;
+    return error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the dashboard: {error}</p> : <Skeleton />;
   }
 
   const newest = versions[0]?.version ?? dashboard.version;
@@ -346,6 +348,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   // a look against bb's mode takes the library's colours for that mode instead, and bb's radius.
   const base = look === colorMode ? { ...BB_THEME, ...series } : { radius: BB_THEME.radius };
   const mode = refreshMode(sources);
+  // What the header's Refresh reads: every source but the agent's, whose refresh is a turn and has its own button.
+  const free = queries.filter((q) => sources.some((x) => x.name === q.source && x.kind !== "agent" && !x.waiting)).map((q) => q.id);
   // A script source that cannot run yet has its own line (ScriptNotices) instead.
   const noticed = (name: string) => view !== null && (view.blocked !== null || view.sources.some((x) => x.name === name && (!x.approved || x.secrets.some((secret) => !secret.set))));
   const failing = sources.flatMap((s) => (live.states[s.name]?.error && !s.waiting && !noticed(s.name) ? [{ name: s.name, error: live.states[s.name]!.error! }] : []));
@@ -472,43 +476,50 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       onKeyDown={onKeyDown}
     >
       <header className="flex flex-wrap items-center gap-2 pb-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <h2 className="text-base font-medium text-foreground">{dashboard.title}</h2>
-          {mode && <span className="text-xs text-muted-foreground">{mode}</span>}
+        <div className="min-w-40 flex-1">
+          <h2 className="truncate text-base font-medium text-foreground" title={dashboard.title}>{dashboard.title}</h2>
+          {mode && <span className="block text-xs text-muted-foreground">{mode}</span>}
         </div>
         {/* The controls stay together: to the right of the title, or as one row under it when the panel is narrow. */}
-        <div role="group" aria-label="View controls" className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="View controls" className="flex flex-wrap items-center gap-1.5">
           {view && view.approved.length > 0 && (
             <ScriptBadge approved={view.approved} onRead={read} onWithdraw={(source) => void withdraw(source)} saveSecret={saveSecret} />
           )}
           <button
             ref={editButton}
             type="button"
-            className={`${CONTROL} aria-pressed:bg-accent`} // pressed changes the fill only, never the box
+            className={`${CONTROL} gap-1 aria-pressed:bg-accent`} // pressed changes the fill only, never the box
             aria-pressed={editing}
             disabled={pinned !== null}
             title={pinned !== null ? "Old versions are read-only: go back to the latest to request a change" : "Pick a part of the dashboard and say what should change"}
             onClick={() => edit(!editing)}
           >
+            <Pencil size={12} aria-hidden="true" />
             Edit
           </button>
+          {free.length > 0 && (
+            <button type="button" className={ICON_CONTROL} aria-label="Refresh this dashboard" title="Read its data again now. It costs no model call." onClick={() => live.rerun(free)}>
+              <RefreshCw size={13} aria-hidden="true" />
+            </button>
+          )}
           <ColourControl choices={colours} onChange={chooseColours} />
           <button
             type="button"
-            className={`${CONTROL} aria-pressed:bg-accent`}
+            className={`${ICON_CONTROL} aria-pressed:bg-accent`}
+            aria-label="What changed"
             aria-pressed={comparing}
             disabled={before === undefined}
-            title={before === undefined ? "This is the oldest kept version" : `What version ${dashboard.version} changed from version ${before}`}
+            title={before === undefined ? "What changed: this is the oldest kept version" : `What version ${dashboard.version} changed from version ${before}`}
             onClick={() => setComparing(!comparing)}
           >
-            What changed
+            <GitCompareArrows size={13} aria-hidden="true" />
           </button>
-          <button type="button" className={CONTROL} disabled={editing} title="Save this version as it looks now as a static web page" onClick={() => void exportPage()}>
-            Export
+          <button type="button" className={ICON_CONTROL} aria-label="Export" disabled={editing} title="Export: save this version as it looks now as a static web page" onClick={() => void exportPage()}>
+            <Download size={13} aria-hidden="true" />
           </button>
           {onFullPage && (
-            <button type="button" className={CONTROL} title="Open this dashboard full width in bb's main area" onClick={onFullPage}>
-              Full page
+            <button type="button" className={ICON_CONTROL} aria-label="Full page" title="Open this dashboard full width in bb's main area" onClick={onFullPage}>
+              <Maximize2 size={13} aria-hidden="true" />
             </button>
           )}
           <select
@@ -626,7 +637,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
             )}
           </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton />
       )}
     </div>
     </ThemeProvider>

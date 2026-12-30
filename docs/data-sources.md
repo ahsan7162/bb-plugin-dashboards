@@ -144,6 +144,7 @@ Runs only after you read and approved it in the panel. Details in [scripts.md](s
 ## Refresh, Freshness and the refresh button
 
 - The panel header names how the dashboard refreshes: "Refreshes itself", "Refresh asks the agent" (when any source is an agent source), "Needs your approval" (a script waits for approval) or "Scripts cannot run here". A dashboard with no sources shows no label.
+- Refresh, in the panel's header, reads every source again that costs no model call. It is not there when a dashboard has none.
 - `Freshness("results")` shows when that source last answered, such as "Updated 2 minutes ago", and how it refreshes. It moves on by itself every 15 seconds without fetching anything.
 - `RefreshButton()` re-runs every source now; `RefreshButton("Refresh incidents", "incidents")` re-runs one. File, git, pull request, MCP and approved script sources re-run at once. For agent sources it sends the message described above instead, and waits ("Asked the agent…") until the new data arrives, the message could not be sent, or 30 seconds pass, so repeated clicks do not queue more agent turns.
 - While the dashboard's side-panel tab is hidden, nothing is fetched: queries answer from their last result, and a query with no result yet waits. When the tab shows again, the queries run once. On the Dashboards page there is no tab to hide.

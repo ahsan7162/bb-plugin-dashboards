@@ -200,6 +200,25 @@ describe("Freshness and RefreshButton", () => {
     expect(runs(slot)).toHaveLength(1);
   });
 
+  test("the header's Refresh reads again what costs nothing, and is there only for that", async () => {
+    const { save, rpc, files } = await setup();
+    const { id } = await save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    files[ORDERS] = orders("Blue Kettle Cafe");
+    vi.setSystemTime(new Date("2026-01-01T09:00:11Z")); // past the server's 10-second floor
+    fireEvent.click(slot.getByRole("button", { name: "Refresh this dashboard" }));
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+    slot.lifecycle.unmount();
+    for (const input of [{ title: "Fixed", program: PROGRAM }, { title: "Agent", program: program(), sources: [{ name: "orders", kind: "agent" }], data: { orders: { rows: [] } } }]) {
+      const { id } = await save(input);
+      const other = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+      await other.findByRole("heading", { name: input.title });
+      expect(other.queryByRole("button", { name: "Refresh this dashboard" })).toBeNull();
+      other.lifecycle.unmount();
+    }
+  });
+
   test("RefreshButton re-runs a self-refreshing source now", async () => {
     const { save, rpc, files } = await setup();
     const { id } = await save({ title: "Orders", program: program(), sources: FILE });
@@ -332,6 +351,6 @@ describe("the mode label", () => {
     const { id } = await save({ title: "Shop", program: body, sources });
     const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
     await slot.findByRole("heading", { name: "Shop" });
-    expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditColoursWhat changedExportLatest: version 1`); // the Edit, Colours, What changed and Export buttons sit before the versions
+    expect(slot.container.querySelector("header")!.textContent).toBe(`Shop${label ?? ""}EditLatest: version 1`); // the other controls are icons
   });
 });

@@ -2,6 +2,7 @@
 // in a popover in the dashboard's header and kept in this browser only. They become dashboard tokens
 // laid over bb's mapping and the dashboard's saved theme (ui/panel.tsx); no model call, no new version.
 // The colour maths are small pure functions, tested in ui/colours.test.tsx.
+import { Palette } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 export type Mode = "light" | "dark";
@@ -236,6 +237,8 @@ export function saveChoices(key: string, choices: Choices) {
 const nameOf = (hex: string | undefined) => (hex === undefined ? undefined : (SWATCHES.find((s) => s.hex === hex)?.name ?? `custom ${hex}`));
 const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent";
 /** One box for every control in a dashboard's header (Edit, Colours, the script badge, the version list), so they line up. */
+/** The same, for an icon alone: its name is its aria-label and tooltip. */
+export const ICON_CONTROL = "inline-flex h-6 w-6 items-center justify-center rounded-md border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 export const CONTROL = "inline-flex h-6 items-center rounded-md border border-border px-2 text-xs leading-none hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 /** The header's Colours button and its popover. Every pick applies at once; Reset forgets them all. */
@@ -269,8 +272,8 @@ export function ColourControl({ choices, onChange }: { choices: Choices; onChang
 
   return (
     <div ref={box} className="relative flex" onKeyDown={onKeyDown}>
-      <button ref={trigger} type="button" className={CONTROL} aria-haspopup="dialog" aria-expanded={open} aria-controls={popover} onClick={() => setOpen(!open)}>
-        Colours
+      <button ref={trigger} type="button" className={ICON_CONTROL} aria-label="Colours" title="Colours: this view's accent, charts and look" aria-haspopup="dialog" aria-expanded={open} aria-controls={popover} onClick={() => setOpen(!open)}>
+        <Palette size={13} aria-hidden="true" />
       </button>
       {open && (
         <div id={popover} role="dialog" aria-label="Dashboard colours" className="bbd-pop absolute right-0 top-full z-40 mt-1 w-64 space-y-3 rounded-md border border-border bg-background p-3 text-xs text-foreground shadow-lg">

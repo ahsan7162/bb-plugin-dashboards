@@ -2426,6 +2426,36 @@
   min-height: auto;
 }
 
+/* KPI tiles two across on a phone: the number stays, its sparkline goes. */
+.openui-dashboard-kpi-cell {
+  container-type: inline-size;
+}
+@container (max-width: 179px) {
+  .openui-dashboard-kpi-cell .openui-dashboard-kpi-spark-wrap {
+    display: none;
+  }
+}
+
+/* The panel while a dashboard loads (ui/skeleton.tsx): it waits a moment, so a quick load shows none of it. */
+.bbd-skeleton {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  animation: bbd-fade-in var(--bbd-enter) var(--bbd-ease-out) var(--bbd-enter) backwards;
+}
+.bbd-skeleton > span {
+  height: 96px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.bbd-skeleton > span:first-of-type {
+  width: 40%;
+  height: 20px;
+}
+.bbd-skeleton > span:last-of-type {
+  height: 220px;
+}
+
 /* AskAgent */
 .bbd-ask {
   position: relative;
