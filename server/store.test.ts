@@ -209,4 +209,13 @@ describe.each(builds)("%s", (_, load) => {
     expect((await save({ id, patch: `main = Section("Orders of today", [])` })).error).toBe(false);
     expect((await save({ id, title: "Orders" })).error).toBe(false);
   });
+
+  test("0.3.0, gone back to, can delete a dashboard: the tables it does not know clean up after themselves", async () => {
+    const { save, db } = await startHost(load);
+    const { id } = await save({ title: "Shop orders", program: PROGRAM });
+    db().prepare("INSERT INTO last_answers (dashboard_id, key, source, data, fetched_at) VALUES (?, 'k', 'orders', '{}', 1)").run(id);
+    db().prepare("INSERT INTO alerts (dashboard_id, label, side, bound, shown, created_at) VALUES (?, 'Orders', 'above', 1, '1', 1)").run(id);
+    for (const table of ["versions", "dashboards"]) db().prepare(`DELETE FROM ${table} WHERE ${table === "versions" ? "dashboard_id" : "id"} = ?`).run(id); // as 0.3.0 does
+    for (const table of ["last_answers", "alerts"]) expect(db().prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  });
 });

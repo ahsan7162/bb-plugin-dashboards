@@ -91,15 +91,16 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `ALTER TABLE dashboards ADD COLUMN deleted_at INTEGER`,
     // The last good answer of each source and arguments, to show at once when a dashboard is opened again and for its
     // headline numbers (server/headline.ts). connection: whose data it is, so that it goes when the connection does.
+    // Cascades, here and in alerts: 0.3.0, if the user goes back to it, deletes a dashboard without knowing these tables.
     `CREATE TABLE last_answers (
-      dashboard_id TEXT NOT NULL REFERENCES dashboards(id), key TEXT NOT NULL, source TEXT NOT NULL, connection TEXT,
+      dashboard_id TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE, key TEXT NOT NULL, source TEXT NOT NULL, connection TEXT,
       data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (dashboard_id, key))`,
     // Refreshing while no one has it open (server/background.ts): every so many minutes, null for never, and when it last did.
     `ALTER TABLE dashboards ADD COLUMN background INTEGER`,
     `ALTER TABLE dashboards ADD COLUMN background_at INTEGER`,
     // A limit on one headline number, by its label; shown: the limit as that number is written. firing: past the limit at the last look, so one crossing tells once.
     `CREATE TABLE alerts (
-      id INTEGER PRIMARY KEY, dashboard_id TEXT NOT NULL REFERENCES dashboards(id), label TEXT NOT NULL,
+      id INTEGER PRIMARY KEY, dashboard_id TEXT NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE, label TEXT NOT NULL,
       side TEXT NOT NULL, bound REAL NOT NULL, shown TEXT NOT NULL, firing INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
     // Saved by the user from Edit mode, not by an agent: one that has not read it since must not undo it (server/tools.ts).
     `ALTER TABLE versions ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0`,
