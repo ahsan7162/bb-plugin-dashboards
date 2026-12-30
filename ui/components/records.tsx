@@ -2,6 +2,7 @@
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { defineComponent, reactive } from "@openuidev/react-lang";
 import { z } from "zod/v4";
+import { None } from "../answers";
 import { isSet, list, text, tone, useBound, webUrl, type Tone } from "./bound";
 
 const id = z.union([z.string(), z.number()]);
@@ -30,7 +31,7 @@ export const RecordList = defineComponent({
     // Without a $variable or a statement name, the record ids tell two lists apart (as the filters use their options).
     const field = useBound<string | number>(props.selected, "records", statementId ?? records.map((r) => r.id).join("|"));
     const tones: Partial<Record<string, Tone>> = props.tones ?? {};
-    if (records.length === 0) return <p className="bbd-records-none">No items.</p>;
+    if (records.length === 0) return <None>No items.</None>;
     return (
       <ul className="bbd-records">
         {records.map((record, i) => {

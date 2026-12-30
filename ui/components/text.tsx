@@ -3,6 +3,7 @@ import { Markdown as BbMarkdown, UrlLink } from "@get-bb/plugin-sdk/app";
 import { useLayoutEffect, useRef } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
+import { None } from "../answers";
 import { list, text, tone, webUrl } from "./bound";
 
 export const Badge = defineComponent({
@@ -98,7 +99,7 @@ export const Log = defineComponent({
     useLayoutEffect(() => {
       if (box.current && following.current) box.current.scrollTop = box.current.scrollHeight;
     }, [lines.length]);
-    if (lines.length === 0) return <p className="bbd-records-none">No log lines.</p>;
+    if (lines.length === 0) return <None>No log lines.</None>;
     return (
       <ol
         ref={box}

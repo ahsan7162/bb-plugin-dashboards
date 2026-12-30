@@ -29,6 +29,12 @@ const PATCHES: { file: string; why: string; find: string; replace: string }[] = 
 		children: [`,
   },
   {
+    file: "shared/viewState.mjs",
+    why: "The part's state can be set from outside (a Kpi whose source has not answered).",
+    find: `export { RefreshingContext, STATE_COPY, useViewState };`,
+    replace: `export { RefreshingContext, STATE_COPY, ViewStateContext, useViewState };`,
+  },
+  {
     file: "components/tables/Table/Table.mjs",
     why: "Whether a column holds dates is worked out once per column, not for every cell: the time grew with the square of the rows.",
     find: `function isDateColumn(column) {`,
@@ -41,6 +47,9 @@ function isDateColumn(column) {
 function holdsDates(column) {`,
   },
 ];
+
+/** Added to what the library exports, for ui/edit.tsx: the state a part is drawn in, over the one it works out itself. */
+const EXPORTS = `\nexport { ViewStateContext } from "./shared/viewState.mjs";`;
 
 /** The patched library as one ES module. */
 export async function vendored(): Promise<string> {
@@ -59,7 +68,7 @@ export async function vendored(): Promise<string> {
             out = out.replace(patch.find, () => patch.replace);
             left.delete(patch);
           }
-          return out;
+          return id.endsWith("/dist/index.mjs") ? out + EXPORTS : out;
         },
       },
     ],

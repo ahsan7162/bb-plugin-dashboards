@@ -52,6 +52,7 @@ RPC functions (20): `read`, `list`, `delete`, `restore`, `source_run`, `files_wa
 | `ui/card.tsx` | The card in a reply: the dashboard's title and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |
 | `ui/live.tsx` | Live data: one function per declared source, the pause while the tab is hidden, and the re-run hook. |
+| `ui/answers.tsx` | What no source has answered yet: works out from the parsed program which values depend on it, and leaves them out at the root. |
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
 | `ui/components/` | The plugin's 59 components, its Card with a look, and their styles. |
 | `ui/gallery.tsx` | The Dashboards page and its Connections section switch. |

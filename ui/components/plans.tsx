@@ -3,6 +3,7 @@
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { defineComponent, reactive } from "@openuidev/react-lang";
 import { z } from "zod/v4";
+import { None } from "../answers";
 import { DAY, day, isSet, list, text, tone, useBound, webUrl, type Tone } from "./bound";
 import { useTick } from "./live";
 import { Avatar } from "./people";
@@ -31,7 +32,7 @@ export const Timeline = defineComponent({
     const details = list(props.details);
     const tones = list(props.tones);
     const people = list(props.people).map(text);
-    if (titles.length === 0) return <p className="bbd-records-none">No events.</p>;
+    if (titles.length === 0) return <None>No events.</None>;
     return (
       <ol className="bbd-timeline bbd-enter">
         {titles.map((title, i) => (
@@ -65,7 +66,7 @@ export const Steps = defineComponent({
     const labels = list(props.labels);
     const states = list(props.states);
     const notes = list(props.notes);
-    if (labels.length === 0) return <p className="bbd-records-none">No steps.</p>;
+    if (labels.length === 0) return <None>No steps.</None>;
     return (
       <ol className="bbd-steps bbd-enter">
         {labels.map((label, i) => {
@@ -104,7 +105,7 @@ export const Board = defineComponent({
     const tones: Partial<Record<string, Tone>> = props.tones ?? {};
     const status = (r: RecordProps) => text(r.status) || "No status";
     const columns = [...new Set([...list(props.columns).map(text), ...records.map(status)])];
-    if (columns.length === 0) return <p className="bbd-records-none">No items.</p>;
+    if (columns.length === 0) return <None>No items.</None>;
     return (
       <div className="bbd-board bbd-enter">
         {columns.map((column) => {
@@ -162,7 +163,7 @@ export const Gantt = defineComponent({
       const to = day(ends[i]) ?? from;
       return from === null || to === null ? [] : [{ label: text(label), from: Math.min(from, to), to: Math.max(from, to), group: groups[i] ?? "" }];
     });
-    if (tasks.length === 0) return <p className="bbd-records-none">No tasks with dates.</p>;
+    if (tasks.length === 0) return <None>No tasks with dates.</None>;
     const lo = Math.min(...tasks.map((t) => t.from));
     const hi = Math.max(...tasks.map((t) => t.to)) + DAY; // an end date is inclusive
     const x = (at: number) => `${(((at - lo) / (hi - lo)) * 100).toFixed(3)}%`;
@@ -250,7 +251,7 @@ export const Countdown = defineComponent({
     useTick(1000);
     const to = Date.parse(text(props.to));
     const label = text(props.label);
-    if (Number.isNaN(to)) return <p className="bbd-records-none">{label}: no date.</p>;
+    if (Number.isNaN(to)) return <None>{label}: no date.</None>;
     const ms = to - Date.now();
     const when = new Date(to).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     return (
@@ -286,7 +287,7 @@ export const Clock = defineComponent({
     const now = new Date();
     const labels = list(props.labels);
     const zones = list(props.zones).map(text);
-    if (zones.length === 0) return <p className="bbd-records-none">No time zones.</p>;
+    if (zones.length === 0) return <None>No time zones.</None>;
     return (
       <ul className="bbd-clocks bbd-enter">
         {zones.map((zone, i) => {

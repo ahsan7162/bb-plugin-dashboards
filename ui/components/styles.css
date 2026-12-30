@@ -617,6 +617,20 @@
 
 /* Extras (charts.tsx, plans.tsx, Log, Collapsible). Tones and series colours come in as --bbd-tone and
    --bbd-series, set from data-tone and data-series, so each part below names one variable. */
+/* In place of a number whose source has not answered (ui/answers.tsx). */
+.bbd-loading {
+  display: inline-block;
+  width: 3.2ch;
+  height: 0.8em;
+  border-radius: var(--openui-dashboard-radius-sm);
+  background: color-mix(in srgb, var(--openui-dashboard-ink) 12%, transparent);
+  animation: bbd-wait var(--bbd-ambient) ease-in-out 3 alternate;
+}
+@keyframes bbd-wait {
+  from {
+    opacity: 0.45;
+  }
+}
 .bbd-hidden {
   position: absolute;
   width: 1px;

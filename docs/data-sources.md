@@ -22,7 +22,7 @@ name = Query("source", {args}, {defaults}, seconds)
 
 - `"source"` is a declared source name, in quotes. The save check refuses a `Query` that names an undeclared source or that is not a whole statement of its own.
 - `{args}` are the arguments for that kind (see below). A `$variable` in them makes the query run again when a filter, search box or other control changes it.
-- `{defaults}` is what shows until the first answer, in the result's shape with empty lists: `{rows: []}`.
+- `{defaults}` is the result's shape with empty lists, `{rows: []}`: what expressions read until the first answer. Values worked out from it are not shown (see [When a source fails](#when-a-source-fails)).
 - `seconds` is optional. Left out, the query runs when the dashboard opens and when its arguments change. Given, it must be a number written into the program, at least 10 (30 for a script source), and the query also runs on that timer while the dashboard is shown.
 
 Fields are read with a pluck and the built-ins, for example `orders.rows.total` and `@Sum(orders.rows.total)`. When a source holds the data, the agent is told to keep the data out of the program: only the `Query` and what is computed from it.
@@ -164,7 +164,9 @@ Runs only after you read and approved it in the panel. Details in [scripts.md](s
 
 ## When a source fails
 
-- Every failure is a value with a sentence, never made-up data. The query keeps its defaults, the chart or table shows the library's notice, and the panel shows "Source results did not load:" followed by the reason.
+- Every failure is a value with a sentence, never made-up data. The chart or table shows the library's notice, and the panel shows "Source results did not load:" followed by the reason.
+- Until a source has answered once, nothing worked out from it is shown as if it were real. While it loads, its numbers show a placeholder, text shows "…", and lists say "Loading…". When it failed, or a script waits for approval, numbers and text show "—" and lists say "No data yet". A part that shows only when a list is empty (an "All good") is left out and names the source it needs. Parts that use other sources show as usual, and so do numbers written into the program.
+- Once a source has answered, a later failure keeps its last values.
 - A failure is not cached, so the next request runs again at once, within the rate limit. Past the rate limit the panel says when to try again.
 - A script source that waits for approval, cannot run on this machine or misses a secret shows its own line with what to do, and is never asked for; the rest of the dashboard works.
 - A failing script's last error output (at most 300 characters, with known secret values replaced by `[secret]`) is shown to you. The agent never sees it.

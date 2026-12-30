@@ -1,9 +1,10 @@
 // Stat cards: SparkCard, Rings, LiquidGauge, Bullet, Counter, Compare and Meter. Headline numbers count up
 // once (useCountUp); screen readers get the final value at once. Display only.
-import { useState, type CSSProperties } from "react";
+import { useContext, useState, type CSSProperties } from "react";
 import { area, curveMonotoneX, line } from "d3-shape";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
+import { Loading, WaitingContext, None } from "../answers";
 import { change, format, formatValue, goodWhen, list, text, tone, useCountUp, type Tone } from "./bound";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -13,6 +14,8 @@ type Fmt = z.infer<typeof format>;
 /** A headline number: counts up on screen, the final value for screen readers. */
 function Big({ value, fmt, className = "bbd-big" }: { value: number | null; fmt: Fmt; className?: string }) {
   const shown = useCountUp(value);
+  const waiting = useContext(WaitingContext);
+  if (value === null && waiting === "loading") return <span className={className}><Loading /></span>;
   return (
     <span className={className}>
       <span aria-hidden="true">{formatValue(shown, fmt)}</span>
@@ -89,7 +92,7 @@ export const Rings = defineComponent({
         const target = num(targets[i]);
         return { label: text(label), value, target, f: value !== null && target !== null && target > 0 ? value / target : 0 };
       });
-    if (rings.length === 0) return <p className="bbd-records-none">No rings.</p>;
+    if (rings.length === 0) return <None>No rings.</None>;
     const pct = (f: number) => `${Math.round(f * 100)}%`;
     return (
       <figure className="bbd-rings bbd-enter" role="img" aria-label={rings.map((r) => `${r.label}: ${formatValue(r.value, props.format)} of ${formatValue(r.target, props.format)} (${pct(r.f)})`).join("; ")}>
@@ -115,7 +118,7 @@ export const Rings = defineComponent({
           })}
           {rings.length === 1 ? (
             <text x="60" y="66" className="bbd-rings-number">
-              {pct(rings[0]!.f)}
+              {rings[0]!.value === null ? "—" : pct(rings[0]!.f)}
             </text>
           ) : null}
         </svg>
@@ -173,7 +176,7 @@ export const Bullet = defineComponent({
     const targets = list(props.targets).map(num);
     const bands = list(props.bands).filter((b) => num(b) !== null && b > 0).sort((a, b) => a - b).slice(0, 3);
     const labels = list(props.labels);
-    if (labels.length === 0) return <p className="bbd-records-none">No rows.</p>;
+    if (labels.length === 0) return <None>No rows.</None>;
     return (
       <ul className="bbd-bullets bbd-enter">
         {labels.map((label, i) => {

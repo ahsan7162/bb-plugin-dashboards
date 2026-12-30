@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
+import { None } from "../answers";
 import { DAY, day, format, formatValue, goodWhen, list, text } from "./bound";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -76,7 +77,7 @@ export const Radar = defineComponent({
   component: ({ props }) => {
     const axes = list(props.axes).map(text);
     const series = list(props.series).flatMap((s) => (s?.props ? [s.props as SeriesProps] : [])).slice(0, 4);
-    if (axes.length < 3 || series.length === 0) return <p className="bbd-records-none">Needs at least 3 axes and one series.</p>;
+    if (axes.length < 3 || series.length === 0) return <None>Needs at least 3 axes and one series.</None>;
     const values = series.flatMap((s) => list(s.values).map(num)).filter((v): v is number => v !== null);
     const max = num(props.max) ?? Math.max(...values, 0);
     const scale = max > 0 ? max : 1;
@@ -138,7 +139,7 @@ export const CalendarHeatmap = defineComponent({
       const v = num(list(props.values)[i]);
       if (at !== null && v !== null) byDay.set(at, (byDay.get(at) ?? 0) + v);
     });
-    if (byDay.size === 0) return <p className="bbd-records-none">No days.</p>;
+    if (byDay.size === 0) return <None>No days.</None>;
     const last = Math.max(...byDay.keys());
     // shortcut: a longer range shows only its last 53 weeks; page with a filter if a year is not enough.
     const first = Math.max(Math.min(...byDay.keys()), last - 370 * DAY);
@@ -204,7 +205,7 @@ export const WordCloud = defineComponent({
       .filter((w) => w.word !== "" && w.weight > 0)
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 60);
-    if (words.length === 0) return <p className="bbd-records-none">No words.</p>;
+    if (words.length === 0) return <None>No words.</None>;
     const top = words[0]!.weight;
     // Heaviest in the middle: alternate the rest to either side.
     const placed = words.reduce<typeof words>((out, w, i) => (i % 2 ? [w, ...out] : [...out, w]), []);
@@ -245,7 +246,7 @@ export const Tree = defineComponent({
       if (parent && parent !== node) parent.children.push(node);
       else roots.push(node);
     });
-    if (roots.length === 0) return <p className="bbd-records-none">No items.</p>;
+    if (roots.length === 0) return <None>No items.</None>;
     const seen = new Set<Node>(); // a loop in the parents is drawn once, then stops
     const branch = (items: Node[], depth: number): ReactNode => {
       const top = Math.max(...items.map((n) => n.value ?? 0), 0);

@@ -6,6 +6,7 @@ import { arc, area, curveBasis, curveBumpX, line, stack, stackOffsetWiggle, stac
 import { defineComponent } from "@openuidev/react-lang";
 import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
+import { None } from "../answers";
 import { format, formatValue, list, text } from "./bound";
 import { Glyph, icon } from "./icons";
 
@@ -13,7 +14,7 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
 const series = z.array(dashboard.components.Series!.ref);
 type SeriesProps = { name?: string; values?: (number | null)[] };
 const seriesOf = (value: unknown) => list(value as { props?: SeriesProps }[]).flatMap((s) => (s?.props ? [{ name: text(s.props.name), values: list(s.props.values).map(num) }] : []));
-const none = (message: string) => <p className="bbd-records-none">{message}</p>;
+const none = (message: string) => <None>{message}</None>;
 const nth = (i: number) => (i % 8) + 1;
 
 /** The figure's width in px (600 until measured), so a wide chart draws at 1:1 and its text stays 11 px. */
@@ -456,7 +457,7 @@ export const Waffle = defineComponent({
         <figcaption className="bbd-legend bbd-waffle-legend">
           {labels.map((l, i) => (
             <span key={i} className="bbd-legend-item" data-series={nth(i)}>
-              {l} <b>{cells[i]}%</b> <span className="bbd-bullet-of">{formatValue(values[i], props.format)}</span>
+              {l} <b>{num(list(props.values)[i]) === null ? "—" : `${cells[i]}%`}</b> <span className="bbd-bullet-of">{formatValue(num(list(props.values)[i]) === null ? null : values[i], props.format)}</span>
             </span>
           ))}
         </figcaption>

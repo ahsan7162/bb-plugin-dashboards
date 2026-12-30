@@ -34,6 +34,8 @@ import {
 import type {} from "react-dom"; // FragmentInstance's methods
 import { split, tokenize } from "@openuidev/lang-core";
 import type { ComponentRenderProps } from "@openuidev/react-lang";
+import { ViewStateContext } from "../vendor/dashboard-library.mjs";
+import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, type Known, type Waiting } from "./answers";
 import { library } from "./library";
 
 type Props = Record<string, unknown>;
@@ -65,6 +67,8 @@ export const PartsContext = createContext<Parts | null>(null);
 // Stable per part (memoized), so a parent's redraw does not redraw children the Renderer skipped.
 const ParentContext = createContext<{ id: string; depth: number } | null>(null);
 
+const NoAnswers = createContext<Answers | null>(null); // what every part but the root reads, so an answer redraws from the root alone
+
 function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
   return function Part(p: ComponentRenderProps) {
     const parts = useContext(PartsContext);
@@ -72,7 +76,11 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     const id = useId();
     const depth = parent ? parent.depth + 1 : 0;
     const self = useMemo(() => ({ id, depth }), [id, depth]);
-    useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props: p.props, parent: parent?.id ?? null, depth }));
+    // The root leaves out what no source has answered, for every part under it (ui/answers.tsx).
+    const answers = useContext(parent === null ? AnswersContext : NoAnswers);
+    const props = useMemo(() => (answers === null ? p.props : (answered(p.props, answers, library.components as Known) as typeof p.props)), [p.props, answers]);
+    const waiting = ((props as Props)[WAITING_PROP] as Waiting | undefined) ?? null;
+    useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props, parent: parent?.id ?? null, depth }));
     const ref = useCallback(
       (fragment: FragmentInstance) => {
         parts?.set(id, { fragment });
@@ -83,7 +91,10 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     return (
       <Fragment ref={ref}>
         <ParentContext.Provider value={self}>
-          <Comp {...p} />
+          {/* A library Kpi draws its own loading state; our number parts ask WaitingContext. */}
+          <ViewStateContext.Provider value={waiting === "loading" && type === "Kpi" ? "loading" : null}>
+            <WaitingContext.Provider value={waiting}><Comp {...p} props={props} /></WaitingContext.Provider>
+          </ViewStateContext.Provider>
         </ParentContext.Provider>
       </Fragment>
     );

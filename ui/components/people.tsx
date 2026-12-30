@@ -1,14 +1,16 @@
 // People and content: People, Podium, Agenda, Hero, Quote and Tiles, plus the initials Avatar that Timeline
 // also uses for its activity feed. Display only; no pictures load (initials only).
+import { useContext } from "react";
 import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
+import { Loading, WaitingContext, None } from "../answers";
 import { change, DAY, day, format, formatValue, goodWhen, list, text, tone, useCountUp, type Tone } from "./bound";
 import { Glyph, icon } from "./icons";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const TONES = new Set(["neutral", "good", "bad", "warning", "info"]);
 const toneOf = (v: unknown): Tone | null => (TONES.has(v as string) ? (v as Tone) : null);
-const none = (message: string) => <p className="bbd-records-none">{message}</p>;
+const none = (message: string) => <None>{message}</None>;
 
 /** "Ines Duarte" → "ID", "mei" → "ME". */
 export const initials = (name: string) => {
@@ -183,7 +185,7 @@ export const Agenda = defineComponent({
             ))}
           </ul>
         ) : (
-          <p className="bbd-records-none">Nothing this month.</p>
+          <None>Nothing this month.</None>
         )}
       </div>
     );
@@ -244,6 +246,8 @@ export const Quote = defineComponent({
 
 function TileNumber({ value, fmt }: { value: number | string | null; fmt: unknown }) {
   const shown = useCountUp(typeof value === "number" ? value : null);
+  const waiting = useContext(WaitingContext);
+  if (value === null && waiting === "loading") return <span className="bbd-tile-value"><Loading /></span>;
   if (typeof value !== "number") return <span className="bbd-tile-value">{text(value) || "—"}</span>;
   return (
     <span className="bbd-tile-value">

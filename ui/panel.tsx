@@ -27,6 +27,7 @@ import { ThemeProvider, type ThemeProviderProps } from "../vendor/dashboard-libr
 import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
+import { AnswersContext, waitingQueries } from "./answers";
 import { CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable } from "./edit";
 import { fileName, snapshotHtml } from "./export";
@@ -230,11 +231,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
 
   const program = dashboard?.program ?? null;
   // The streaming parser, not createParser: that one carries lang-core's opt-in usage report.
-  const { declared, queries } = useMemo<{ declared: Values; queries: QueryInfo[] }>(() => {
-    if (program === null) return { declared: {}, queries: [] };
+  const { declared, queries, root } = useMemo<{ declared: Values; queries: QueryInfo[]; root: unknown }>(() => {
+    if (program === null) return { declared: {}, queries: [], root: null };
     const parsed = createStreamingParser(library.toJSONSchema(), library.root).set(program, true);
     const queries = parsed.queryStatements.flatMap((q) => (q.toolAST?.k === "Str" ? [{ id: q.statementId, source: q.toolAST.v, refresh: q.refreshAST?.k === "Num" ? q.refreshAST.v : null }] : []));
-    return { declared: parsed.stateDeclarations, queries };
+    return { declared: parsed.stateDeclarations, queries, root: parsed.root };
   }, [program]);
   const run = useCallback((input: RunInput) => rpc.current.call("source_run", input), []);
   const readVersion = useCallback((version: number) => rpc.current.call("read", { id, version }), [id]);
@@ -289,6 +290,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const toAgentNow = useRef<(text: string, purpose: AgentPurpose) => Promise<string | null>>(async () => "Not sent: the dashboard is still loading.");
   const toAgent = useCallback((text: string, purpose: AgentPurpose) => toAgentNow.current(text, purpose), []);
   const liveValue = useMemo<Live>(() => ({ ...live, toAgent }), [live, toAgent]);
+  // What has no answer yet, so no part shows a value worked out from nothing (ui/answers.tsx).
+  const answers = useMemo(() => {
+    const waiting = waitingQueries(queries, sources, live.states);
+    return waiting && { root, waiting };
+  }, [queries, sources, live.states, root]);
   useRealtime(DASHBOARD_DATA, (payload) => {
     const stored = typeof payload === "object" && payload !== null && "sources" in payload && Array.isArray(payload.sources) ? payload.sources.filter((s) => typeof s === "string") : [];
     if (dashboardIdFrom(payload) === id) dataStored(stored);
@@ -596,6 +602,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
             >
               <PartsContext.Provider value={parts}>
                 <LiveContext.Provider value={liveValue}>
+                 <AnswersContext.Provider value={answers}>
                   <Renderer
                     key={pinned ? `version-${pinned.version}` : "latest"} // a new version keeps the live state; switching starts fresh
                     response={dashboard.program}
@@ -605,6 +612,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                     onAction={onAction}
                     toolProvider={toolProvider} // never null: that would start the queries over without their data
                   />
+                 </AnswersContext.Provider>
                 </LiveContext.Provider>
               </PartsContext.Provider>
             </div>

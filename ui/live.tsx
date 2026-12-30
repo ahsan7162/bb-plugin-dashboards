@@ -4,7 +4,7 @@
 // queries once. LiveContext tells Freshness and RefreshButton when each source last answered, its kind,
 // and how to re-run queries; Bridge, mounted inside the Renderer by the Dashboard root, does the re-run.
 // A script source waiting for the user's approval is never asked for: its function refuses at once.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { ACTION_STEPS, useTriggerAction } from "@openuidev/react-lang";
 import type { RunAnswer, RunInput } from "../server/run";
 
@@ -168,6 +168,13 @@ export function useLiveData(options: {
     waiting.forEach((resolve) => resolve());
     if (waiting.length < now.current.queries.length) rerun(now.current.queries.map((q) => q.id));
   }, [visible, rerun]);
+
+  // The Renderer starts over (another version is shown): nothing has answered in it yet.
+  const drawn = useRef(renderKey);
+  useLayoutEffect(() => {
+    if (drawn.current !== renderKey) setStates({});
+    drawn.current = renderKey;
+  }, [renderKey]);
 
   // A new version in the same Renderer: a source it declares may now read something else.
   const lastShown = useRef({ version, renderKey });
