@@ -599,3 +599,60 @@ describe("where the popover goes", () => {
     }
   });
 });
+
+describe("several changes in one message", () => {
+  const pickPart = (slot: Slot, name: string) => fireEvent.click(slot.getByRole("button", { name, expanded: false }));
+  const write = (slot: Slot, text: string) => fireEvent.change(slot.getByLabelText("What should change?"), { target: { value: text } });
+
+  test("Add another keeps a change; Send all sends them together, each with its place, a shared statement quoted once", async () => {
+    const host = await setup();
+    const slot = inTab(host);
+    await slot.findByText("Revenue by week");
+    fireEvent.click(editButton(slot));
+    pickPart(slot, 'Card "From a list"');
+    write(slot, "Make it a gauge");
+    fireEvent.click(slot.getByRole("button", { name: "Add another" }));
+    expect(send).not.toHaveBeenCalled();
+    const list = slot.getByRole("region", { name: "Changes to send" });
+    expect(list.textContent).toContain('1. Card "From a list": Make it a gauge');
+
+    pickPart(slot, 'Card "Tickets"');
+    write(slot, "Newest first");
+    fireEvent.click(slot.getByRole("button", { name: "Add another" }));
+    pickPart(slot, 'LinkOut "Open the help desk"');
+    write(slot, "Call it Help desk");
+    fireEvent.click(slot.getByRole("button", { name: "Send all 3" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const [{ input }] = send.mock.calls[0] as unknown as [{ input: { text: string }[] }];
+    const text = input[0]!.text;
+    expect(text).toMatch(/^3 change requests for dashboard "Shop sales" \(id [0-9a-f]{12}\), version 1\./);
+    expect(text).toContain("1. Target: Card \"From a list\"");
+    expect(text).toMatch(/2\. Target: Card "Tickets"[^]*Newest first[^]*3\. Target: LinkOut "Open the help desk"[^]*Call it Help desk/);
+    expect(text.match(/Source of queue/g)).toHaveLength(1); // both are written in it
+    expect(text).toContain("Make all 3 with one dashboard_save patch; leave the rest unchanged.");
+    await waitFor(() => expect(editButton(slot).getAttribute("aria-pressed")).toBe("false"));
+    expect(slot.queryByRole("region", { name: "Changes to send" })).toBeNull();
+  });
+
+  test("leaving Edit mode keeps what was written; a change can be taken out; one alone reads as a single request", async () => {
+    const host = await setup();
+    const slot = inTab(host);
+    await slot.findByText("Revenue by week");
+    fireEvent.click(editButton(slot));
+    for (const words of ["First", "Second"]) {
+      pickPart(slot, 'Card "From a list"');
+      write(slot, words);
+      fireEvent.click(slot.getByRole("button", { name: "Add another" }));
+    }
+    fireEvent.click(editButton(slot));
+    expect(slot.queryByRole("region", { name: "Changes to send" })).toBeNull();
+    fireEvent.click(slot.getByRole("button", { name: "Edit (2 to send)" }));
+    fireEvent.click(slot.getByRole("button", { name: "Take out change 1" }));
+    fireEvent.click(slot.getByRole("button", { name: "Send 1 change" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const [{ input }] = send.mock.calls[0] as unknown as [{ input: { text: string }[] }];
+    expect(input[0]!.text).toMatch(/^Change request for dashboard/);
+    expect(input[0]!.text).toContain("Second");
+    expect(input[0]!.text).not.toContain("First");
+  });
+});

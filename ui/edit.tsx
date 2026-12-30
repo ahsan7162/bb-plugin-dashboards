@@ -296,8 +296,13 @@ function fenced(body: string, info: string): string {
   return `${fence}${info}\n${body}\n${fence}`;
 }
 
-/** The one message a change request sends: which dashboard and version, what was picked and where, its source, the request. */
-export function changeMessage(m: { dashboard: { id: string; title: string; version: number }; kind: string; target: string; within: string[]; place: Place; request: string }): string {
+/** One change the user asked for: what they picked, where it is in the program, and what should happen to it. */
+export type Draft = { key: string; kind: string; target: string; within: string[]; place: Place; request: string };
+/** Changes one message may hold. */
+export const MAX_DRAFTS = 10;
+
+/** `Target: Card "Jobs", the statement jobs.` */
+function targetLine(m: Draft): string {
   const { place } = m;
   const statement = place.statement;
   const where =
@@ -306,15 +311,35 @@ export function changeMessage(m: { dashboard: { id: string; title: string; versi
       : !place.inline
         ? `, the statement ${statement}`
         : `${m.within.length > 0 ? ` in ${m.within.join(" > ")}` : ""}, written inline in statement ${statement}${place.usedBy ? `, which ${place.usedBy} uses` : ""}${place.position ? ` (${m.kind} ${place.position.n} of ${place.position.of} there)` : ""}`;
-  const cut = place.source.length > QUOTE_CAP ? ` (first ${QUOTE_CAP} of ${place.source.length} characters)` : "";
-  return [
-    `Change request for dashboard ${JSON.stringify(oneLine(m.dashboard.title, 200))} (id ${m.dashboard.id}), version ${m.dashboard.version}.`,
-    `Target: ${m.target}${where}.`,
-    ...(statement === null ? [] : [`Source of ${statement}${cut}:`, fenced(place.source.slice(0, QUOTE_CAP), "openui")]),
-    "Requested change:",
-    fenced(m.request.trim().slice(0, REQUEST_CAP), "text"),
-    `Change only this with a dashboard_save patch of ${statement ?? "the statement that holds it"}; leave the rest unchanged.`,
-  ].join("\n");
+  return `Target: ${m.target}${where}.`;
+}
+const sourceLines = ({ statement, source }: Place) =>
+  statement === null ? [] : [`Source of ${statement}${source.length > QUOTE_CAP ? ` (first ${QUOTE_CAP} of ${source.length} characters)` : ""}:`, fenced(source.slice(0, QUOTE_CAP), "openui")];
+const requestLines = (request: string) => ["Requested change:", fenced(request.trim().slice(0, REQUEST_CAP), "text")];
+
+/**
+ * The one message change requests send: which dashboard and version, and for each what was picked and where, its
+ * source and the request. A statement several of them are in is quoted once.
+ */
+export function changeMessage({ dashboard, drafts }: { dashboard: { id: string; title: string; version: number }; drafts: readonly Draft[] }): string {
+  const about = `dashboard ${JSON.stringify(oneLine(dashboard.title, 200))} (id ${dashboard.id}), version ${dashboard.version}.`;
+  const [only, second] = drafts;
+  if (only !== undefined && second === undefined) {
+    return [
+      `Change request for ${about}`,
+      targetLine(only),
+      ...sourceLines(only.place),
+      ...requestLines(only.request),
+      `Change only this with a dashboard_save patch of ${only.place.statement ?? "the statement that holds it"}; leave the rest unchanged.`,
+    ].join("\n");
+  }
+  const quoted = new Set<string | null>();
+  const each = drafts.flatMap((m, i) => {
+    const first = !quoted.has(m.place.statement);
+    quoted.add(m.place.statement);
+    return [`${i + 1}. ${targetLine(m)}`, ...(first ? sourceLines(m.place) : []), ...requestLines(m.request)];
+  });
+  return [`${drafts.length} change requests for ${about}`, ...each, `Make all ${drafts.length} with one dashboard_save patch; leave the rest unchanged.`].join("\n");
 }
 
 // ---- Where the popover goes ----
@@ -376,6 +401,9 @@ export function EditLayer(props: {
   /** The dashboard's wrapper, inert while this is open. */
   content: RefObject<HTMLElement | null>;
   dashboard: { id: string; title: string; version: number; program: string };
+  /** Changes written but not sent yet; the view keeps them, so leaving Edit mode does not lose them. */
+  drafts: readonly Draft[];
+  setDrafts: (drafts: Draft[]) => void;
   /** Sends the text to the dashboard's thread; resolves to null when sent, else why not. */
   send: (text: string) => Promise<string | null>;
   onSent: () => void;
@@ -517,15 +545,29 @@ export function EditLayer(props: {
   };
 
   const request = text.trim();
-  const send = async () => {
-    if (!part || request === "" || busy) return;
+  const { drafts, setDrafts } = props;
+  const full = drafts.length >= MAX_DRAFTS;
+  /** What the popover holds, as a change: none without a part or words. */
+  const draft = (): Draft[] => {
+    if (!part || request === "") return [];
     const chain = chainOf(parts, part.id).filter(selectable);
-    const message = changeMessage({ dashboard: props.dashboard, kind: part.type, target: nameOf(part), within: chain.slice(0, -1).map(nameOf), place: placeOf(parts, part.id, props.dashboard.program), request });
+    const key = `${Date.now()}-${drafts.length}`;
+    return [{ key, kind: part.type, target: nameOf(part), within: chain.slice(0, -1).map(nameOf), place: placeOf(parts, part.id, props.dashboard.program), request }];
+  };
+  const add = () => {
+    setDrafts([...drafts, ...draft()]);
+    close();
+  };
+  const send = async () => {
+    const all = [...drafts, ...draft()];
+    if (all.length === 0 || busy) return;
     setBusy(true);
-    const why = await props.send(message);
+    const why = await props.send(changeMessage({ dashboard: props.dashboard, drafts: all }));
     setBusy(false);
-    if (why === null) props.onSent();
-    else setProblem(why);
+    if (why === null) {
+      setDrafts([]);
+      props.onSent();
+    } else setProblem(why);
   };
 
   const crumbs = part ? chainOf(parts, part.id).filter(selectable) : [];
@@ -551,6 +593,30 @@ export function EditLayer(props: {
           onClick={() => pick(s.id)}
         />
       ))}
+      {drafts.length > 0 && (
+        <div role="region" aria-label="Changes to send" className="bbd-pop sticky top-2 mx-auto flex w-fit max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg" style={{ zIndex: 999 }}>
+          <ol className="contents">
+            {drafts.map((d, i) => (
+              <li key={d.key} className="flex max-w-60 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5" title={`${d.target}: ${d.request}`}>
+                <span className="truncate">
+                  {i + 1}. {d.target}: {d.request}
+                </span>
+                <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`Take out change ${i + 1}`} onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className={button} disabled={busy} onClick={() => void send()}>
+            {busy ? "Sending…" : drafts.length === 1 ? "Send 1 change" : `Send ${drafts.length} changes`}
+          </button>
+          {problem && !part && (
+            <p role="alert" className="w-full text-destructive">
+              {problem}
+            </p>
+          )}
+        </div>
+      )}
       {part && (
         <div ref={popover} role="dialog" aria-labelledby={headingId} className="bbd-pop absolute flex flex-col rounded-md border border-border bg-background text-xs text-foreground shadow-lg" style={{ zIndex: 1000 }}>
           {/* Capped to the visible area: this part scrolls, the buttons below stay in view. */}
@@ -589,6 +655,9 @@ export function EditLayer(props: {
               className="w-full rounded-md border border-border bg-background p-1.5 text-xs text-foreground"
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, REQUEST_CAP))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
+              }}
             />
             {text.length >= REQUEST_CAP - 200 && (
               <p className="text-right text-muted-foreground" aria-live="polite">
@@ -605,8 +674,11 @@ export function EditLayer(props: {
             <button type="button" className={button} onClick={close}>
               Cancel
             </button>
-            <button type="button" className={button} disabled={request === "" || busy} onClick={() => void send()}>
-              {busy ? "Sending…" : "Send"}
+            <button type="button" className={button} disabled={request === "" || busy || full} title={full ? `One message holds ${MAX_DRAFTS} changes: send these first` : "Keep this one and pick another part; Send then sends them together"} onClick={add}>
+              Add another
+            </button>
+            <button type="button" className={button} disabled={request === "" || busy || full} onClick={() => void send()}>
+              {busy ? "Sending…" : drafts.length > 0 ? `Send all ${drafts.length + 1}` : "Send"}
             </button>
           </div>
         </div>

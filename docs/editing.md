@@ -58,7 +58,8 @@ While Edit mode is on:
 
 - The dashboard stops responding to the pointer and keyboard (it is made inert), so a click selects a part instead of triggering it.
 - The pointer outlines the part under it. A click selects that part. With the keyboard, Tab moves through the parts in page order and Enter selects one.
-- A popover opens beside the selected part, staying inside the visible area of the panel. It shows the part's name (its kind and its title or label, such as `Card "Jobs by status"`), breadcrumbs of the parts it sits in, each clickable to select that part instead, a "What should change?" box (up to 2,000 characters), and Cancel and Send.
+- A popover opens beside the selected part, staying inside the visible area of the panel. It shows the part's name (its kind and its title or label, such as `Card "Jobs by status"`), breadcrumbs of the parts it sits in, each clickable to select that part instead, a "What should change?" box (up to 2,000 characters), and Cancel, Add another and Send. Cmd or Ctrl with Enter sends too.
+- "Add another" keeps the change and lets you pick the next part. The changes wait in a list at the top, where each can be taken out, and one Send puts them all in one message: one agent turn for up to 10 changes. Leaving Edit mode keeps them, and the Edit button shows how many wait. They are lost when the dashboard is closed.
 - Escape closes the popover; Escape again leaves Edit mode.
 
 What is selectable: sections, cards, the filter bar and each filter, KPI strips and tiles, charts, tables and the plugin's own components, and a Frame as a whole. Not selectable: the root, layout rows, a single Tab (its Tabs and the parts inside it are), single records inside a RecordList, a single series or column inside a chart or table, popovers, and anything inside a Frame.
@@ -100,7 +101,7 @@ Each Send costs one agent turn; Edit mode costs nothing otherwise. Nothing was a
 ### Limits
 
 - Two identical parts side by side map to the first of them.
-- Latest version only, one part per message.
+- Latest version only, at most 10 changes per message.
 
 ## Related pages
 

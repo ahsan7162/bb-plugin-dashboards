@@ -30,7 +30,7 @@ import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
 import { CONTROL, ICON_CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
-import { EditLayer, PartsContext, createParts, editable } from "./edit";
+import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
 import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
@@ -176,6 +176,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const latest = useRef(0); // only the newest request may set state
   const pinnedVersion = pinned?.version;
   const [editing, setEditing] = useState(false);
+  const [drafts, setDrafts] = useState<Draft[]>([]); // changes written in Edit mode and not sent yet
   const [comparing, setComparing] = useState(false);
   const [parts] = useState(createParts); // the dashboard's parts, for Edit mode; kept whether or not it is on
   const content = useRef<HTMLDivElement>(null);
@@ -496,7 +497,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
             onClick={() => edit(!editing)}
           >
             <Pencil size={12} aria-hidden="true" />
-            Edit
+            {drafts.length > 0 && !editing ? `Edit (${drafts.length} to send)` : "Edit"}
           </button>
           {free.length > 0 && (
             <button type="button" className={ICON_CONTROL} aria-label="Refresh this dashboard" title="Read its data again now. It costs no model call." onClick={() => live.rerun(free)}>
@@ -629,6 +630,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                 parts={parts}
                 content={content}
                 dashboard={dashboard}
+                drafts={drafts}
+                setDrafts={setDrafts}
                 send={(text) => toAgentChat(text, "ask", "change")}
                 onSent={() => {
                   edit(false);

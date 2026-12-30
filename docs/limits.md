@@ -94,7 +94,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 ## Edit mode
 
 - Two identical parts side by side map to the first of them.
-- Only the latest version can be edited, one part per message.
+- Only the latest version can be edited, with at most 10 changes in one message. Changes not sent yet are lost when the dashboard closes.
 - Not selectable: layout rows, a single series or column inside a chart or table, popovers, and anything inside a Frame (the Frame as a whole is selectable).
 - From the Dashboards page, a change request goes to the thread the dashboard was made in. When that thread no longer exists, it cannot be sent.
 
