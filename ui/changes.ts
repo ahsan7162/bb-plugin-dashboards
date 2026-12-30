@@ -14,7 +14,7 @@ const CALLED: Record<string, string> = {
   TimeSeries: "chart", Bars: "chart", Donut: "chart", Series: "line", FilterBar: "filters", ChipFilter: "filter", SelectFilter: "filter", MultiSelectFilter: "filter",
   DateRangeFilter: "date filter", PeriodPicker: "date filter", RecordList: "list", Record: "list item", AskAgent: "button", RefreshButton: "refresh button", LinkOut: "link",
 };
-const SKIPPED = new Set(["Dashboard", "Row", "Column", "Series", "KeyValue", "Record", "Trend"]); // layout, and pieces told as their parent's change
+const SKIPPED = new Set(["Dashboard", "Row", "Column", "Series", "KeyValue", "Record", "Trend", "Progress", "Split", "States", "Reference", "Marker"]); // layout, and pieces told as their parent's change
 const called = (type: string) => CALLED[type] ?? type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 
 /** Every part of the program: its name, what is written in it apart from the parts below, and the card or section it sits in. */

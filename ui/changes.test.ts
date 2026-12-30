@@ -14,3 +14,8 @@ test("says what was added, taken out and changed by the names on screen", () => 
   });
   expect(changesBetween(before, before.replace('"half")])])', '"third")])])')).changed).toEqual(['card "Today" in "Orders"']); // its width, not the chart beside it
 });
+
+test("a piece of a number or a chart is told as that part's change, not as a part of its own", () => {
+  const kpis = (extra: string) => `root = Dashboard([main])\nmain = Section("", [Kpis([Kpi("Failed", 60, "number"${extra})])])`;
+  expect(changesBetween(kpis(""), kpis(', null, "down", null, States(["bad"])'))).toEqual({ added: [], removed: [], changed: ['number "Failed"'] });
+});
