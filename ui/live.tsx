@@ -11,8 +11,8 @@ import { ACTION_STEPS, useTriggerAction } from "@openuidev/react-lang";
 import type { RunAnswer, RunInput } from "../server/run";
 
 export type SourceKind = "file" | "git_commits" | "git_changes" | "pull_request" | "bb" | "agent" | "mcp" | "api" | "script" | "history";
-/** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. description: an agent source's saved note on what it holds. */
-export type SourceInfo = { name: string; kind: SourceKind; waiting?: string; description?: string };
+/** waiting: why a script source is not run, WAITING (not approved as it is now) or CANNOT_RUN. description: an agent source's saved note on what it holds. reads: what it reads, in words. */
+export type SourceInfo = { name: string; kind: SourceKind; waiting?: string; description?: string; reads: string };
 /** A Query statement of the shown program, the source it reads and its refresh interval in seconds, if any. */
 export type QueryInfo = { id: string; source: string; refresh?: number | null };
 export const WAITING = "waiting for your approval";
@@ -32,6 +32,8 @@ export type Live = {
   visible: boolean;
   /** The source's last answer in this view, undefined before one: an agent refresh tells its shape. */
   last(source: string): unknown;
+  /** Set by the panel: the sources the card with this title reads, null when it cannot be told. */
+  from?: (card: string) => string[] | null;
   /**
    * Set by the panel: sends a message about this dashboard to an agent, resolving null when sent, else why not.
    * Unset (outside the panel), the buttons raise the Renderer's continue-conversation action instead.

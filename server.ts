@@ -27,7 +27,7 @@ import { hostPath } from "./server/mcp";
 import { createSourceRun } from "./server/run";
 import { createSecretStore, MAX_SECRET_BYTES, type SecretStore } from "./server/secrets";
 import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
-import { KINDS, secretName, type Source } from "./server/sources";
+import { KINDS, secretName, type Source, originOf } from "./server/sources";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
 import { MAX_PROGRAM, idSchema, newId, registerTools, restoreVersion, saveByHand, titleSchema } from "./server/tools";
@@ -47,8 +47,8 @@ const dashboardSchema = z.object({
   version: z.number(),
   program: z.string(),
   theme: themeSchema.nullable(),
-  /** Declared sources, name and kind only (and an agent source's description, for its refresh message): the browser never sees a path. */
-  sources: z.array(z.object({ name: z.string(), kind: z.enum(KINDS), description: z.string().optional() })),
+  /** Declared sources: name, kind, what they read in words, and an agent source's description, for its refresh message. */
+  sources: z.array(z.object({ name: z.string(), kind: z.enum(KINDS), reads: z.string(), description: z.string().optional() })),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -351,7 +351,7 @@ export function createPlugin(options: PluginOptions = {}) {
         if (dashboard === null) return { dashboard: null, versions };
         const { sources, origin: _origin, ...shown } = dashboard; // the panel needs no origin
         const about = (s: Source) => (s.kind === "agent" && s.description ? { description: s.description } : {});
-        return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, ...about(s) })) }, versions };
+        return { dashboard: { ...shown, sources: sources.map((s) => ({ name: s.name, kind: s.kind, reads: originOf(s), ...about(s) })) }, versions };
       },
       card({ id }) {
         const dashboard = store.get(id);

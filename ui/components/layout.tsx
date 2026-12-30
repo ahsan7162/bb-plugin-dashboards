@@ -46,7 +46,7 @@ export const Card = defineComponent({
         <>
           {look && <span className="bbd-look" data-look={look} hidden />}
           {render.renderNode(node)}
-          <CardTools title={text(render.props.title) || "this card"} content={content} />
+          <CardTools title={text(render.props.title)} content={content} />
         </>
       ) : (
         render.renderNode(node)

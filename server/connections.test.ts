@@ -396,8 +396,8 @@ describe("mcp sources", () => {
       ["shop_motto", {}],
       ["big_report", { kb: 1100 }],
     ]);
-    // The browser learns each source's name and kind, not its connection, tool or args.
-    expect((await s.rpc("read", { id: saved.id })).dashboard.sources).toEqual(SOURCES.map(({ name }) => ({ name, kind: "mcp" })));
+    // The browser learns each source's name, kind and, in words for the user, its tool and connection; never its args.
+    expect((await s.rpc("read", { id: saved.id })).dashboard.sources).toEqual(SOURCES.map(({ name, tool, connection }) => ({ name, kind: "mcp", reads: `${tool}, a tool of the connection ${connection}` })));
   });
 
   test("a version keeps working only while its tool is confirmed: refused at run time once it is not", async () => {

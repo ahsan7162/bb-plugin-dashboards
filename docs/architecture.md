@@ -69,6 +69,7 @@ RPC functions (34): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |
 | `ui/colours.tsx` | The viewer's Colours control and its colour maths. |
 | `ui/edit.tsx` | Edit mode: finding parts, placing them in the program, changing them by hand, and the change message. |
+| `ui/origin.tsx` | Where the numbers come from, for a card and for the whole dashboard. |
 | `ui/chartfilter.ts` | A click on a chart or table cell sets the filter that offers what it names. |
 | `ui/program.ts` | Changes by hand to the program's text (rename, move, width, remove), everything else kept as written. |
 

@@ -135,6 +135,31 @@ export const sourceSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 export type Source = z.infer<typeof sourceSchema>;
+/** What a source reads, in words for the user: all the panel learns of a declaration (server.ts, read). */
+export function originOf(s: Source): string {
+  switch (s.kind) {
+    case "file":
+      return `The file ${s.path}${s.root === "storage" ? ", in the thread's storage" : ""}`;
+    case "git_commits":
+      return "The commits of the thread's git folder";
+    case "git_changes":
+      return "The changed files of the thread's git folder";
+    case "pull_request":
+      return "The pull request of the thread's branch";
+    case "bb":
+      return s.read === "usage" ? "Your providers' usage limits, from bb" : "The threads in bb";
+    case "agent":
+      return `Stored by the agent${s.description ? `: ${s.description}` : ""}`;
+    case "mcp":
+      return `${s.tool}, a tool of the connection ${s.connection}`;
+    case "api":
+      return `${s.path}, from the connection ${s.connection}`;
+    case "script":
+      return `A script you approve${s.why ? `: ${s.why}` : ""}`;
+    case "history":
+      return `What this dashboard recorded over time from ${s.of}`;
+  }
+}
 export type SourceKind = Source["kind"];
 
 /**

@@ -1,10 +1,12 @@
-// What every card offers on hover or focus: the numbers behind it, those as a CSV file, and the card as a
-// picture. Nothing is worked out until it is asked for. An export leaves them out (ui/export.ts).
-import { Download, Image as Picture, Table2, X } from "lucide-react";
+// What every card offers on hover or focus: the numbers behind it, where they come from, those as a CSV file, and
+// the card as a picture. Nothing is worked out until it is asked for. An export leaves them out (ui/export.ts).
+import { Database, Download, Image as Picture, Table2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { experimental_saveFile } from "@get-bb/plugin-sdk/app";
 import { slug } from "../export";
+import { useLive } from "../live";
 import { cellText, csvOf, hasNumbers, numbersOf } from "../numbers";
+import { Origins } from "../origin";
 import { pictureOf } from "../picture";
 
 const NOTHING = "No numbers to show";
@@ -19,12 +21,14 @@ function Tool({ label, onClick, children }: { label: string; onClick: () => void
   );
 }
 
-export function CardTools({ title, content }: { title: string; content: unknown }) {
-  const [open, setOpen] = useState(false);
+export function CardTools({ title: written, content }: { title: string; content: unknown }) {
+  const title = written || "this card";
+  const [open, setOpen] = useState<"numbers" | "origin" | null>(null);
+  const { from } = useLive();
   const [said, setSaid] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const numbers = useMemo(() => (open ? numbersOf(content) : null), [open, content]); // follows a refresh while it is open
+  const numbers = useMemo(() => (open === "numbers" ? numbersOf(content) : null), [open, content]); // follows a refresh while it is open
   useEffect(() => {
     if (said === "") return;
     const timer = setTimeout(() => setSaid(""), 3000);
@@ -39,7 +43,7 @@ export function CardTools({ title, content }: { title: string; content: unknown 
     const all = numbersOf(content);
     setSaid(all === null ? NOTHING : await save("csv", new Blob([`\uFEFF${csvOf(all)}`], { type: "text/csv" }))); // the mark tells Excel it is UTF-8
   };
-  const show = () => (numbersOf(content) === null ? setSaid(NOTHING) : setOpen(true));
+  const show = () => (numbersOf(content) === null ? setSaid(NOTHING) : setOpen("numbers"));
   const picture = async () => {
     const card = root.current?.closest<HTMLElement>(".openui-dashboard-card");
     if (!card) return;
@@ -53,7 +57,7 @@ export function CardTools({ title, content }: { title: string; content: unknown 
     }
   };
   const shut = () => {
-    setOpen(false);
+    setOpen(null);
     root.current?.querySelector<HTMLElement>(".bbd-tool")?.focus();
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -73,9 +77,21 @@ export function CardTools({ title, content }: { title: string; content: unknown 
             <Tool label={`Save the numbers of ${title} as CSV`} onClick={() => void csv()}><Download size={13} aria-hidden="true" /></Tool>
           </>
         )}
+        {from && <Tool label={`Where ${title} comes from`} onClick={() => setOpen("origin")}><Database size={13} aria-hidden="true" /></Tool>}
         <Tool label={`Copy ${title} as a picture`} onClick={() => void picture()}><Picture size={13} aria-hidden="true" /></Tool>
       </div>
-      {open && numbers && (
+      {open === "origin" && from && (
+        <div className="bbd-numbers" role="region" aria-label={`Where ${title} comes from`}>
+          <div className="bbd-numbers-head">
+            <span>Where it comes from</span>
+            <button type="button" className="bbd-tool" ref={close} aria-label="Close" title="Close" onClick={shut}><X size={13} aria-hidden="true" /></button>
+          </div>
+          <div className="bbd-numbers-body text-xs" tabIndex={0} role="group" aria-label="Sources">
+            <Origins names={from(written)} />
+          </div>
+        </div>
+      )}
+      {open === "numbers" && numbers && (
         <div className="bbd-numbers" role="region" aria-label={`Numbers of ${title}`}>
           <div className="bbd-numbers-head">
             <span>{numbers.rows.length > SHOWN ? `First ${SHOWN} of ${numbers.rows.length} rows` : `${numbers.rows.length} rows`}</span>

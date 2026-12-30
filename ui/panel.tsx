@@ -40,11 +40,14 @@ import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
+import { SourcesControl, readBy } from "./origin";
 import { DASHBOARDS_PAGE } from "./places";
 import { changesBetween } from "./changes";
 import { Skeleton } from "./skeleton";
 import { WatchControl } from "./watch";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
+
+const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
@@ -307,7 +310,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   // Set below, after the early returns; the context value keeps one function so it does not change each render.
   const toAgentNow = useRef<(text: string, purpose: AgentPurpose) => Promise<string | null>>(async () => "Not sent: the dashboard is still loading.");
   const toAgent = useCallback((text: string, purpose: AgentPurpose) => toAgentNow.current(text, purpose), []);
-  const liveValue = useMemo<Live>(() => ({ ...live, toAgent }), [live, toAgent]);
+  const liveValue = useMemo<Live>(() => ({ ...live, toAgent, from: (card) => readBy(root, card, queries, PARTS) }), [live, toAgent, root, queries]);
   // What has no answer yet, so no part shows a value worked out from nothing (ui/answers.tsx).
   const answers = useMemo(() => {
     const waiting = waitingQueries(queries, sources, live.states);
@@ -527,12 +530,12 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
         <div className="min-w-40 flex-1">
           <h2 className="truncate text-base font-medium text-foreground" title={dashboard.title}>{dashboard.title}</h2>
           {mode && (
-            <p className="text-xs text-muted-foreground">
-              <span>{mode}</span>
-              <LiveContext.Provider value={liveValue}>
+            <LiveContext.Provider value={liveValue}>
+              <SourcesControl>
+                <span>{mode}</span>
                 <UpdatedAt />
-              </LiveContext.Provider>
-            </p>
+              </SourcesControl>
+            </LiveContext.Provider>
           )}
         </div>
         {/* The controls stay together: to the right of the title, or as one row under it when the panel is narrow. */}
