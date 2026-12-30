@@ -62,7 +62,7 @@ The agent declares sources (here a file and the branch's changed files) and read
 Three ways to change a dashboard:
 
 - Ask in the thread: "add a chart by region", "make it dark green", "change Feb to 140". The agent sends only the statements that change; the plugin checks the whole result and saves it as the next version. The open panel redraws, keeping your filter choices.
-- Edit mode: click Edit in the dashboard's header, click the part you mean, type what should change and press Send. The message names the part and quotes its piece of the program, so the agent changes only that.
+- Edit mode: click Edit in the dashboard's header and click the part you mean. Change its title, place or width or remove it yourself and press Save, or type what should change and press Send. The message names the part and quotes its piece of the program, so the agent changes only that.
 - Colours: pick an accent, chart colours or a light or dark look for yourself. This is kept in your browser, costs no model call and makes no version.
 
 The newest 100 versions stay available in the header's version list, read-only, and an old one can be restored as the new latest version. See [editing.md](editing.md) and [themes-and-colours.md](themes-and-colours.md).

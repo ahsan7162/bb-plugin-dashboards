@@ -7,7 +7,7 @@
 // tools and the skill to every thread.
 import { randomBytes } from "node:crypto";
 import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
-import { mergeStatements } from "@openuidev/lang-core";
+import { mergeStatements, split, tokenize } from "@openuidev/lang-core";
 import { z } from "zod";
 import { DASHBOARD_DATA, DASHBOARD_SAVED, cardBlock } from "../shared";
 import type { ConfirmedTool, Connection, Connections } from "./connections";
@@ -322,6 +322,33 @@ export async function restoreVersion(
   return { ok: true, version: restored };
 }
 
+/** The statements that differ between two programs, by name. */
+function changedStatements(before: string, after: string): string[] {
+  const texts = (program: string) => new Map(split(tokenize(program)).map((s) => [s.id, program.slice(s.start, s.end)]));
+  const [old, now] = [texts(before), texts(after)];
+  return [...new Set([...old.keys(), ...now.keys()])].filter((name) => old.get(name) !== now.get(name));
+}
+
+/**
+ * Saves a program the user changed in Edit mode as a new version, through the save check. `base` is the version they
+ * changed: when another was saved meanwhile it says so, and they decide.
+ */
+export async function saveByHand(
+  bb: Pick<BbPluginApi, "realtime" | "log">,
+  store: Store,
+  scripts: Pick<Scripts, "keepApprovals" | "prune">,
+  { id, base, program }: { id: string; base: number; program: string },
+): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
+  const current = store.get(id);
+  if (current === null) return { ok: false, error: "There is no such dashboard." };
+  if (current.version !== base) return { ok: false, error: `Version ${current.version} was saved while you were changing version ${base}.` };
+  const problems = saveProblems(program, current.sources, {}, null);
+  if (problems.length > 0) return { ok: false, error: `This cannot be saved: ${problems.join(" ")}` };
+  const version = store.addVersion({ id, title: current.title, program, theme: current.theme, sources: current.sources, now: Date.now(), byHand: true });
+  await afterSave(bb, scripts, id, version, current.sources, false);
+  return { ok: true, version };
+}
+
 /** Said after a save with agent sources while a connection has confirmed tools; nothing is guessed or switched. */
 function connectionHint(sources: readonly Source[], connections: Pick<Connections, "list">): string {
   const agent = sources.filter((s) => s.kind === "agent").map((s) => `"${s.name}"`);
@@ -330,7 +357,30 @@ function connectionHint(sources: readonly Source[], connections: Pick<Connection
   return `\n\nThis dashboard has agent sources (${agent.join(", ")}), and the plugin holds connections with confirmed read-only tools or web APIs (${ready.join(", ")}). If one of those serves that data, an mcp or api source would refresh without you: check with dashboard_sources before changing anything. Nothing was switched.`;
 }
 
+/** The latest version of a dashboard each thread knows, having read or saved it. Forgotten when bb restarts: then it reads once more. */
+const createKnown = () => {
+  const known = new Map<string, number>();
+  const key = (id: string, thread: string | null | undefined) => `${id} ${thread ?? ""}`;
+  return {
+    set(id: string, thread: string | null | undefined, version: number) {
+      if (known.size > 2_000) known.clear();
+      known.set(key(id, thread), version);
+    },
+    get: (id: string, thread: string | null | undefined) => known.get(key(id, thread)) ?? 0,
+  };
+};
+
 export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
+  const known = createKnown();
+  /** Why this save would undo what the user changed by hand and this thread has not read, or null. */
+  const undoes = (current: Dashboard, thread: string | null | undefined, input: { program?: string; patch?: string }): string | null => {
+    if (input.program === undefined && input.patch === undefined) return null;
+    const hand = store.byHand(current.id, known.get(current.id, thread));
+    const changed = new Set(hand.flatMap((v) => changedStatements(v.before, v.program)));
+    const touched = input.patch === undefined ? [...changed] : split(tokenize(input.patch)).map((s) => s.id).filter((name) => changed.has(name));
+    if (touched.length === 0) return null;
+    return `The user changed this dashboard by hand (version ${hand.map((v) => v.version).join(", ")}; statements ${[...new Set(touched)].join(", ")}), and this save would undo that. Read it as it is now with dashboard_get and its id, then save your change on top of theirs.`;
+  };
   bb.agents.registerTool({
     name: "dashboard_save",
     description: `Checks and saves an OpenUI Lang dashboard the user reopens in bb's side panel; returns the card block for your reply. Create: title and program. Change: id and a patch, program, title, theme or sources (each a new version). ${SKILL_BEFORE_PROGRAM}`,
@@ -374,6 +424,8 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         return `Stored data for ${names.join(", ")} in dashboard ${current.id}; still version ${current.version}, no new version. Open panels show it now; no card is needed.`;
       }
 
+      const undone = current && undoes(current, ctx.threadId, input);
+      if (undone) return fail([undone]);
       const program = current !== null && input.patch !== undefined ? mergeStatements(current.program, input.patch) : (input.program ?? current!.program);
       const patched = current !== null && input.sourcePatch !== undefined ? patchSources(current.sources, input.sourcePatch) : null;
       if (patched !== null && !patched.ok) return fail(patched.problems);
@@ -389,6 +441,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const version = current
         ? store.addVersion({ id, title, program, theme, sources, data: input.data, now })
         : store.create({ id, title, program, theme, sources, data: input.data, now, origin });
+      if (input.program !== undefined || known.get(id, ctx.threadId) === current?.version) known.set(id, ctx.threadId, version); // a patch alone shows it nothing of the rest
       await afterSave(bb, scripts, id, version, sources, current === null);
       if (input.data !== undefined) bb.realtime.publish(DASHBOARD_DATA, { dashboardId: id, sources: Object.keys(input.data) });
       const card = `Saved "${title}" as dashboard ${id}, version ${version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(id)}`;
@@ -406,7 +459,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       id: idSchema.optional(),
       version: z.number().int().positive().optional(),
     }),
-    async execute({ id, version, components, topic }) {
+    async execute({ id, version, components, topic }, ctx) {
       if (version !== undefined && id === undefined) return { content: [{ type: "text", text: "Give version with the dashboard's id." }], isError: true };
       if (id === undefined && components === undefined && topic === undefined) return GUIDE;
       const parts: string[] = [];
@@ -420,6 +473,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         const dashboard = store.get(id, version);
         const latest = version === undefined ? dashboard : store.get(id);
         if (dashboard === null) isError = true;
+        else if (dashboard.version === latest?.version) known.set(id, ctx.threadId, dashboard.version);
         const old = dashboard !== null && latest !== null && dashboard.version !== latest.version ? ` This is an old version; the latest is ${latest.version}. To go back to it, dashboard_save with id and restore: ${dashboard.version}.` : "";
         parts.push(dashboard ? describe(dashboard, store.dataTimes(id), scripts) + old : version === undefined ? `There is no dashboard ${id}.` : `Dashboard ${id} has no version ${version}; dashboard_list shows the latest.`);
       }

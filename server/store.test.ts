@@ -176,4 +176,37 @@ describe.each(builds)("%s", (_, load) => {
     const { dashboard } = (await harness.behavior.callRpc("read", { id })) as Read;
     expect(dashboard!.theme).toEqual({ light: { accent: "#1f6f43" } });
   });
+
+  test("a change by hand is a version of its own, refused when another was saved meanwhile or when it breaks the program", async () => {
+    const { save, rpc, harness } = await startHost(load);
+    const { id } = await save({ title: "Shop orders", program: PROGRAM });
+    const program = PROGRAM.replace('"Orders"', '"Orders today"');
+    expect(await rpc("save_by_hand", { id, base: 1, program })).toEqual({ ok: true, version: 2 });
+    expect(harness.realtimeSignals.at(-1)).toEqual({ channel: "dashboard-saved", payload: { dashboardId: id, version: 2 } });
+    expect((await rpc("read", { id })).versions).toEqual([{ version: 2, createdAt: expect.any(Number), byHand: true }, { version: 1, createdAt: expect.any(Number) }]);
+    expect(await rpc("save_by_hand", { id, base: 1, program })).toEqual({ ok: false, error: "Version 2 was saved while you were changing version 1." });
+    expect(await rpc("save_by_hand", { id, base: 2, program: `${program}\nx = Mutation("y", {})` })).toEqual({ ok: false, error: expect.stringMatching(/^This cannot be saved: .*Mutation/) });
+    expect((await rpc("read", { id })).dashboard.program).toBe(program);
+  });
+
+  test("an agent that has not read what the user changed by hand cannot undo it", async () => {
+    const { save, rpc, harness } = await startHost(load);
+    const { id } = await save({ title: "Shop orders", program: `${PROGRAM.replace("[main]", "[main, more]")}\nmore = Section("More", [])` });
+    const current = async () => (await rpc("read", { id })).dashboard.program as string;
+    await rpc("save_by_hand", { id, base: 1, program: (await current()).replace('Section("Orders"', 'Section("Orders today"') });
+    // Another statement: nothing of theirs is lost.
+    expect((await save({ id, patch: `more = Section("Even more", [])` })).error).toBe(false);
+    for (const input of [{ patch: `main = Section("Orders", [])` }, { program: PROGRAM }]) {
+      const refused = await save({ id, ...input });
+      expect(refused.error).toBe(true);
+      expect(refused.text).toContain("The user changed this dashboard by hand (version 2; statements main)");
+    }
+    expect(await current()).toContain("Orders today");
+    // Reading it settles it, for that thread only.
+    const as = (threadId: string, tool: string, input: unknown) => harness.behavior.callAgentTool(tool, input, { threadId, projectId: "project-1" });
+    await as("thread-1", "dashboard_get", { id });
+    expect(JSON.stringify(await as("thread-2", "dashboard_save", { id, patch: `main = Section("Other", [])` }))).toContain("by hand");
+    expect((await save({ id, patch: `main = Section("Orders of today", [])` })).error).toBe(false);
+    expect((await save({ id, title: "Orders" })).error).toBe(false);
+  });
 });

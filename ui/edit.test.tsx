@@ -50,7 +50,7 @@ async function setup(program = PROGRAM, extra: object = TICKETS, title = "Shop s
   const host = await startHost(async () => (await import("../server")).default, FILES);
   const saved = await host.save({ title, program, ...extra });
   expect(saved.error, saved.text).toBe(false);
-  const rpc = Object.fromEntries(["read", "list", "source_run"].map((m) => [m, (input: unknown) => host.harness.behavior.callRpc(m, input)])) as never;
+  const rpc = Object.fromEntries(["read", "list", "source_run", "save_by_hand"].map((m) => [m, (input: unknown) => host.harness.behavior.callRpc(m, input)])) as never;
   return { ...host, id: saved.id!, rpc };
 }
 
@@ -84,7 +84,7 @@ describe("the Edit toggle", () => {
     const host = await setup();
     const slot = await opened(host);
     expect(editButton(slot).getAttribute("aria-pressed")).toBe("true");
-    const hint = slot.getByText("Edit mode: click a part of the dashboard, or Tab to it and press Enter, then say what should change. Escape leaves.");
+    const hint = slot.getByText("Edit mode: click a part of the dashboard, or Tab to it and press Enter, then change it or say what should change. Escape leaves.");
     expect(hint.getAttribute("aria-live")).toBe("polite"); // there all along, so the change is announced
     expect(content(slot).hasAttribute("inert")).toBe(true);
     const names = Array.from(slot.container.querySelectorAll(".bbd-spot"), (b) => b.getAttribute("aria-label"));
@@ -662,5 +662,114 @@ describe("several changes in one message", () => {
     expect(input[0]!.text).toMatch(/^Change request for dashboard/);
     expect(input[0]!.text).toContain("Second");
     expect(input[0]!.text).not.toContain("First");
+  });
+});
+
+describe("changing a part by hand", () => {
+  const read = async (host: Host) => (await host.harness.behavior.callRpc("read", { id: host.id })) as { dashboard: { version: number; program: string }; versions: { version: number; byHand?: true }[] };
+  const bar = (slot: Slot) => slot.queryByRole("region", { name: "Changes by hand" });
+  const press = (slot: Slot, name: string) => fireEvent.click(within(popover(slot)).getByRole("button", { name }));
+  const order = (slot: Slot) => Array.from(content(slot).querySelectorAll("h1, h2, h3, h4")).map((h) => h.textContent);
+
+  test("a new title shows at once and is saved as one version when the user says so, with what else was changed", async () => {
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Revenue by week"'));
+    const title = within(popover(slot)).getByLabelText("Title");
+    title.focus();
+    fireEvent.change(title, { target: { value: "Weekly revenue" } });
+    fireEvent.keyDown(title, { key: "Enter" });
+    await within(content(slot)).findByText("Weekly revenue");
+    expect(pickedName(slot)).toBe('Card "Weekly revenue"');
+    expect(document.activeElement).toBe(within(popover(slot)).getByLabelText("Title"));
+    expect(bar(slot)!.textContent).toContain("1 change by hand, not saved yet.");
+    fireEvent.change(within(popover(slot)).getByLabelText("Width"), { target: { value: "half" } }); // one of three: the others take a quarter each
+    expect(bar(slot)!.textContent).toContain("2 changes by hand");
+    expect((await read(host)).dashboard.version).toBe(1);
+    expect(runs(slot)).toBe(1); // no data read again
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bar(slot)).toBeNull());
+    const saved = await read(host);
+    expect(saved.versions.map((v) => [v.version, v.byHand])).toEqual([[2, true], [1, undefined]]);
+    expect(saved.dashboard.program).toBe(PROGRAM.replace('Card("Revenue by week"', 'Card("Weekly revenue"').replace("[820, 860, 910])])])", '[820, 860, 910])])], "half")').replace('[Stat(12, "number")])', '[Stat(12, "number")], "quarter")').replace('[Stat(42, "number")])', '[Stat(42, "number")], "quarter")'));
+    expect(slot.getByRole("option", { name: "Latest: version 2, by hand" })).toBeTruthy();
+    expect(slot.getAllByText("Weekly revenue").length).toBeGreaterThan(0);
+  });
+
+  test("moving keeps the part picked and the focus on the button; Undo and Ctrl+Z take changes back", async () => {
+    const slot = await opened(await setup());
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    const later = within(popover(slot)).getByRole("button", { name: "Later" });
+    later.focus();
+    fireEvent.click(later);
+    expect(order(slot).slice(0, 4)).toEqual(["Trends", "Revenue by week", "Orders in 7d", "Refunds"]);
+    expect(pickedName(slot)).toBe('Card "Refunds"');
+    expect(document.activeElement).toBe(later);
+    press(slot, "Earlier");
+    expect(bar(slot)).toBeNull(); // as it was: nothing to save
+    press(slot, "Earlier");
+    fireEvent.change(within(popover(slot)).getByLabelText("Width"), { target: { value: "half" } });
+    press(slot, "Earlier"); // at the start of its row: a row of its own
+    expect(order(slot).slice(0, 4)).toEqual(["Trends", "Refunds", "Revenue by week", "Orders in 7d"]);
+    expect(bar(slot)!.textContent).toContain("3 changes");
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Undo" }));
+    expect(bar(slot)!.textContent).toContain("2 changes");
+    fireEvent.keyDown(spot(slot, 'Card "Refunds"'), { key: "z", metaKey: true });
+    fireEvent.keyDown(spot(slot, 'Card "Refunds"'), { key: "z", ctrlKey: true });
+    expect(bar(slot)).toBeNull();
+    expect(order(slot).slice(0, 4)).toEqual(["Trends", "Revenue by week", "Refunds", "Orders in 7d"]);
+  });
+
+  test("Remove takes the part out and goes to what held it; Discard asks once more; leaving and closing keep the changes", async () => {
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    press(slot, "Remove");
+    expect(slot.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(slot.queryByRole("button", { name: 'Card "Refunds"' })).toBeNull());
+    expect(document.activeElement).toBe(spot(slot, 'Section "Trends"'));
+    fireEvent.click(editButton(slot));
+    expect(bar(slot)).not.toBeNull();
+    slot.unmount();
+    const again = inTab(host);
+    await again.findByText("Revenue by week");
+    expect(again.queryByText("Refunds")).toBeNull();
+    fireEvent.click(within(bar(again)!).getByRole("button", { name: "Discard" }));
+    fireEvent.click(within(bar(again)!).getByRole("button", { name: "Discard 1 change?" }));
+    expect(bar(again)).toBeNull();
+    expect(again.getByText("Refunds")).toBeTruthy();
+  });
+
+  test("a request to the agent saves what was changed by hand first, and tells it to read the program", async () => {
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    press(slot, "Remove");
+    await request(slot, 'Card "Revenue by week"', "Show the last 8 weeks");
+    const [message] = sent();
+    expect(message!.text).toContain("version 2. The user changed it by hand: read the current program with dashboard_get first.");
+    expect(message!.text).not.toContain('Card("Refunds"');
+    expect((await read(host)).versions[0]).toMatchObject({ version: 2, byHand: true });
+  });
+
+  test("another version saved meanwhile: it says so, and saving puts theirs on top", async () => {
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    press(slot, "Remove");
+    await host.save({ id: host.id, patch: `queue = Section("The queue", [])` });
+    await slot.behavior.emitRealtime("dashboard-saved", { dashboardId: host.id, version: 2 });
+    await waitFor(() => expect(bar(slot)!.textContent).toContain("Version 2 was saved meanwhile"));
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bar(slot)).toBeNull());
+    expect((await read(host)).dashboard).toMatchObject({ version: 3, program: expect.stringContaining('Section("Queue"') });
+  });
+
+  test("a part made from data, and an old version, cannot be changed by hand", async () => {
+    const slot = await opened(await setup(PROGRAM.replace("cards = [", 'cards = @Each([1, 2], n, Card("Made " + n, [Stat(n, "number")]))\nunused = [').replace("unused = [Card(\"From a list\", [Stat(3, \"number\")])]", "")));
+    fireEvent.click(spot(slot, 'Card "Made 1"'));
+    expect(popover(slot).textContent).toContain("so it cannot be changed by hand");
+    expect(within(popover(slot)).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(editButton(slot).hasAttribute("disabled")).toBe(false);
   });
 });

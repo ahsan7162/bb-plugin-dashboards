@@ -1,6 +1,6 @@
 # Changing a dashboard: prompts, versions and Edit mode
 
-A dashboard is changed by asking for the change, the same way it was made: "add a chart by region", "make it dark green", "mark the third task Done". The agent sends only the statements that change, the plugin checks the whole result and saves it as a new version, and any open panel redraws. The newest 100 versions stay available to view and to restore. Edit mode lets you point at the part you mean instead of describing it: you click a chart or card, type what should change, and the plugin sends the agent a message that names the part and quotes the piece of the program it comes from. This page covers all three.
+A dashboard is changed by asking for the change, the same way it was made: "add a chart by region", "make it dark green", "mark the third task Done". The agent sends only the statements that change, the plugin checks the whole result and saves it as a new version, and any open panel redraws. The newest 100 versions stay available to view and to restore. Edit mode lets you point at the part you mean instead of describing it. You click a chart or card, then either change it yourself (its title, place and width, or taking it out), which needs no agent, or type what should change, and the plugin sends the agent a message that names the part and quotes the piece of the program it comes from. This page covers all of it.
 
 <!-- SCREENSHOT edit-mode-dark.png (the picture is ready at screenshots/edit-mode-dark.png): Edit mode on, dark mode: the revenue chart outlined and selected, and the popover with breadcrumbs (Section › Card › TimeSeries), a typed request, and Cancel and Send. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![Edit mode in dark mode: the revenue chart selected and the change popover with breadcrumbs and a typed request](screenshots/edit-mode-dark.png) and, if you want it, this caption on its own line: *Edit mode: the selected chart, where it sits, and the request to send.* -->
 
@@ -58,11 +58,26 @@ While Edit mode is on:
 
 - The dashboard stops responding to the pointer and keyboard (it is made inert), so a click selects a part instead of triggering it.
 - The pointer outlines the part under it. A click selects that part. With the keyboard, Tab moves through the parts in page order and Enter selects one.
-- A popover opens beside the selected part, staying inside the visible area of the panel. It shows the part's name (its kind and its title or label, such as `Card "Jobs by status"`), breadcrumbs of the parts it sits in, each clickable to select that part instead, a "What should change?" box (up to 2,000 characters), and Cancel, Add another and Send. Cmd or Ctrl with Enter sends too.
+- A popover opens beside the selected part, staying inside the visible area of the panel. It shows the part's name (its kind and its title or label, such as `Card "Jobs by status"`), breadcrumbs of the parts it sits in, each clickable to select that part instead, what you can change yourself (below), a "What should change?" box (up to 2,000 characters), and Close (Cancel once you typed something), Add another and Send. Cmd or Ctrl with Enter sends too.
 - "Add another" keeps the change and lets you pick the next part. The changes wait in a list at the top, where each can be taken out, and one Send puts them all in one message: one agent turn for up to 10 changes. Leaving Edit mode keeps them, and the Edit button shows how many wait. They are lost when the dashboard is closed.
 - Escape closes the popover; Escape again leaves Edit mode.
 
 What is selectable: sections, cards, the filter bar and each filter, KPI strips and tiles, charts, tables and the plugin's own components, and a Frame as a whole. Not selectable: the root, layout rows, a single Tab (its Tabs and the parts inside it are), single records inside a RecordList, a single series or column inside a chart or table, popovers, and anything inside a Frame.
+
+### Changing it yourself
+
+These changes need no agent and no thread, and they show at once:
+
+- **Title, Label, Text, Subtitle, Description**: the words written in the program for that part. Enter or leaving the field applies them.
+- **Earlier** and **Later** move the part among its neighbours: a section on the page, a number in its strip, a card in its row. A card at the end of its row goes into a row of its own, from there into the next row (up to 4 cards), and from the last row into the next section. The cards of a row it joins or leaves share the row evenly.
+- **Width** sets a card's share of its row. The other cards of the row take the rest, so the row stays full.
+- **Remove** takes the part out, with the row it was alone in and any data only it read. The last section cannot be removed.
+
+A bar at the bottom counts the changes that are not saved yet and offers Undo (also Cmd or Ctrl with Z in Edit mode), Discard and Save. Save makes one version of all of them, through the same save check as any save. The version list marks it "by hand". Until then only you see them: they stay when you leave Edit mode, view an old version or close the tab, and are lost when bb is closed or reloaded. If another version was saved meanwhile, the bar says so: saving yours puts it on top, and the other one stays in the version list.
+
+Everything else in the program stays as it was written, character for character. A part the program makes from data, chooses by a condition or uses in several places cannot be changed by hand: the popover says so, and you can ask the agent.
+
+Sending a request to the agent saves your changes by hand first, so the agent works on what you see. An agent cannot undo them by accident: a save that would change what you changed is refused until that thread has read the dashboard as it is now.
 
 ### What is sent
 

@@ -45,7 +45,7 @@ flowchart LR
 
 The server imports only `server/generated.ts`, `ast.ts`, `format.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (33): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (34): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `save_by_hand`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
@@ -68,7 +68,8 @@ RPC functions (33): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 | `ui/connections.tsx` | The Connections section. |
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |
 | `ui/colours.tsx` | The viewer's Colours control and its colour maths. |
-| `ui/edit.tsx` | Edit mode: finding parts, placing them in the program, and the change message. |
+| `ui/edit.tsx` | Edit mode: finding parts, placing them in the program, changing them by hand, and the change message. |
+| `ui/program.ts` | Changes by hand to the program's text (rename, move, width, remove), everything else kept as written. |
 
 ## Storage
 

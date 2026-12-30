@@ -101,6 +101,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `CREATE TABLE alerts (
       id INTEGER PRIMARY KEY, dashboard_id TEXT NOT NULL REFERENCES dashboards(id), label TEXT NOT NULL,
       side TEXT NOT NULL, bound REAL NOT NULL, shown TEXT NOT NULL, firing INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+    // Saved by the user from Edit mode, not by an agent: one that has not read it since must not undo it (server/tools.ts).
+    `ALTER TABLE versions ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0`,
   ]);
 
   const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;
@@ -108,7 +110,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
   const exact = db.prepare(`${select} WHERE a.id = ? AND v.number = ?`);
   const insertDashboard = db.prepare(`INSERT INTO dashboards (id, title, thread_id, environment_id, host_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const touchDashboard = db.prepare(`UPDATE dashboards SET title = ?, updated_at = ? WHERE id = ?`);
-  const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, sources, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
+  const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, sources, created_at, by_hand) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const titleOf = db.prepare(`SELECT title FROM dashboards WHERE id = ? AND deleted_at IS NULL`);
   const rename = db.prepare(`UPDATE dashboards SET title = ? WHERE id = ? AND deleted_at IS NULL`);
   const favour = db.prepare(`UPDATE dashboards SET favourite = ? WHERE id = ? AND deleted_at IS NULL`);
@@ -123,7 +125,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `DELETE FROM versions WHERE dashboard_id = ? AND number <= (SELECT number FROM versions WHERE dashboard_id = ? ORDER BY number DESC LIMIT 1 OFFSET ${KEEP_VERSIONS})`,
   );
   const versionsOf = db.prepare(
-    `SELECT number AS version, created_at AS createdAt FROM versions WHERE dashboard_id = ? AND EXISTS (SELECT 1 FROM dashboards a WHERE a.id = dashboard_id AND a.deleted_at IS NULL) ORDER BY number DESC`,
+    `SELECT number AS version, created_at AS createdAt, by_hand AS byHand FROM versions WHERE dashboard_id = ? AND EXISTS (SELECT 1 FROM dashboards a WHERE a.id = dashboard_id AND a.deleted_at IS NULL) ORDER BY number DESC`,
+  );
+  const byHandAfter = db.prepare(
+    `SELECT v.number AS version, v.program, p.program AS before FROM versions v JOIN versions p ON p.dashboard_id = v.dashboard_id AND p.number = v.number - 1 WHERE v.dashboard_id = ? AND v.by_hand = 1 AND v.number > ?`,
   );
   const deleteVersions = db.prepare(`DELETE FROM versions WHERE dashboard_id = ?`);
   const deleteDashboard = db.prepare(`DELETE FROM dashboards WHERE id = ?`);
@@ -197,10 +202,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     }
   };
 
-  type NewVersion = { id: string; title: string; program: string; theme: Theme | null; sources: Source[]; data?: Data; now: number };
+  type NewVersion = { id: string; title: string; program: string; theme: Theme | null; sources: Source[]; data?: Data; now: number; byHand?: boolean };
   const addVersion = (v: NewVersion): number => {
     const { n } = nextNumber.get(v.id) as { n: number };
-    insertVersion.run(v.id, n, v.program, v.theme === null ? null : JSON.stringify(v.theme), JSON.stringify(v.sources), v.now);
+    insertVersion.run(v.id, n, v.program, v.theme === null ? null : JSON.stringify(v.theme), JSON.stringify(v.sources), v.now, v.byHand ? 1 : 0);
     pruneVersions.run(v.id, v.id);
     pruneVersionData.run(v.id);
     touchDashboard.run(v.title, v.now, v.id);
@@ -269,9 +274,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     /** Every alert past its limit at the last look, with its dashboard; none of a dashboard that is no longer looked at. */
     firing: () => firing.all() as { id: string; title: string; label: string; side: "above" | "below"; shown: string }[],
     /** Every kept version's number and save time, newest first; empty when there is no such dashboard. */
-    versions(id: string): { version: number; createdAt: number }[] {
-      return versionsOf.all(id) as { version: number; createdAt: number }[];
+    versions(id: string): { version: number; createdAt: number; byHand?: true }[] {
+      return (versionsOf.all(id) as { version: number; createdAt: number; byHand: number }[]).map(({ byHand, ...v }) => (byHand ? { ...v, byHand: true } : v));
     },
+    /** The versions the user saved by hand after this one, each with the program it changed. */
+    byHand: (id: string, after: number) => byHandAfter.all(id, after) as { version: number; program: string; before: string }[],
     /** A new title, no new version; false when there is no such dashboard. */
     rename: (id: string, title: string) => rename.run(title, id).changes > 0,
     favourite: (id: string, on: boolean) => favour.run(on ? 1 : 0, id).changes > 0,

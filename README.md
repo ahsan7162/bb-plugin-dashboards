@@ -22,7 +22,7 @@ A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and
 2. **Save.** The agent loads the plugin's `dashboards` skill, gathers the data with the tools it has, and calls `dashboard_save`. The plugin checks the whole program; if anything is wrong, nothing is stored and the agent gets the list of problems to fix.
 3. **Card.** The reply shows a card with the dashboard's title and "Open in side panel".
 4. **Side panel.** The dashboard opens in its own tab in the thread's side panel, drawn with OpenUI's renderer in bb's colours.
-5. **Change by asking.** Ask for a change, or use Edit mode to point at a part. The agent sends only the changed statements; the plugin checks and saves them as the next version, and the open panel redraws.
+5. **Change it yourself or by asking.** In Edit mode, rename, move, resize or remove a part with no model call. For anything else ask, or point at a part and say what should change. The agent sends only the changed statements; the plugin checks and saves them as the next version, and the open panel redraws.
 6. **Live data.** Declared sources reload on open, when a filter they read changes, on a timer and on Refresh, through the plugin's server, with no model call. Data only the agent can reach is refreshed by asking the agent, one turn per refresh.
 
 ```mermaid
@@ -78,9 +78,12 @@ Filters, tabs, search boxes, toggles and sliders set `$variables` that the rest 
 
 <img width="3200" height="2000" alt="07-interactive" src="https://github.com/user-attachments/assets/d72d5970-70ff-46b2-bac1-a8ea53685b1a" />
 
-### Edit mode: point at a part and ask for a change
+### Edit mode: change a part yourself, or ask for it
 
-Click Edit in the dashboard's header, then click a chart, card, filter or any other part (or Tab to it and press Enter). A popover shows what you picked, with breadcrumbs, and a box for what should change. Send delivers one message to the thread that names the dashboard, the version, the part and its piece of the program, and asks the agent to change only that. "Add another" collects changes to several parts, so one Send, and one agent turn, covers them all. See [docs/editing.md](docs/editing.md#edit-mode).
+Click Edit in the dashboard's header, then click a chart, card, filter or any other part (or Tab to it and press Enter). A popover shows what you picked, with breadcrumbs.
+
+- **Yourself, with no model call:** change its title, move it earlier or later, set a card's width, or remove it. The change shows at once, Undo takes it back, and Save makes one version of all your changes.
+- **By asking:** say what should change. Send delivers one message to the thread that names the dashboard, the version, the part and its piece of the program, and asks the agent to change only that. "Add another" collects changes to several parts, so one Send, and one agent turn, covers them all. See [docs/editing.md](docs/editing.md#edit-mode).
 
 <img width="3200" height="2000" alt="08-edit" src="https://github.com/user-attachments/assets/7f380f95-ef38-4f5e-b53a-38a08dd2d832" />
 

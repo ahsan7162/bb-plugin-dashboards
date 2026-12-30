@@ -201,7 +201,7 @@ describe.each(builds)("%s", (_, load) => {
     expect(Object.keys((save.inputSchema as { properties: object }).properties).sort()).toEqual(Object.keys(saveInput.shape).sort());
     expect(harness.registrations.rpcMethods.sort()).toEqual([
       "alert_add", "alert_remove", "alerts_firing", "background_set", "card", "connection_add", "connection_check", "connection_confirm", "connection_edit", "connection_remove", "connection_secret", "connections_list",
-      "delete", "delete_forever", "discover", "discover_import", "duplicate", "favourite", "files_unwatch", "files_watch", "home", "list", "read", "rename", "restore", "script_approve", "script_secret", "script_withdraw", "scripts", "source_last", "source_run", "undelete", "watching",
+      "delete", "delete_forever", "discover", "discover_import", "duplicate", "favourite", "files_unwatch", "files_watch", "home", "list", "read", "rename", "restore", "save_by_hand", "script_approve", "script_secret", "script_withdraw", "scripts", "source_last", "source_run", "undelete", "watching",
     ]);
     expect(harness.registrations.cli).toBeNull();
   });

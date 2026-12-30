@@ -100,6 +100,8 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Edit mode
 
+- By hand you can change words, place, width and presence, not data, colours or chart types: ask the agent for those. A part made from data, chosen by a condition or used in several places can only be changed by asking.
+- Changes by hand that are not saved are lost when bb is closed or reloaded.
 - Two identical parts side by side map to the first of them.
 - Only the latest version can be edited, with at most 10 changes in one message. Changes not sent yet are lost when the dashboard closes.
 - Not selectable: layout rows, a single series or column inside a chart or table, popovers, and anything inside a Frame (the Frame as a whole is selectable).

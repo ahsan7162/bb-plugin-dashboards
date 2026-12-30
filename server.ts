@@ -30,7 +30,7 @@ import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source } from "./server/sources";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
-import { idSchema, newId, registerTools, restoreVersion, titleSchema } from "./server/tools";
+import { MAX_PROGRAM, idSchema, newId, registerTools, restoreVersion, saveByHand, titleSchema } from "./server/tools";
 import { createWatches } from "./server/watch";
 import { ALERTS_CHANGED, BACKGROUND_MINUTES, DASHBOARD_SAVED, MAX_ALERTS, TRASH_DAYS, UNATTENDED } from "./shared";
 
@@ -127,7 +127,7 @@ export const rpcContract = defineRpcContract({
   /** The latest version, or the given one (null when there is no such dashboard or version), and every kept version, newest first. */
   read: {
     input: z.object({ id: idSchema, version: z.number().int().positive().optional() }).strict(),
-    output: z.object({ dashboard: dashboardSchema.nullable(), versions: z.array(z.object({ version: z.number(), createdAt: z.number() })) }),
+    output: z.object({ dashboard: dashboardSchema.nullable(), versions: z.array(z.object({ version: z.number(), createdAt: z.number(), byHand: z.literal(true).optional() })) }),
   },
   /** What the card in a reply shows; a null title when there is no such dashboard, or it was deleted. A thread can hold many cards, so not the program. */
   card: {
@@ -181,6 +181,11 @@ export const rpcContract = defineRpcContract({
   /** Saves an old version's program, theme and sources as a new latest version, through the save check. It approves nothing. */
   restore: {
     input: z.object({ id: idSchema, version: z.number().int().positive() }).strict(),
+    output: z.union([z.object({ ok: z.literal(true), version: z.number() }), failure]),
+  },
+  /** Saves what the user changed in Edit mode as a new version, through the save check; refused when another version was saved since `base`. */
+  save_by_hand: {
+    input: z.object({ id: idSchema, base: z.number().int().positive(), program: z.string().min(1).max(MAX_PROGRAM) }).strict(),
     output: z.union([z.object({ ok: z.literal(true), version: z.number() }), failure]),
   },
   /** Runs one declared source of one dashboard version for its origin thread; failures are values. */
@@ -423,6 +428,7 @@ export function createPlugin(options: PluginOptions = {}) {
       // Only one that was deleted before: what is still in use goes through delete, which can be undone.
       delete_forever: ({ id }) => (store.trashed().some((d) => d.id === id) && store.delete(id) ? succeeded : gone),
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
+      save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
       files_watch: ({ id, version, view }) => watches.watch(id, version, view),
       files_unwatch: async ({ id, view }) => (await watches.unwatch(id, view), { ok: true as const }),

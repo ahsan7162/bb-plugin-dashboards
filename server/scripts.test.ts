@@ -357,6 +357,7 @@ describe("only the user's side may call the plugin: another plugin is refused on
     alert_add: (w) => ({ id: w.id, label: "Jobs", side: "above", bound: 5 }),
     alert_remove: (w) => ({ id: w.id, alert: 1 }),
     alerts_firing: () => null,
+    save_by_hand: (w) => ({ id: w.id, base: 1, program: "root = Dashboard([])" }),
     files_watch: (w) => ({ id: w.id, version: 1, view: "other-view" }),
     files_unwatch: (w) => ({ id: w.id, view: "other-view" }),
     scripts: (w) => ({ id: w.id }),

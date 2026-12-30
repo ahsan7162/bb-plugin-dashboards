@@ -7,7 +7,8 @@
 // script sources' approval, secrets and "Runs a script" badge (ui/scripts.tsx). A script source runs
 // only while the user's approval matches it; until then the rest of the dashboard works without it.
 // The viewer's own colours (ui/colours.tsx) go over bb's mapping and the dashboard's saved theme.
-// Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version and send a change request.
+// Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version, change it by hand or send a change
+// request. What was changed by hand shows at once and is saved as one version when the viewer says so.
 import { Download, GitCompareArrows, Maximize2, Pencil, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
@@ -71,7 +72,10 @@ const BB_THEME: NonNullable<ThemeProviderProps["lightTheme"]> = {
 };
 
 type Values = Record<string, unknown>;
-type Version = { version: number; createdAt: number };
+type Version = { version: number; createdAt: number; byHand?: true };
+/** Changes made by hand and not saved yet, each as the whole program it gave, and the version they began from. */
+type Hand = { base: number; programs: string[] };
+const unsaved = new Map<string, Hand>(); // by dashboard: closing its tab loses none
 
 /** Remembered values stay in this browser's localStorage, one entry per dashboard, at most this many characters. */
 const REMEMBER_CAP = 20_000;
@@ -79,6 +83,7 @@ export const rememberedKey = (pluginId: string, id: string) => `${pluginId}:reme
 
 /** Forgets what this browser keeps for a deleted dashboard: its remembered values, the viewer's colours and its helper chat's id. */
 export function forgetDashboard(pluginId: string, id: string) {
+  unsaved.delete(id);
   try {
     localStorage.removeItem(rememberedKey(pluginId, id));
     localStorage.removeItem(coloursKey(pluginId, id));
@@ -179,6 +184,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const pinnedVersion = pinned?.version;
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]); // changes written in Edit mode and not sent yet
+  const [kept, setKept] = useState(() => unsaved.get(id) ?? null);
+  const [saving, setSaving] = useState(false);
+  const [handError, setHandError] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const [parts] = useState(createParts); // the dashboard's parts, for Edit mode; kept whether or not it is on
   const content = useRef<HTMLDivElement>(null);
@@ -231,7 +239,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     return () => cancelAnimationFrame(frame);
   }, [colorMode, paletteName, loaded]);
 
-  const program = dashboard?.program ?? null;
+  // On the latest version, what was changed by hand and is not in it yet.
+  const hand = pinned === null && kept !== null && kept.programs.at(-1) !== dashboard?.program ? kept : null;
+  const program = hand?.programs.at(-1) ?? dashboard?.program ?? null;
   // The streaming parser, not createParser: that one carries lang-core's opt-in usage report.
   const { declared, queries, root } = useMemo<{ declared: Values; queries: QueryInfo[]; root: unknown }>(() => {
     if (program === null) return { declared: {}, queries: [], root: null };
@@ -381,6 +391,34 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     setPinned(null);
     setNotice(`Version ${version} restored as version ${result.version}.`);
   };
+  const setHand = (next: Hand | null) => {
+    if (next === null) unsaved.delete(id);
+    else unsaved.set(id, next);
+    setKept(next);
+    setHandError(null);
+  };
+  const changeByHand = (next: string) => {
+    if (!saving) setHand({ base: hand?.base ?? dashboard.version, programs: [...(hand?.programs ?? []), next] });
+  };
+  const undoByHand = () => {
+    if (!saving && hand !== null) setHand(hand.programs.length > 1 ? { ...hand, programs: hand.programs.slice(0, -1) } : null);
+  };
+  /** Saves them as one version; resolves to the latest version, or to why it could not. */
+  const saveByHand = async (): Promise<number | string> => {
+    if (hand === null) return dashboard.version;
+    setSaving(true);
+    const result = await rpc.current.call("save_by_hand", { id, base: dashboard.version, program: program! }).catch(failed);
+    setSaving(false);
+    if (!result.ok) {
+      setHandError(result.error);
+      return result.error;
+    }
+    setHand(null);
+    setDashboard({ ...dashboard, program: program!, version: result.version });
+    setVersions((all) => (all.some((v) => v.version === result.version) ? all : [{ version: result.version, createdAt: Date.now(), byHand: true }, ...all]));
+    void load();
+    return result.version;
+  };
   const saveSecret = async (name: string, value: string | null) => {
     const result = await rpc.current.call("script_secret", { id, name, value }).catch(failed);
     setNotice(result.ok ? null : result.error);
@@ -449,7 +487,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const exportPage = async () => {
     const box = content.current?.parentElement?.parentElement; // the theme's box: it holds the dashboard's colour variables
     if (!box) return;
-    const html = snapshotHtml(box, dashboard.title, `Version ${dashboard.version} as it looked on ${when(Date.now())}. A static copy: filters, refresh and links to the agent do not work here.`);
+    const html = snapshotHtml(box, dashboard.title, `Version ${dashboard.version}${hand ? ", with changes not saved yet," : ""} as it looked on ${when(Date.now())}. A static copy: filters, refresh and links to the agent do not work here.`);
     const outcome = await experimental_saveFile({ fileName: fileName(dashboard.title, dashboard.version), blob: new Blob([html], { type: "text/html" }) }).catch(() => "failed");
     if (outcome === "started") setNotice("Saved a static copy of this version as a web page."); // on failure bb shows its own message
   };
@@ -504,7 +542,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
             className={`${CONTROL} gap-1 aria-pressed:bg-accent`} // pressed changes the fill only, never the box
             aria-pressed={editing}
             disabled={pinned !== null}
-            title={pinned !== null ? "Old versions are read-only: go back to the latest to request a change" : "Pick a part of the dashboard and say what should change"}
+            title={pinned !== null ? "Old versions are read-only: go back to the latest to request a change" : "Pick a part of the dashboard to change it yourself, or to say what should change"}
             onClick={() => edit(!editing)}
           >
             <Pencil size={12} aria-hidden="true" />
@@ -546,10 +584,14 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               setEditing(false);
             }}
           >
-            <option value="latest">Latest: version {newest}</option>
+            <option value="latest">
+              Latest: version {newest}
+              {versions[0]?.byHand && ", by hand"}
+            </option>
             {versions.slice(1).map((v) => (
               <option key={v.version} value={v.version}>
                 Version {v.version}, {when(v.createdAt)}
+                {v.byHand && ", by hand"}
               </option>
             ))}
           </select>
@@ -574,7 +616,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       {notice && <p className="pb-2 text-xs text-muted-foreground" role="status">{notice}</p>}
       {/* Always there, so screen readers announce the change when Edit mode starts. */}
       <p className={editing ? "pb-2 text-xs text-foreground" : "sr-only"} aria-live="polite">
-        {editing ? "Edit mode: click a part of the dashboard, or Tab to it and press Enter, then say what should change. Escape leaves." : ""}
+        {editing ? "Edit mode: click a part of the dashboard, or Tab to it and press Enter, then change it or say what should change. Escape leaves." : ""}
       </p>
       {scriptsError && (
         <p className="pb-2 text-xs text-destructive" role="status">
@@ -627,7 +669,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                  <AnswersContext.Provider value={answers}>
                   <Renderer
                     key={pinned ? `version-${pinned.version}` : "latest"} // a new version keeps the live state; switching starts fresh
-                    response={dashboard.program}
+                    response={program!}
                     library={editable} // the same library, its renderers wrapped to report their parts (ui/edit.tsx)
                     initialState={fit(remembered.current, declared)}
                     onStateUpdate={remember}
@@ -642,7 +684,10 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               <EditLayer
                 parts={parts}
                 content={content}
-                dashboard={dashboard}
+                dashboard={{ ...dashboard, program: program!, byHand: hand !== null || versions[0]?.byHand === true }}
+                change={changeByHand}
+                undo={undoByHand}
+                save={saveByHand}
                 drafts={drafts}
                 setDrafts={setDrafts}
                 send={(text) => toAgentChat(text, "ask", "change")}
@@ -656,8 +701,38 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       ) : (
         <Skeleton />
       )}
+      {hand && <HandBar count={hand.programs.length} newer={!saving && hand.base !== dashboard.version ? dashboard.version : null} saving={saving} error={handError} onUndo={undoByHand} onDiscard={() => setHand(null)} onSave={() => void saveByHand()} />}
     </div>
     </ThemeProvider>
+  );
+}
+
+/** Changes made by hand and not saved yet: it stays at the bottom of what shows, in and out of Edit mode. */
+function HandBar({ count, newer, saving, error, onUndo, onDiscard, onSave }: { count: number; newer: number | null; saving: boolean; error: string | null; onUndo: () => void; onDiscard: () => void; onSave: () => void }) {
+  const [sure, setSure] = useState(false); // Discard asks once more: it cannot be undone
+  const button = "rounded-md border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-50";
+  const changes = count === 1 ? "1 change" : `${count} changes`;
+  return (
+    <div role="region" aria-label="Changes by hand" data-bbd-hand="" className="sticky bottom-2 mx-auto mt-3 flex w-fit max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg" style={{ zIndex: 36 }}>
+      <span role="status">
+        {changes} by hand, not saved yet.
+        {newer !== null && ` Version ${newer} was saved meanwhile: saving yours puts it on top, and that one stays in the version list.`}
+      </span>
+      <button type="button" className={button} disabled={saving} onClick={onUndo}>
+        Undo
+      </button>
+      <button type="button" className={button} disabled={saving} onBlur={() => setSure(false)} onClick={() => (sure ? onDiscard() : setSure(true))}>
+        {sure ? `Discard ${changes}?` : "Discard"}
+      </button>
+      <button type="button" className={`${button} font-medium`} disabled={saving} onClick={onSave}>
+        {saving ? "Saving…" : "Save"}
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
