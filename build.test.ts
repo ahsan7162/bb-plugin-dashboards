@@ -57,3 +57,7 @@ test("host bundle: only the watcher, with no network call and no React", () => {
   expect(host).toContain("experimental_watch");
   expect(JSON.parse(read("host.meta.json"))).toMatchObject({ sdkVersion: expect.any(String) });
 });
+
+test("the store page fits what bb's store takes", () => {
+  expect(readFileSync(new URL("./PLUGIN_OVERVIEW.md", import.meta.url), "utf8").length).toBeLessThan(4_000);
+});
