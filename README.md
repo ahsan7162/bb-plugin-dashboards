@@ -13,7 +13,7 @@ A [bb](https://getbb.app) plugin. The agent builds the dashboard; the plugin che
 
 It is written in [OpenUI Lang](https://www.openui.com) with OpenUI's dashboard component library, 104 components in all.
 
-<img width="3200" height="2000" alt="01-hero" src="https://github.com/user-attachments/assets/a0c3ed77-96ec-4802-a546-b3f118b5f078" />
+<img width="3200" height="2000" alt="Nine dashboards in very different styles, all made with this plugin" src="./screenshots/any-style.webp" />
 
 ## What it does
 
@@ -53,7 +53,7 @@ flowchart LR
 
 The agent's reply holds a small `bb-dashboard` block with the dashboard's id, which bb draws as a card. "Open in side panel" opens the dashboard in its own tab beside the thread. The header shows the title, how the dashboard refreshes, and the controls: Edit, Refresh, Colours, What changed, Export, Full page and the version list. Full page opens the same dashboard full width in bb's main area, on the Dashboards page, where a layout made for a wide screen has room. If bb cannot open the side panel where the card is, the card points to the Dashboards page. See [docs/getting-started.md](docs/getting-started.md).
 
-<img width="3200" height="2000" alt="02-card" src="https://github.com/user-attachments/assets/165489b8-be99-4215-9389-da5217a93088" />
+<img width="3200" height="2000" alt="A prompt in a thread, and the blueprint dashboard the agent made from it, open beside the chat" src="./screenshots/ask-and-open.webp" />
 
 ### Changing a dashboard by prompt, and versions
 
@@ -78,7 +78,7 @@ All but the last refresh by themselves, every 10 seconds at the shortest, and pa
 
 The bell in the header keeps a dashboard fresh **while it is closed** (every 5 or 15 minutes, or every hour) and **tells you when a number passes a limit** you set, with one notification per crossing. No model call either way. Its first numbers also show on its card in the reply and on bb's home page. See [docs/data-sources.md](docs/data-sources.md), [docs/connections.md](docs/connections.md) and [docs/scripts.md](docs/scripts.md).
 
-<img width="3200" height="2000" alt="04-live" src="https://github.com/user-attachments/assets/45fe0099-8bef-48a2-88cd-e8bfac365bee" />
+<img width="3200" height="2000" alt="Two dashboards that read local files and refresh by themselves" src="./screenshots/live-data.webp" />
 <img width="3200" height="2000" alt="05-connections" src="https://github.com/user-attachments/assets/6b6e7d21-75bd-493b-bc85-221459465ad8" />
 
 <img width="3200" height="2000" alt="06-scripts" src="https://github.com/user-attachments/assets/6a9c9dc7-07e8-41f4-8516-ab33ca57a616" />
@@ -96,19 +96,19 @@ Click Edit in the dashboard's header, then click a chart, card, filter or any ot
 - **Yourself, with no model call:** change its title, move it earlier or later, set a card's width, or remove it. The change shows at once, Undo takes it back, and Save makes one version of all your changes.
 - **By asking:** say what should change. Send delivers one message to the thread that names the dashboard, the version, the part and its piece of the program, and asks the agent to change only that. "Add another" collects changes to several parts, so one Send, and one agent turn, covers them all. See [docs/editing.md](docs/editing.md#edit-mode).
 
-<img width="3200" height="2000" alt="08-edit" src="https://github.com/user-attachments/assets/7f380f95-ef38-4f5e-b53a-38a08dd2d832" />
+<img width="3200" height="2000" alt="Edit mode: a picked part with its title, width, move and remove controls" src="./screenshots/edit-by-hand.webp" />
 
 ### Colours and themes
 
 A dashboard follows bb's theme in light and dark mode. Charts start from bb's main colour; when that colour is a neutral grey, as in bb's stock theme, they start from bb's blue accent, then its other accent colours, then OpenUI's palette. The agent can give a dashboard its own theme (colours, radius, spacing and one of three generic fonts), saved as a new version. On top of both, the Colours button lets whoever is looking pick an accent, chart colours (from the accent, or one of two colour-blind-friendly palettes) and a light or dark look for that dashboard. Those choices stay in your browser, cost no model call and make no version. See [docs/themes-and-colours.md](docs/themes-and-colours.md).
 
-<img width="3200" height="2000" alt="09-colours" src="https://github.com/user-attachments/assets/96c98bd6-9d47-4e11-84a4-621b5ac8ec4e" />
+<img width="3200" height="2000" alt="Three dashboards with their own layout, type and colours" src="./screenshots/work-in-it.webp" />
 
 ### The Dashboards page
 
 A page in bb's navigation shows every dashboard as it looks. Search and sort them, keep the ones you use most on top, rename or duplicate them, and undo a delete for 30 days. Its Looks section has eleven samples in very different styles, from a newspaper front page to a trading screen: open one, keep it, or have an agent make yours like it. Ready prompts get you started too. The page's Connections section manages the plugin's MCP connections. See [docs/getting-started.md](docs/getting-started.md#reopening-a-dashboard).
 
-<img width="3200" height="2000" alt="10-page" src="https://github.com/user-attachments/assets/944e59dc-4c95-4321-84ab-623f6e814724" />
+<img width="3200" height="2000" alt="The Dashboards page: every dashboard shown as it looks" src="./screenshots/dashboards-page.webp" />
 
 ### Working alongside inline-reply UI plugins
 

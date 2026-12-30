@@ -2692,6 +2692,7 @@
 /* The header's Colours popover (ui/colours.tsx). Panel chrome, outside the dashboard's tokens, so it
    uses bb's own variables. It drops in like the Drawer; a swatch lifts on hover; the chosen one is ringed. */
 .bbd-pop {
+  font-family: var(--font-sans); /* the plugin's own popovers, over a dashboard that may have another font */
   animation: bbd-drawer-in var(--bbd-enter) var(--bbd-ease-out) both;
 }
 .bbd-swatch {

@@ -91,10 +91,12 @@
       "code-and-reviews"
     ],
     "screenshots": [
-      "./screenshots/dashboard.png",
-      "./screenshots/card-in-reply.png",
-      "./screenshots/live-data.png",
-      "./screenshots/edit-mode.png"
+      "./screenshots/any-style.webp",
+      "./screenshots/ask-and-open.webp",
+      "./screenshots/dashboards-page.webp",
+      "./screenshots/work-in-it.webp",
+      "./screenshots/live-data.webp",
+      "./screenshots/edit-by-hand.webp"
     ]
   }
 }
