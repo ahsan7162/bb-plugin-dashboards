@@ -289,10 +289,10 @@ export function ScriptNotices(props: { view: ScriptsView; onReview: (name: strin
   );
 }
 
-/** "Runs a script": the dashboard's approved scripts, each to read again, give secrets and withdraw. */
+/** "Runs a script", in bb's warning colours on bb's background, whatever look the header wears: the dashboard's approved scripts, each to read again, give secrets and withdraw. */
 export function ScriptBadge(props: { approved: Approved[]; onRead: (source: string) => void; onWithdraw: (source: string) => void; saveSecret: (name: string, value: string | null) => Promise<void> }) {
   return (
-    <Pop name="Approved scripts" className="w-96 max-w-[88vw] space-y-3 p-4" button={{ className: "bbd-ui-btn bbd-ui-lined border-[var(--warning-text)]! text-[var(--warning-text)]!", children: <><FileTerminal aria-hidden="true" />Runs a script</> }}>
+    <Pop name="Approved scripts" className="w-96 max-w-[88vw] space-y-3 p-4" button={{ className: "bbd-ui-btn bbd-ui-lined mr-1 border-[var(--warning-text)]! bg-[color-mix(in_srgb,var(--warning-text)_12%,var(--background))]! text-[var(--warning-text)]!", children: <><FileTerminal aria-hidden="true" />Runs a script</> }}>
       <ul aria-label="Approved scripts" className="space-y-3">
         {props.approved.map((a) => (
           <li key={a.source} className="space-y-1.5">

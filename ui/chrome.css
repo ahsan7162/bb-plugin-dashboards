@@ -583,6 +583,8 @@ textarea.bbd-ui-field {
   transition: border-color var(--bbd-ui-fast), translate var(--bbd-ui-normal) var(--bbd-ui-ease), scale var(--bbd-ui-fast) var(--bbd-ui-ease);
 }
 button.bbd-ui-card {
+  display: flex; /* or a button centres what is in it when it is taller */
+  flex-direction: column;
   cursor: pointer;
 }
 button.bbd-ui-card:hover {

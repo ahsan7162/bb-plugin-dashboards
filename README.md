@@ -96,7 +96,7 @@ Click Edit in the dashboard's header, then click a chart, card, filter or any ot
 - **Yourself, with no model call:** drag its edges to any size, change the font, size, weight, alignment and colour of its text (there, or everywhere like it), change its title, move it earlier or later, or remove it. The change shows at once, Undo takes it back, and Save makes one version of all your changes.
 - **By asking:** say what should change. Send delivers one message to the thread that names the dashboard, the version, the part and its piece of the program, and asks the agent to change only that. "Add another" collects changes to several parts, so one Send, and one agent turn, covers them all. See [docs/editing.md](docs/editing.md#edit-mode).
 
-<img width="3200" height="2000" alt="Edit mode: a picked part with its title, width, move and remove controls" src="./screenshots/edit-by-hand.webp" />
+<img width="3200" height="2000" alt="Edit mode: a picked part with its title, order, width and text controls, and a box to ask an agent" src="./screenshots/edit-by-hand.webp" />
 
 ### Colours and themes
 
