@@ -7,7 +7,7 @@
 // unavailable() says why.
 // childProcess.spawn is called through the module object so tests can watch every spawn.
 import childProcess from "node:child_process";
-import { existsSync } from "node:fs";
+import fs from "node:fs";
 
 /** The fixed service name of this plugin's entries. */
 export const SERVICE = "bb-dashboards";
@@ -17,11 +17,12 @@ const MAX_SECURITY_LINE = 4000;
 /** Service and account names: spliced into `security -i`'s command line and PowerShell's script, so nothing that needs quoting. */
 const NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const TIMEOUT_MS = 15_000;
+const PROBE_RETRY_MS = 30_000;
 
 export type SecretStore = {
   /** What the store is called on this system, for messages. */
   label: string;
-  /** null when this machine's secure store works, otherwise why not. Checked once. */
+  /** null when this machine's secure store works, otherwise why not. A failed check is retried on demand. */
   unavailable(): Promise<string | null>;
   set(account: string, value: string): Promise<void>;
   /** The secret, or null when there is no such entry. */
@@ -69,7 +70,7 @@ const NOT_FOUND = 44; // security's exit code for no such item; the PowerShell s
 function macos(service: string): Backend {
   return {
     label: "the macOS Keychain",
-    probe: async () => (existsSync(SECURITY) ? null : "macOS's security tool is missing."),
+    probe: async () => (fs.existsSync(SECURITY) ? null : "macOS's security tool is missing."),
     // `security -i` reads commands on stdin, so the value never reaches an argument list.
     set: async (account, encoded) => {
       const line = `add-generic-password -U -s ${service} -a ${account} -w ${encoded}\n`;
@@ -132,7 +133,18 @@ export function createSecretStore({ service = SERVICE, platform = process.platfo
   if (!NAME.test(service)) throw new Error("A secure-store service name may hold only letters, digits, _ . and -.");
   const backend = platform === "darwin" ? macos(service) : platform === "win32" ? windows(service) : platform === "linux" ? linux(service) : null;
   let checked: Promise<string | null> | undefined;
-  const unavailable = () => (checked ??= backend ? backend.probe() : Promise.resolve(`This plugin knows no secure store on ${platform}.`));
+  let retryAt = Infinity;
+  const unavailable = () => {
+    if (backend === null) return Promise.resolve(`This plugin knows no secure store on ${platform}.`);
+    if (checked === undefined || Date.now() >= retryAt) {
+      retryAt = Infinity; // share the in-flight check and keep a success
+      checked = backend.probe().then((why) => {
+        if (why !== null) retryAt = Date.now() + PROBE_RETRY_MS;
+        return why;
+      });
+    }
+    return checked;
+  };
   const ready = async (account: string) => {
     if (!NAME.test(account)) throw new Error("A secret's account name may hold only letters, digits, _ . and -.");
     const why = await unavailable();
