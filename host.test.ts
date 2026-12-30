@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ExperimentalHostWatchListener } from "@get-bb/plugin-sdk";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import hostEntry, { commonFolder } from "./host";
+import { deferred } from "./test/host";
 import { WATCH_LEASE_MS } from "./server/watch-contract";
 
 afterEach(() => vi.useRealTimers());
@@ -70,5 +71,48 @@ test("inputs are checked: a well-formed key, absolute paths, at most 12 files", 
   await expect(harness.experimental_call("watch", { key: "../x", root: ROOT, files: [`${ROOT}/a.json`] })).rejects.toThrow();
   await expect(harness.experimental_call("watch", { key: KEY, root: "relative", files: [`${ROOT}/a.json`] })).rejects.toThrow();
   await expect(harness.experimental_call("watch", { key: KEY, root: ROOT, files: Array.from({ length: 13 }, (_, i) => `${ROOT}/${i}.json`) })).rejects.toThrow();
+  await harness.experimental_dispose();
+});
+
+test.each(["old first", "new first", "unwatch", "late error"])("a superseded watch cannot outlive its view (%s)", async (order) => {
+  vi.useFakeTimers();
+  const old = deferred<void>();
+  const started = deferred<void>();
+  const listeners: ExperimentalHostWatchListener[] = [];
+  const dispose = [vi.fn(async () => {}), vi.fn(async () => {})];
+  const harness = experimental_createHostEntryHarness(hostEntry, {
+    experimental_watch: async (_, listener) => {
+      const index = listeners.push(listener) - 1;
+      if (index === 0) {
+        started.resolve();
+        await old.promise;
+      }
+      return { dispose: dispose[index]! };
+    },
+  });
+  const watch = () => harness.experimental_call("watch", { key: KEY, root: ROOT, files: [`${ROOT}/a.json`] });
+  const first = watch();
+  await started.promise;
+  const next = order === "unwatch" ? harness.experimental_call("unwatch", { key: KEY }) : watch();
+  if (order !== "old first") await next;
+  if (order === "late error") {
+    old.reject(new Error("watch failed"));
+    await expect(first).rejects.toThrow(/watch failed/);
+  } else {
+    old.resolve();
+    await first;
+    expect(dispose[0]).toHaveBeenCalledOnce();
+  }
+  await next;
+  await listeners[0]!({ kind: "rescan-required" });
+  expect(harness.experimental_getSignals()).toEqual([]);
+  if (order !== "unwatch") {
+    await listeners[1]!({ kind: "rescan-required" });
+    expect(harness.experimental_getSignals()).toHaveLength(1);
+    expect(dispose[1]).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(WATCH_LEASE_MS);
+    expect(dispose[1]).toHaveBeenCalledOnce();
+  }
+  expect(vi.getTimerCount()).toBe(0);
   await harness.experimental_dispose();
 });

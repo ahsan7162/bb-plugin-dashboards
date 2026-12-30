@@ -297,12 +297,14 @@ describe("agent source", () => {
 });
 
 describe("file watching", () => {
-  test.each(["late", "rejected", "renewed"])("trash during watch registration (%s)", async (outcome) => {
+  test.each(["late", "rejected", "renewed", "overlapping"])("trash during watch registration (%s)", async (outcome) => {
     const gate = deferred<{ ok: true }>();
     const started = deferred<void>();
     const calls: string[] = [];
+    const next = deferred<{ ok: true }>();
     const host = await startHost(load, {}, { callHostRpc: ({ method }) => {
       calls.push(method);
+      if (calls.length === 2 && outcome === "overlapping") return next.promise;
       if (calls.length > 1) return { ok: true };
       started.resolve();
       return gate.promise;
@@ -313,16 +315,22 @@ describe("file watching", () => {
     const registering = watch();
     await started.promise;
     await host.rpc("delete", { id });
-    if (outcome === "renewed") {
+    const restored = outcome === "renewed" || outcome === "overlapping";
+    let renewed;
+    if (restored) {
       await host.rpc("undelete", { id });
-      expect((await watch()).watching).toBe(2);
+      renewed = watch();
+      if (outcome === "overlapping") await vi.waitFor(() => expect(calls).toHaveLength(2));
+      else await renewed;
     }
     if (outcome === "rejected") gate.reject(new Error("timeout"));
     else gate.resolve({ ok: true });
     expect((await registering).ok).toBe(false);
-    expect(calls).toEqual(outcome === "renewed" ? ["watch", "watch", "watch"] : ["watch", "unwatch"]);
+    next.resolve({ ok: true });
+    if (restored) expect((await renewed).watching).toBe(2);
+    expect(calls).toEqual(restored ? ["watch", "watch", "watch"] : ["watch", "unwatch"]);
     await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:panel:environment` });
-    expect(host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data")).toHaveLength(outcome === "renewed" ? 1 : 0);
+    expect(host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data")).toHaveLength(restored ? 1 : 0);
   });
 
   test("trash cancels a trailing ping and restore respects the previous ping's floor", async () => {

@@ -497,6 +497,27 @@ test("trash revokes approval even while unwatch hangs, without evicting a fresh 
   expect(calls).toHaveLength(1);
 });
 
+test("approval rechecks the script after a save during the folder lookup", async () => {
+  const h = await host();
+  const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED)] });
+  const hash = (await h.rpc("scripts", { id })).sources[0].hash;
+  const gate = deferred<void>();
+  const started = deferred<void>();
+  h.harness.sdk.stub("system.config", (async () => {
+    started.resolve();
+    await gate.promise;
+    return { primaryHostId: "host-1" };
+  }) as never);
+  const approval = h.rpc("script_approve", { id, source: "jobs", hash });
+  await started.promise;
+  const saved = h.save({ id, sources: [script("echo 42")] });
+  await vi.waitFor(async () => expect((await h.rpc("read", { id })).dashboard.version).toBe(2));
+  gate.resolve();
+  await saved;
+  expect((await approval).ok).toBe(false);
+  expect((await h.rpc("scripts", { id })).approved).toEqual([]);
+});
+
 test.each(["restored", "kept"])("a pending approval and watch survive only a failed deletion (%s)", async (outcome) => {
   const secrets = memorySecrets();
   const watching = deferred<void>();
@@ -539,7 +560,7 @@ test.each(["restored", "kept"])("a pending approval and watch survive only a fai
 });
 
 describe("script secrets", () => {
-  test.each(["delete", "save"])("%s waits for a pending secret write before pruning", async (action) => {
+  test.each(["delete", "save", "redeclared"])("%s waits for a pending secret write before pruning", async (action) => {
     const secrets = memorySecrets();
     const h = await host({ secrets });
     const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_REGION"] })] });
@@ -554,11 +575,20 @@ describe("script secrets", () => {
     const write = h.rpc("script_secret", { id, name: "QUEUE_REGION", value: "invented" });
     await started.promise;
     const prune = action === "delete" ? h.rpc("delete", { id }) : h.save({ id, sources: [script(MARKED)] });
-    await new Promise((resolve) => setImmediate(resolve));
+    const version = async () => (await h.rpc("read", { id })).dashboard.version;
+    const redeclared = action === "redeclared";
+    let latest;
+    if (redeclared) {
+      await vi.waitFor(async () => expect(await version()).toBe(2));
+      latest = h.save({ id, sources: [script(MARKED, { secrets: ["QUEUE_REGION"] })] });
+      await vi.waitFor(async () => expect(await version()).toBe(3));
+    } else {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     gate.resolve();
-    await Promise.all([write, prune]);
-    expect(secrets.entries.size).toBe(0);
-    expect(h.db().prepare("SELECT * FROM script_secrets").all()).toEqual([]);
+    await Promise.all([write, prune, latest]);
+    expect(secrets.entries.size).toBe(redeclared ? 1 : 0);
+    expect(h.db().prepare("SELECT name FROM script_secrets").all()).toEqual(redeclared ? [{ name: "QUEUE_REGION" }] : []);
   });
 
   test("a failed prune leaves the queue usable, and a write during the next delete cannot outlive it", async () => {
