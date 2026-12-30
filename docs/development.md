@@ -18,6 +18,7 @@ bb plugin dev         # rebuild and reload on every save
 | --- | --- | --- |
 | `setup` | `npm ci && npm rebuild better-sqlite3 --ignore-scripts=false` | Install exactly the locked dependencies, then build the one native module the tests need. |
 | `generate` | `node scripts/generate.ts` | Write `server/generated.ts` and `skills/dashboards/SKILL.md`. |
+| `vendor` | `node scripts/vendor.ts` | Write `vendor/dashboard-library.mjs`, the dashboard library with this plugin's patches. |
 | `typecheck` | `tsc --noEmit` | Type-check everything except `spikes/`. |
 | `build` | `bb plugin build` | Write the bundles to `dist/`. |
 | `test` | `bb plugin build && vitest run` | Build first (some tests check the built bundles), then run every test. |
@@ -47,6 +48,14 @@ The same package can draw any icon by name and colour code in any language. Dash
 - `stubs/react-syntax-highlighter/` shows code without colours.
 - Their paths in `package.json` start with `../../../` because npm reads them from the folder of the package that asks. With `./stubs/…` the link points nowhere, and the build goes back to the 4,000 files without an error.
 - `build.test.ts` checks how many files the build writes.
+
+## The patched dashboard library
+
+`vendor/dashboard-library.mjs` is OpenUI's dashboard library as published, in one file, with three small patches. The published one rebuilds every card on each refresh, which resets a table's sort, page and focus, and checks a whole column for dates again for every cell, which freezes a table of thousands of rows.
+
+- `npm run vendor` (`scripts/vendor.ts`) writes it from the installed package. Each patch is listed there with its reason, and a patch that no longer fits stops the script.
+- `scripts/vendor.test.ts` fails while the file is not what the script writes. Run `npm run vendor` after upgrading `@openuidev/dashboard-library`.
+- Import it from `vendor/`, never from the package: a second copy has its own React contexts, and its parts would not see the first one's. `build.test.ts` checks that the bundle holds one copy.
 
 ## Tests
 

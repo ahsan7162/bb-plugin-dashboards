@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { pack, partition, stratify, type HierarchyNode } from "d3-hierarchy";
 import { arc, area, curveBasis, curveBumpX, line, stack, stackOffsetWiggle, stackOrderInsideOut } from "d3-shape";
 import { defineComponent } from "@openuidev/react-lang";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { format, formatValue, list, text } from "./bound";
 import { Glyph, icon } from "./icons";

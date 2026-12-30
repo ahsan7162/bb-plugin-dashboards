@@ -2,7 +2,7 @@
 // coloured with the library's tokens, each with a text alternative for screen readers.
 import type { ReactNode } from "react";
 import { defineComponent } from "@openuidev/react-lang";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { DAY, day, format, formatValue, goodWhen, list, text } from "./bound";
 

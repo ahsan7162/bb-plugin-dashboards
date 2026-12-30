@@ -4,7 +4,7 @@
 // the CSS styles it as .bbu-<name>. vars become CSS variables for data-driven styling (a bar's width).
 import type { CSSProperties, KeyboardEvent } from "react";
 import { defineComponent, reactive } from "@openuidev/react-lang";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { format, formatValue, list, text, useBound } from "./bound";
 

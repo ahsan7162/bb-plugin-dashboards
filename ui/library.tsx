@@ -4,7 +4,7 @@
 // which holds Cards only. scripts/generate.ts builds the save check's schema and the guide from it.
 // The Dashboard root keeps its schema and gains the live-data Bridge (ui/live.tsx), so every program
 // carries it inside the Renderer.
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../vendor/dashboard-library.mjs";
 import { useEffect, useState } from "react";
 import type { ComponentRenderProps } from "@openuidev/react-lang";
 import { Bridge } from "./live";
@@ -30,7 +30,7 @@ const SECTION = ["Section.rows", "Tab.rows", "Collapsible.rows", "Pane.items"]; 
 
 const Dashboard = dashboard.components.Dashboard!;
 function DashboardWithBridge(props: ComponentRenderProps) {
-  // Settled: entrances are over, so content the library remounts on a refresh does not play them again.
+  // Settled: entrances are over, so what mounts later (another tab, a changed part) does not play them.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), SETTLE_MS);

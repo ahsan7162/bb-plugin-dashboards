@@ -2,7 +2,7 @@
 // say only what is built.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../vendor/dashboard-library.mjs";
 import { EXAMPLES, GUIDE, LIVE_EXAMPLE, SCHEMA, SCRIPT_EXAMPLE, SIGNATURES, SKILL_NAME, THEME_TOKENS, TOPICS } from "../server/generated";
 import { MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS } from "../server/sources";
 import { library } from "../ui/library";

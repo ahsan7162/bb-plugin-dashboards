@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLibrary, type Library } from "@openuidev/react-lang";
-import { ThemeProvider, componentGroups, examples, promptOptions } from "@openuidev/dashboard-library";
+import { ThemeProvider, componentGroups, examples, promptOptions } from "../vendor/dashboard-library.mjs";
 // With their extension: `npm run generate` runs this file in plain Node, which needs one.
 import { CARD_LOOKS, FONTS, PRESET_NAMES } from "../shared.ts";
 import { GROUPS as ITEM_GROUPS, groupsOf, shortList } from "../server/unions.ts";

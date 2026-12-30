@@ -14,6 +14,8 @@ test("app bundle", () => {
   expect(app + read("app.css")).not.toMatch(/data:font/); // bundled typefaces load in chunks of their own, only when a dashboard names one
   expect(JSON.parse(read("app.meta.json")).runtimeSlots).toEqual(expect.arrayContaining(["react", "reactDom"]));
   expect(app).not.toMatch(/notifications\/initialized|modelcontextprotocol/);
+  // One copy of the dashboard library, the patched one (vendor/): a second one's contexts would not reach the first's cards.
+  expect(app.match(/Try fetching the data again/g)).toHaveLength(1);
 });
 
 test("app chunks: only what a dashboard can load, not a file per icon or code language", () => {

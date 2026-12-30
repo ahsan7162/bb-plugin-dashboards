@@ -7,7 +7,7 @@ import { act, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
-import { ThemeProvider } from "@openuidev/dashboard-library";
+import { ThemeProvider } from "../../vendor/dashboard-library.mjs";
 import { EXAMPLES } from "../../server/generated";
 import { library } from "../library";
 import { LiveContext } from "../live";

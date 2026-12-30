@@ -64,6 +64,28 @@ describe("a Query in the panel", () => {
     expect(runs(slot)).toHaveLength(2);
   });
 
+  test("a refresh keeps the table the user is reading: its sort, its page and the focus", async () => {
+    const rows = (add: number) => JSON.stringify({ rows: Array.from({ length: 40 }, (_, i) => ({ id: `R-${i}`, total: ((i * 7) % 40) + add })) });
+    const { save, rpc, files } = await setup({ [ORDERS]: rows(0) });
+    const table = `root = Dashboard([main])
+orders = Query("orders", {}, {rows: []}, 60)
+main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, "primary"), Column("Total", orders.rows.total, "number", "number")])])])])`;
+    const { id } = await save({ title: "Orders", program: table, sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("R-0");
+    fireEvent.click(slot.getByRole("button", { name: "Total" })); // highest first
+    const next = slot.getByRole("button", { name: "Next page" });
+    next.focus();
+    fireEvent.click(next);
+    const shown = () => ({ sort: slot.getByRole("columnheader", { name: /Total/ }).getAttribute("aria-sort"), first: slot.container.querySelector("tbody tr td:last-child")!.textContent });
+    expect(shown()).toEqual({ sort: "descending", first: "29" });
+
+    files[ORDERS] = rows(100);
+    await advance(60_000);
+    await waitFor(() => expect(shown()).toEqual({ sort: "descending", first: "129" }));
+    expect(next.isConnected && document.activeElement === next).toBe(true);
+  });
+
   test("while the tab is hidden it fetches nothing and keeps the data; shown again, it refreshes once", async () => {
     const { save, rpc, files } = await setup();
     const { id } = await save({ title: "Orders", program: program(", 30"), sources: FILE });

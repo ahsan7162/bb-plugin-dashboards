@@ -110,6 +110,7 @@ ui/                     browser modules and their tests
 ui/components/          the plugin's own components and styles.css
 scripts/generate.ts     writes server/generated.ts and the skill
 skills/dashboards/      SKILL.md, generated
+vendor/                 OpenUI's dashboard library with this plugin's patches, written by scripts/vendor.ts (see development.md)
 stubs/                  stand-ins for katex, lucide-react's icon map and react-syntax-highlighter (see development.md)
 test/                   the fake bb host, test setup and an invented MCP server
 spikes/                 early experiments, kept for reference; not part of the build or the tests

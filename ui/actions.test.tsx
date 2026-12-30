@@ -9,7 +9,7 @@ import { DashboardsPage } from "./gallery";
 import { DashboardTab } from "./panel";
 
 vi.mock("./library", async () => {
-  const { library } = await import("@openuidev/dashboard-library");
+  const { library } = await import("../vendor/dashboard-library.mjs");
   const { defineComponent, useTriggerAction } = await import("@openuidev/react-lang");
   const { z } = await import("zod");
   const Fire = defineComponent({

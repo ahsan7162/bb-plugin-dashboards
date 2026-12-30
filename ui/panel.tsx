@@ -23,7 +23,7 @@ import {
   type JsonValue,
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
-import { ThemeProvider, type ThemeProviderProps } from "@openuidev/dashboard-library";
+import { ThemeProvider, type ThemeProviderProps } from "../vendor/dashboard-library.mjs";
 import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";

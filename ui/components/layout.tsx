@@ -3,7 +3,7 @@
 // library's own markup (and every selector on .openui-dashboard-cell > .openui-dashboard-card) is untouched.
 import type { CSSProperties } from "react";
 import { defineComponent, type ComponentRenderProps } from "@openuidev/react-lang";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { CARD_LOOKS } from "../../shared";
 import { list, text } from "./bound";

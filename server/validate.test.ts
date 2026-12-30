@@ -10,7 +10,7 @@
 // An unclosed bracket or string does set meta.incomplete, and that refuses the save.
 import { describe, expect, it } from "vitest";
 import { tokenize } from "@openuidev/lang-core";
-import { examples } from "@openuidev/dashboard-library";
+import { examples } from "../vendor/dashboard-library.mjs";
 import { EXAMPLES, LIVE_EXAMPLE, SCRIPT_EXAMPLE } from "./generated";
 import { MIN_REFRESH_SECONDS, SCRIPT_MIN_REFRESH_SECONDS, sourceSchema } from "./sources";
 import { T, validateProgram } from "./validate";

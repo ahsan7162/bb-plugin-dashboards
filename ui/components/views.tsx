@@ -2,7 +2,7 @@
 // holds what a Card holds, so either keeps the library's layout rules inside it; Collapsible holds what a Section holds.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { defineComponent, reactive } from "@openuidev/react-lang";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 import { z } from "zod/v4";
 import { isSet, list, reducedMotion, text, useBound } from "./bound";
 

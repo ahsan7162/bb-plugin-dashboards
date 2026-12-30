@@ -2396,8 +2396,8 @@
   animation-delay: calc(min(var(--bbd-delay, 0), 8) * var(--bbd-stagger));
 }
 
-/* Settled (ui/library.tsx): 1.5 s after a dashboard opens, entrances stop, because the library remounts every
-   card's content whenever a query reloads. Hover's wave replay, Tabs, Drawer and the cards' own entrance stay. */
+/* Settled (ui/library.tsx): 1.5 s after a dashboard opens, entrances stop, so another tab or a changed part shows
+   at once. Hover's wave replay, Tabs, Drawer and the cards' own entrance stay. */
 .bbd-root {
   display: contents;
 }

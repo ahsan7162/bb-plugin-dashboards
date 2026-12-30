@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { isReactiveAssign, useStateField, type StateField } from "@openuidev/react-lang";
 import { z } from "zod/v4";
-import { library as dashboard } from "@openuidev/dashboard-library";
+import { library as dashboard } from "../../vendor/dashboard-library.mjs";
 
 /**
  * A `$binding` prop's state, the way the library's filters do it (spikes/openui-lib/src/pickList.tsx):
@@ -111,8 +111,8 @@ export function change(current: unknown, previous: unknown, good: unknown): { te
 /** Milliseconds after a dashboard opens when its entrance is over. */
 export const SETTLE_MS = 1500;
 /**
- * True once a dashboard has settled. The library remounts every card's content when any query reloads
- * (its StateFrame wraps it while refreshing), so entrance effects check this instead of their own mount.
+ * True once a dashboard has settled: what mounts after that (another tab, a new version's part) shows at
+ * once, so entrance effects check this instead of their own mount.
  */
 export const Settled = createContext(false);
 
@@ -122,7 +122,7 @@ export const Settled = createContext(false);
  */
 export function useCountUp(target: number | null): number | null {
   const settled = useContext(Settled);
-  // Mounted into a settled dashboard with a value already there: a refresh or tab remount, not a first look.
+  // Mounted into a settled dashboard with a value already there: a tab shown again, not a first look.
   const animates = typeof requestAnimationFrame === "function" && !reducedMotion() && !(settled && target !== null);
   const [shown, setShown] = useState(animates && target !== null ? 0 : target);
   const counted = useRef(!animates && target !== null);

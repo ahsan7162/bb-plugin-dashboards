@@ -24,6 +24,7 @@
   "scripts": {
     "setup": "npm ci && npm rebuild better-sqlite3 --ignore-scripts=false",
     "generate": "node scripts/generate.ts",
+    "vendor": "node scripts/vendor.ts",
     "fonts": "node scripts/fonts.ts",
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build",
