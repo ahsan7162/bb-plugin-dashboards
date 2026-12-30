@@ -3,17 +3,18 @@
 // kept answer (source_last, which never runs one), so a wall of them starts no script and calls no server; one
 // that has none shows as loading. Drawn only while it is on screen or near it, one after another as the browser
 // has time, so the page is there at once however many there are.
-import { Component, memo, startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, memo, startTransition, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { experimental_usePluginId } from "@get-bb/plugin-sdk/app";
 import { Renderer } from "@openuidev/react-lang";
 import { LayoutDashboard } from "lucide-react";
+import { partFonts, partNames } from "../parts";
 import type { Dashboard } from "../server";
 import type { RunInput } from "../server/run";
 import { ThemeProvider } from "../vendor/dashboard-library.mjs";
 import { AnswersContext, waitingQueries } from "./answers";
 import { coloursKey, loadChoices } from "./colours";
-import { useDashboardCss } from "./css";
-import { editable } from "./edit";
+import { useDashboardCss, usePartsCss } from "./css";
+import { NamesContext, editable } from "./edit";
 import { useFonts } from "./fonts";
 import { library } from "./library";
 import { LiveContext, type Live, type SourceState } from "./live";
@@ -138,16 +139,20 @@ export const Drawing = memo(function Drawing({ dashboard, lastKnown, still }: { 
       ),
     [id, version, sources, lastKnown],
   );
-  useFonts(theme?.font, theme?.display?.font);
+  useFonts(theme?.font, theme?.display?.font, ...partFonts(theme?.parts));
   useDashboardCss(id, theme?.css);
+  const scope = useId();
+  usePartsCss(scope, theme?.parts);
   return (
     <ThemeProvider {...wears.provider}>
       <div ref={root} {...wears.box} className={`${still ? "bbd-still" : ""} ${wears.box.className ?? ""}`}>
         <div className="relative" data-bbd-look={wears.look}>
-          <div data-bbd-css={theme?.css ? id : undefined} style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined}>
+          <div data-bbd-css={theme?.css ? id : undefined} data-bbd-parts={scope} style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined}>
             <LiveContext.Provider value={live}>
               <AnswersContext.Provider value={answers}>
-                <Renderer response={program} library={sources.length > 0 ? editable : library /* only the first leaves out what has no answer */} toolProvider={tools} queryLoader={<></> /* no spinner: nothing is being asked for */} />
+               <NamesContext.Provider value={partNames(theme?.parts)}>
+                <Renderer response={program} library={sources.length > 0 || theme?.parts ? editable : library /* only the first leaves out what has no answer, and marks the parts that have a size or text style */} toolProvider={tools} queryLoader={<></> /* no spinner: nothing is being asked for */} />
+               </NamesContext.Provider>
               </AnswersContext.Provider>
             </LiveContext.Provider>
           </div>

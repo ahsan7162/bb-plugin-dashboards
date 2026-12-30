@@ -143,7 +143,9 @@ const reads = (s: Statement, program: Program) => {
 };
 
 /** A part of the dashboard in its program: the statement it is, or the nth of `of` calls of its kind in one. */
-export type Target = { type: string; statement: string; nth: { n: number; of: number } | null };
+export type Target = { type: string; statement: string; nth: { n: number; of: number } | null; route?: Route };
+/** The way to a part from the part whose statement it is in: by turns a place among a call's arguments and, in a list, a place among so many. */
+export type Route = { from: string; steps: ({ argument: number } | { at: number; of: number })[] };
 type Found = { call: Group; item: Item; list: Group; index: number; inside: Group | null };
 
 /** The list a value stands in, and the call that list belongs to; null when it stands nowhere, or in several places. */
@@ -172,8 +174,20 @@ function find(program: Program, target: Target): Group | null {
   const statement = program.statements.get(target.statement);
   if (!statement) return null;
   if (target.nth === null) return isCall(only(statement.value), target.type) ? only(statement.value) : null;
+  const there = target.route && follow(program, target.route);
+  if (there && isCall(there, target.type)) return there;
   const calls = [...groupsIn(statement.value)].filter((g) => isCall(g, target.type));
   return calls.length === target.nth.of ? calls[target.nth.n - 1]! : null; // fewer or more: made in a loop, or one of several branches
+}
+/** Null once a step is not written as what it gave: made in a loop, chosen by a condition. */
+function follow(program: Program, { from, steps }: Route): Group | null {
+  let group = callOf(program, { parts: [from] });
+  for (const step of steps) {
+    if (group === null || ("argument" in step ? group.open !== "(" || group.name.trim().startsWith("@") : !isList(group) || group.items.length !== step.of)) return null;
+    const item: Item | undefined = group.items["argument" in step ? step.argument : step.at];
+    group = item === undefined ? null : callOf(program, item);
+  }
+  return group;
 }
 function locate(program: Program, target: Target): Found | null {
   const call = find(program, target);
@@ -362,6 +376,40 @@ export const move = (source: string, target: Target, by: -1 | 1) =>
     insert(into, by === 1 ? 0 : into.items.length, row);
     return true;
   });
+
+/** True when the item means the same wherever it is written: it uses no name that only a loop around it knows. */
+function stands(program: Program, item: Item): boolean {
+  const own = new Set([...groupsIn(item)].flatMap((g) => (g.name.trim() === "@Each" && g.items[1] ? [write(g.items[1]).slice(1, -1)] : []))); // its own loops' names
+  const tokens = tokenize(write(item));
+  return tokens.every((t, i) => {
+    const field = tokens[i - 1]?.t === 19 || (tokens[i + 1]?.t === 8 && (tokens[i - 1]?.t === 5 || tokens[i - 1]?.t === 7)); // as in reads
+    return t.t !== 16 || field || own.has(String(t.v)) || program.statements.has(String(t.v));
+  });
+}
+/**
+ * Gives each part a statement of its own where it has none, its name in the place it was written: what is kept for the
+ * part (parts.ts) then finds it wherever it is moved, and an agent's patch can name it. Null when one has no one place.
+ */
+export function nameAll(source: string, targets: Target[]): { program: string; names: string[] } | null {
+  const program = read(source);
+  const places = targets.map((t) => (t.nth === null ? null : locate(program, t)));
+  if (places.some((place, i) => targets[i]!.nth !== null && (place === null || !stands(program, place.item)))) return null;
+  const taken = new Set(tokenize(source).map((t) => String(t.v)));
+  let added = "";
+  const names = targets.map((t, i) => {
+    const place = places[i];
+    if (!place) return t.statement;
+    const word = t.type[0]!.toLowerCase() + t.type.slice(1);
+    let n = 1;
+    while (taken.has(`${word}${n}`)) n++;
+    const name = `${word}${n}`;
+    taken.add(name);
+    added += `${source.endsWith("\n") && added === "" ? "" : "\n"}${name} = ${write(place.item)}`;
+    place.item.parts = [name];
+    return name;
+  });
+  return { program: print(program) + added, names };
+}
 
 /** Takes it out, with the row or strip it was alone in, and what only it used. */
 export const remove = (source: string, target: Target) =>

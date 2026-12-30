@@ -16,8 +16,9 @@ import type { ScriptSource, Scripts } from "./scripts";
 import { ARGS, KINDS, MAX_AGENT_BYTES, MAX_SOURCES, SCRIPT_MIN_REFRESH_SECONDS, SOURCES_HELP, patchSources, runSource, sourcePatchSchema, sourceSchema, type Source } from "./sources";
 import type { Dashboard, Origin, Store } from "./store";
 import { LOOKS } from "../looks";
-import { themeSchema } from "./theme";
-import { validateProgram } from "./validate";
+import { namesIn, settle, withParts, type PartStyles } from "../parts";
+import { themeSchema, type Theme } from "./theme";
+import { rootOf, validateProgram } from "./validate";
 
 export const MAX_PROGRAM = 100_000;
 export const titleSchema = z.string().trim().min(1).max(120);
@@ -215,8 +216,10 @@ function describeSources(a: Dashboard, stored: Record<string, number>, scripts: 
   return `Sources:\n${a.sources.map((s) => `- ${line(s)}`).join("\n")}`;
 }
 
+/** Said when a dashboard has them: css alone would not change what the user set. */
+const PARTS_NOTE = "theme.parts are sizes and text styles the user set by hand: they stay when a save leaves parts out, and go over css. Change one only when asked, by giving the whole theme with its parts; parts: {} clears them.\n";
 const describe = (a: Dashboard, stored: Record<string, number>, scripts: ScriptState) =>
-  `Dashboard ${a.id}: "${a.title}", version ${a.version}.\nTheme: ${a.theme ? JSON.stringify(a.theme) : "none (follows bb's theme)"}\n${describeSources(a, stored, scripts)}\n\n\`\`\`openui-lang\n${a.program}\n\`\`\``;
+  `Dashboard ${a.id}: "${a.title}", version ${a.version}.\nTheme: ${a.theme ? JSON.stringify(a.theme) : "none (follows bb's theme)"}\n${a.theme?.parts ? PARTS_NOTE : ""}${describeSources(a, stored, scripts)}\n\n\`\`\`openui-lang\n${a.program}\n\`\`\``;
 
 const isScript = (s: Source): s is ScriptSource => s.kind === "script";
 /** Never approve: said after every save that declares a script source. */
@@ -323,6 +326,22 @@ export async function restoreVersion(
   return { ok: true, version: restored };
 }
 
+/**
+ * The theme an agent's save leaves. theme.parts are the user's own sizes and text styles: they stay, those that still
+ * fit the program, unless the save gives parts of its own.
+ */
+function themeAfter(current: Dashboard | null, given: Theme | null | undefined, program: string): Theme | null {
+  const theme = given === undefined ? (current?.theme ?? null) : given;
+  if (given?.parts !== undefined || !current?.theme?.parts) return withParts(theme, theme?.parts);
+  return withParts(theme, settle(current.theme.parts, { program: current.program, root: rootOf(current.program) }, { program, root: rootOf(program) }));
+}
+/** A part no statement names would never show. */
+const partProblems = (parts: PartStyles, program: string) => {
+  const names = namesIn(program);
+  const gone = Object.keys(parts).filter((key) => !key.startsWith(".") && !names.has(key.split(".")[0]!));
+  return gone.length > 0 ? [`theme.parts styles ${gone.join(", ")}, but the program has no such statement.`] : [];
+};
+
 /** The statements that differ between two programs, by name. */
 function changedStatements(before: string, after: string): string[] {
   const texts = (program: string) => new Map(split(tokenize(program)).map((s) => [s.id, program.slice(s.start, s.end)]));
@@ -338,14 +357,14 @@ export async function saveByHand(
   bb: Pick<BbPluginApi, "realtime" | "log">,
   store: Store,
   scripts: Pick<Scripts, "keepApprovals" | "prune">,
-  { id, base, program }: { id: string; base: number; program: string },
+  { id, base, program, parts }: { id: string; base: number; program: string; parts?: PartStyles },
 ): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
   const current = store.get(id);
   if (current === null) return { ok: false, error: "There is no such dashboard." };
   if (current.version !== base) return { ok: false, error: `Version ${current.version} was saved while you were changing version ${base}.` };
   const problems = saveProblems(program, current.sources, {}, null);
   if (problems.length > 0) return { ok: false, error: `This cannot be saved: ${problems.join(" ")}` };
-  const version = store.addVersion({ id, title: current.title, program, theme: current.theme, sources: current.sources, now: Date.now(), byHand: true });
+  const version = store.addVersion({ id, title: current.title, program, theme: parts === undefined ? current.theme : withParts(current.theme, parts), sources: current.sources, now: Date.now(), byHand: true });
   await afterSave(bb, scripts, id, version, current.sources, false);
   return { ok: true, version };
 }
@@ -436,10 +455,11 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const sources = patched?.sources ?? input.sources ?? current?.sources ?? [];
       const declared = input.sources !== undefined || patched !== null; // sources given now: their connections are checked
       const problems = saveProblems(program, sources, input.data ?? {}, declared ? connections : null);
+      problems.push(...partProblems(input.theme?.parts ?? {}, program));
       if (problems.length > 0) return fail(problems);
 
       const title = input.title ?? current!.title;
-      const theme = input.theme === undefined ? (current?.theme ?? null) : input.theme;
+      const theme = themeAfter(current, input.theme, program);
       const id = current?.id ?? newId();
       const origin = current?.origin ?? (await originOf(bb.sdk, ctx.threadId));
       const version = current

@@ -25,16 +25,17 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider } from "../vendor/dashboard-library.mjs";
+import { partFonts, partNames, settle, withParts, type PartStyles } from "../parts";
 import { DASHBOARD_DATA, DASHBOARD_SAVED, UNATTENDED, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
 import { CONTROL, ICON_CONTROL, ColourControl, coloursKey, loadChoices, saveChoices, type Choices } from "./colours";
-import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
+import { EditLayer, NamesContext, PartsContext, createParts, editable, same, type Draft } from "./edit";
 import { chartFilter } from "./chartfilter";
 import { UpdatedAt, updatedAgo } from "./components/live";
 import { fileName, snapshotHtml } from "./export";
-import { useDashboardCss } from "./css";
+import { useDashboardCss, usePartsCss } from "./css";
 import { useFonts } from "./fonts";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type SourceInfo } from "./live";
@@ -54,8 +55,9 @@ const WATCH_RENEW_MS = 4 * 60_000;
 
 type Values = Record<string, unknown>;
 type Version = { version: number; createdAt: number; byHand?: true };
-/** Changes made by hand and not saved yet, each as the whole program it gave, and the version they began from. */
-type Hand = { base: number; programs: string[] };
+/** Changes made by hand and not saved yet, each as the whole program and the sizes and text styles it gave, and the version they began from. */
+type Hand = { base: number; steps: { program: string; parts: PartStyles; tag?: string }[] };
+const NO_PARTS: PartStyles = {};
 const unsaved = new Map<string, Hand>(); // by dashboard: closing its tab loses none
 
 /** Remembered values stay in this browser's localStorage, one entry per dashboard, at most this many characters. */
@@ -207,8 +209,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
 
   // On the latest version, what was changed by hand and is not in it yet.
-  const hand = pinned === null && kept !== null && kept.programs.at(-1) !== dashboard?.program ? kept : null;
-  const program = hand?.programs.at(-1) ?? dashboard?.program ?? null;
+  const saved = dashboard?.theme?.parts ?? NO_PARTS;
+  const last = kept?.steps.at(-1);
+  const hand = pinned === null && last !== undefined && (last.program !== dashboard?.program || !same(last.parts, saved)) ? kept : null;
+  const program = (hand && last ? last.program : dashboard?.program) ?? null;
+  const styles = hand && last ? last.parts : saved; // the sizes and text styles of its parts (parts.ts)
   const { declared, queries, root } = useMemo(() => (program === null ? { declared: {} as Values, queries: [], root: null } : parsed(program)), [program]);
   const starts = useRef(declared);
   starts.current = declared;
@@ -291,8 +296,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     live.rerun(queries.filter((q) => was.has(q.source) !== now.has(q.source)).map((q) => q.id));
   }, [waitingKey, live, queries]);
 
-  useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font); // a bundled typeface loads the first time a dashboard names it
+  useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font, ...partFonts(styles)); // a bundled typeface loads the first time a dashboard names it
   useDashboardCss(id, dashboard?.theme?.css); // scoped to the content element below, never the header or bb's controls
+  const preview = usePartsCss(viewKey, styles);
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {
@@ -338,24 +344,27 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     setKept(next);
     setHandError(null);
   };
-  const changeByHand = (next: string) => {
-    if (!saving) setHand({ base: hand?.base ?? dashboard.version, programs: [...(hand?.programs ?? []), next] });
+  const changeByHand = (next: string, parts?: PartStyles, tag?: string) => {
+    if (saving) return;
+    const steps = hand?.steps ?? [];
+    const step = { program: next, parts: parts ?? settle(styles, { program: program!, root }, { program: next, root: parsed(next).root }) ?? NO_PARTS, tag };
+    setHand({ base: hand?.base ?? dashboard.version, steps: [...(tag !== undefined && steps.at(-1)?.tag === tag ? steps.slice(0, -1) : steps), step] });
   };
   const undoByHand = () => {
-    if (!saving && hand !== null) setHand(hand.programs.length > 1 ? { ...hand, programs: hand.programs.slice(0, -1) } : null);
+    if (!saving && hand !== null) setHand(hand.steps.length > 1 ? { ...hand, steps: hand.steps.slice(0, -1) } : null);
   };
   /** Saves them as one version; resolves to the latest version, or to why it could not. */
   const saveByHand = async (): Promise<number | string> => {
     if (hand === null) return dashboard.version;
     setSaving(true);
-    const result = await rpc.current.call("save_by_hand", { id, base: dashboard.version, program: program! }).catch(failed);
+    const result = await rpc.current.call("save_by_hand", { id, base: dashboard.version, program: program!, parts: styles }).catch(failed);
     setSaving(false);
     if (!result.ok) {
       setHandError(result.error);
       return result.error;
     }
     setHand(null);
-    setDashboard({ ...dashboard, program: program!, version: result.version });
+    setDashboard({ ...dashboard, program: program!, theme: withParts(dashboard.theme, styles), version: result.version });
     setVersions((all) => (all.some((v) => v.version === result.version) ? all : [{ version: result.version, createdAt: Date.now(), byHand: true }, ...all]));
     void load();
     return result.version;
@@ -598,9 +607,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               inert={editing}
               data-editing={editing ? "" : undefined}
               data-bbd-css={theme?.css ? id : undefined} // the scope of the dashboard's own CSS (ui/css.ts)
+              data-bbd-parts={viewKey} // and of its parts' sizes and text styles
               style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined} // nothing in it paints outside it
             >
               <PartsContext.Provider value={parts}>
+               <NamesContext.Provider value={partNames(styles)}>
                 <LiveContext.Provider value={liveValue}>
                  <AnswersContext.Provider value={answers}>
                   <Renderer
@@ -614,6 +625,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                   />
                  </AnswersContext.Provider>
                 </LiveContext.Provider>
+               </NamesContext.Provider>
               </PartsContext.Provider>
             </div>
             {editing && (
@@ -621,6 +633,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                 parts={parts}
                 content={content}
                 dashboard={{ ...dashboard, program: program!, byHand: hand !== null || versions[0]?.byHand === true }}
+                styles={styles}
+                preview={preview}
                 change={changeByHand}
                 undo={undoByHand}
                 save={saveByHand}
@@ -637,7 +651,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       ) : (
         <Skeleton />
       )}
-      {hand && <HandBar count={hand.programs.length} newer={!saving && hand.base !== dashboard.version ? dashboard.version : null} saving={saving} error={handError} onUndo={undoByHand} onDiscard={() => setHand(null)} onSave={() => void saveByHand()} />}
+      {hand && <HandBar count={hand.steps.length} newer={!saving && hand.base !== dashboard.version ? dashboard.version : null} saving={saving} error={handError} onUndo={undoByHand} onDiscard={() => setHand(null)} onSave={() => void saveByHand()} />}
     </div>
     </ThemeProvider>
   );
@@ -689,13 +703,14 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
   const names = (d: Dashboard) => d.sources.map((s) => s.name);
   const added = names(shown).filter((n) => !names(old).includes(n));
   const removed = names(old).filter((n) => !names(shown).includes(n));
-  const theme = JSON.stringify(old.theme) !== JSON.stringify(shown.theme);
+  const theme = !same(withParts(old.theme, undefined), withParts(shown.theme, undefined));
+  const styled = !same(old.theme?.parts ?? {}, shown.theme?.parts ?? {});
   return (
     <section aria-label={`What version ${shown.version} changed`} className={box}>
       <p className="font-medium">
         Version {shown.version} against version {before}
       </p>
-      {lines.length === 0 && !theme && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
+      {lines.length === 0 && !theme && !styled && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
       {(["added", "removed", "changed"] as const).map(
         (kind) =>
           words[kind].length > 0 && (
@@ -706,6 +721,7 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
           ),
       )}
       {theme && <p>The theme changed.</p>}
+      {styled && <p>Sizes or text styles of its parts changed.</p>}
       {added.length > 0 && <p>New sources: <span className="font-mono">{added.join(", ")}</span></p>}
       {removed.length > 0 && <p>Sources taken out: <span className="font-mono">{removed.join(", ")}</span></p>}
       {lines.length > 0 && (

@@ -2783,6 +2783,69 @@
 .bbd-spot:focus-visible {
   outline: none;
 }
+/* The grips of the picked part (ui/restyle.tsx): a bar on each edge that can move, a corner for both; the area around it takes the pointer too. */
+.bbd-grip {
+  position: absolute;
+  z-index: 998;
+  width: 24px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.bbd-grip::after {
+  content: "";
+  width: 7px;
+  height: 32px;
+  border: 2px solid var(--background);
+  border-radius: 999px;
+  background: var(--openui-dashboard-accent);
+  box-sizing: content-box;
+  box-shadow: 0 0 0 1px var(--openui-dashboard-accent);
+  transition: transform var(--bbd-quick) var(--bbd-ease-out);
+}
+.bbd-grip:hover::after,
+.bbd-grip:focus-visible::after {
+  transform: scale(1.25);
+}
+.bbd-grip:focus-visible {
+  outline: 2px solid var(--openui-dashboard-accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.bbd-grip[data-side="bottom"] {
+  width: 44px;
+  height: 24px;
+  cursor: ns-resize;
+}
+.bbd-grip[data-side="bottom"]::after {
+  width: 32px;
+  height: 7px;
+}
+.bbd-grip[data-side="corner"] {
+  width: 26px;
+  height: 26px;
+  cursor: nwse-resize;
+}
+.bbd-grip[data-side="corner"]::after {
+  width: 11px;
+  height: 11px;
+}
+.bbd-grip-size {
+  position: absolute;
+  z-index: 1001;
+  transform: translate(calc(-100% - 16px), calc(-100% - 12px));
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--foreground);
+  color: var(--background);
+  font: 600 12px/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
 /* Nothing inside a Frame takes the pointer while editing (the dashboard is inert as well). */
 [data-editing] iframe {
   pointer-events: none;

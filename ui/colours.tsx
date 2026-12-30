@@ -63,6 +63,10 @@ export function resolveColour(inside: Element, variable: string): Rgb | null {
   inside.append(probe);
   const computed = getComputedStyle(probe).color;
   probe.remove();
+  return rgbOf(computed);
+}
+/** A computed colour, in any notation, in sRGB; null when the browser cannot convert it. */
+export function rgbOf(computed: string): Rgb | null {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const pen = canvas.getContext("2d", { willReadFrequently: true });

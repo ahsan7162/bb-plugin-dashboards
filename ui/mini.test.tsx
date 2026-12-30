@@ -50,6 +50,20 @@ test("a tile holds the dashboard itself, out of reach of the keyboard and screen
   expect(mini.closest("li")!.querySelector(".bbd-tile-open")!.textContent).toBe("Corner shop sales");
 });
 
+test("the sizes and text styles set by hand show in it, without sources too", async () => {
+  const { save, show } = await setup();
+  const { id } = await save({ title: "Sized", program: `root = Dashboard([main])\nmain = Section("S", [Row([one])])\none = Card("One", [Stat(1, "number")])`, theme: { parts: { one: { width: 60 }, ".openui-dashboard-card-title": { size: 31 } } } });
+  expect(id).toBeTruthy();
+  const slot = show();
+  const card = (await slot.findByText("One")).closest(".openui-dashboard-card")!;
+  expect(card.getAttribute("data-bbd-part")).toBe("one");
+  const scope = card.closest("[data-bbd-parts]")!.getAttribute("data-bbd-parts")!;
+  const sheet = Array.from(document.querySelectorAll<HTMLElement>("style[data-bbd-parts-for]")).find((s) => s.dataset.bbdPartsFor === scope)!;
+  expect(sheet.textContent).toContain("font-size:31px");
+  slot.unmount();
+  expect(sheet.isConnected).toBe(false);
+});
+
 test("a source is never run for it: its last kept answer shows, and without one its parts stay grey", async () => {
   const { save, show, harness } = await setup();
   const { id } = await save({ title: "Live orders", program: LIVE, sources: [{ name: "orders", kind: "file", path: "orders.json" }] });

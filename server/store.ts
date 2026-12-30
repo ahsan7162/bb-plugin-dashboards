@@ -5,7 +5,8 @@
 // points (a number from another source over time) are kept per dashboard and series, the newest few.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { sourceSchema, type Source } from "./sources";
-import { storedTheme, type Theme } from "./theme";
+import { withParts } from "../parts";
+import { partsSchema, storedTheme, type Theme } from "./theme";
 
 export type Origin = { threadId: string | null; environmentId: string | null; hostId: string | null };
 export type Dashboard = {
@@ -40,6 +41,7 @@ type Row = {
   number: number;
   program: string;
   theme: string | null;
+  parts: string | null;
   sources: string;
 };
 
@@ -104,14 +106,16 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
       side TEXT NOT NULL, bound REAL NOT NULL, shown TEXT NOT NULL, firing INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
     // Saved by the user from Edit mode, not by an agent: one that has not read it since must not undo it (server/tools.ts).
     `ALTER TABLE versions ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0`,
+    // theme.parts, the sizes and text styles of its parts. Not in the theme's own column: 0.4.0 refuses a whole theme that has a key it does not know.
+    `ALTER TABLE versions ADD COLUMN parts TEXT`,
   ]);
 
-  const select = `SELECT a.*, v.number, v.program, v.theme, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;
+  const select = `SELECT a.*, v.number, v.program, v.theme, v.parts, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;
   const latest = db.prepare(`${select} WHERE a.id = ? ORDER BY v.number DESC LIMIT 1`);
   const exact = db.prepare(`${select} WHERE a.id = ? AND v.number = ?`);
   const insertDashboard = db.prepare(`INSERT INTO dashboards (id, title, thread_id, environment_id, host_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const touchDashboard = db.prepare(`UPDATE dashboards SET title = ?, updated_at = ? WHERE id = ?`);
-  const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, sources, created_at, by_hand) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const insertVersion = db.prepare(`INSERT INTO versions (dashboard_id, number, program, theme, parts, sources, created_at, by_hand) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
   const titleOf = db.prepare(`SELECT title FROM dashboards WHERE id = ? AND deleted_at IS NULL`);
   const rename = db.prepare(`UPDATE dashboards SET title = ? WHERE id = ? AND deleted_at IS NULL`);
   const favour = db.prepare(`UPDATE dashboards SET favourite = ? WHERE id = ? AND deleted_at IS NULL`);
@@ -185,7 +189,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     title: row.title,
     version: row.number,
     program: row.program,
-    theme: row.theme === null ? null : storedTheme(JSON.parse(row.theme)),
+    theme: withParts(row.theme === null ? null : storedTheme(JSON.parse(row.theme)), row.parts === null ? undefined : partsSchema.safeParse(JSON.parse(row.parts)).data),
     sources: (JSON.parse(row.sources) as unknown[]).flatMap((s) => sourceSchema.safeParse(s).data ?? []),
     origin: { threadId: row.thread_id, environmentId: row.environment_id, hostId: row.host_id },
     createdAt: row.created_at,
@@ -206,7 +210,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
   type NewVersion = { id: string; title: string; program: string; theme: Theme | null; sources: Source[]; data?: Data; now: number; byHand?: boolean };
   const addVersion = (v: NewVersion): number => {
     const { n } = nextNumber.get(v.id) as { n: number };
-    insertVersion.run(v.id, n, v.program, v.theme === null ? null : JSON.stringify(v.theme), JSON.stringify(v.sources), v.now, v.byHand ? 1 : 0);
+    const [theme, parts] = [withParts(v.theme, undefined), v.theme?.parts];
+    insertVersion.run(v.id, n, v.program, theme === null ? null : JSON.stringify(theme), parts === undefined ? null : JSON.stringify(parts), JSON.stringify(v.sources), v.now, v.byHand ? 1 : 0);
     pruneVersions.run(v.id, v.id);
     pruneVersionData.run(v.id);
     touchDashboard.run(v.title, v.now, v.id);

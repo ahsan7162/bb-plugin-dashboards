@@ -40,7 +40,9 @@ import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, t
 import { FILTERS } from "./chartfilter";
 import { useBound } from "./components/bound";
 import { library } from "./library";
-import { move, remove, rename, setWidth, textOf, widthsOf, type CardWidth, type Target } from "./program";
+import { SIZES, TYPE as TYPE_FIELDS, partNames, without, type PartStyle, type PartStyles } from "../parts";
+import { move, nameAll, remove, rename, setWidth, textOf, widthsOf, type CardWidth, type Route, type Target } from "./program";
+import { Grips, TextStyles, roomOf, textsIn, type Size } from "./restyle";
 
 type Props = Record<string, unknown>;
 type Part = { id: string; type: string; statementId?: string; props: Props; parent: string | null; depth: number; fragment: FragmentInstance | null; choice?: Choice };
@@ -73,6 +75,16 @@ export const PartsContext = createContext<Parts | null>(null);
 // Stable per part (memoized), so a parent's redraw does not redraw children the Renderer skipped.
 const ParentContext = createContext<{ id: string; depth: number } | null>(null);
 
+/** The statements theme.parts styles (partNames): the elements of their parts carry data-bbd-part, for its style sheet (parts.ts). */
+export const NamesContext = createContext("");
+const mark = (el: Element, name: string, on: boolean) => {
+  const names = new Set(el.getAttribute("data-bbd-part")?.split(" "));
+  names[on ? "add" : "delete"](name);
+  if (names.size > 0) el.setAttribute("data-bbd-part", [...names].join(" "));
+  else el.removeAttribute("data-bbd-part");
+};
+const marks = (name: string) => ({ observe: (el: Element) => mark(el, name, true), unobserve: (el: Element) => mark(el, name, false) }) as unknown as ResizeObserver;
+
 const NoAnswers = createContext<Answers | null>(null); // what every part but the root reads, so an answer redraws from the root alone
 
 function useChoice({ value }: Props): Choice | undefined {
@@ -95,8 +107,19 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     const waiting = ((props as Props)[WAITING_PROP] as Waiting | undefined) ?? null;
     const choice = useOwnChoice(props as Props);
     useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props, parent: parent?.id ?? null, depth, choice }));
+    const own = useRef<FragmentInstance>(null);
+    const names = useContext(NamesContext);
+    const name = p.statementId !== undefined && names.split(" ").includes(p.statementId) ? p.statementId : null;
+    useLayoutEffect(() => {
+      const fragment = own.current;
+      if (name === null || fragment === null) return;
+      const styled = marks(name); // also the elements it draws later
+      fragment.observeUsing(styled);
+      return () => fragment.unobserveUsing(styled);
+    }, [name]);
     const ref = useCallback(
       (fragment: FragmentInstance) => {
+        own.current = fragment;
         parts?.set(id, { fragment });
         return () => parts?.remove(id);
       },
@@ -194,7 +217,7 @@ function chainOf(parts: Parts, id: string): Part[] {
 type El = { typeName: string; statementId?: string; props: Props };
 
 /** Equal evaluated values; elements compare on what the Renderer draws from (type, statement, props). */
-function same(a: unknown, b: unknown, depth = 0): boolean {
+export function same(a: unknown, b: unknown, depth = 0): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || depth > 64 || Array.isArray(a) !== Array.isArray(b)) return false;
   if (isElement(a) || isElement(b)) return isElement(a) && isElement(b) && a.typeName === b.typeName && a.statementId === b.statementId && same(a.props, b.props, depth + 1);
@@ -253,20 +276,49 @@ export type Place = {
   position?: { n: number; of: number };
 };
 
+/** The elements from the root to a part, through those that draw nothing themselves; the parts alone when a step is not found. */
+function elementsTo(chain: Part[]): El[] {
+  const alone = chain.map((p) => ({ typeName: p.type, statementId: p.statementId, props: p.props }));
+  const path: El[] = alone.slice(0, 1);
+  for (const part of chain.slice(1)) {
+    const below = pathTo(path.at(-1)!, part);
+    if (below === null) return alone;
+    path.push(...below);
+  }
+  return path;
+}
+
+/** The way from the nearest element with a statement to the last one, by its place in each one's properties. */
+function routeOf(path: El[]): Route | undefined {
+  const start = path.map((el) => el.statementId !== undefined).lastIndexOf(true);
+  if (start === -1) return undefined;
+  const steps: Route["steps"] = [];
+  for (let i = start; i < path.length - 1; i++) {
+    const to = path[i + 1];
+    const walk = (value: unknown): Route["steps"] | null => {
+      if (value === to) return [];
+      if (!Array.isArray(value)) return null;
+      for (const [at, item] of value.entries()) {
+        const rest = walk(item);
+        if (rest) return [{ at, of: value.length }, ...rest];
+      }
+      return null;
+    };
+    const found = Object.entries(path[i]!.props).flatMap(([property, value]) => {
+      const rest = walk(value);
+      return rest ? [[{ argument: argumentOf(path[i]!.typeName, property) }, ...rest]] : [];
+    })[0];
+    if (found === undefined) return undefined;
+    steps.push(...found);
+  }
+  return { from: path[start]!.statementId!, steps };
+}
+
 /** Where part `id` is in `program` (the shown version's text). */
 export function placeOf(parts: Parts, id: string, program: string): Place {
   const chain = chainOf(parts, id);
   const target = chain.at(-1)!;
-  // The element path from the root, through elements that draw nothing themselves; the parts alone when a step is not found.
-  let path: El[] = [{ typeName: chain[0]!.type, statementId: chain[0]!.statementId, props: chain[0]!.props }];
-  for (const part of chain.slice(1)) {
-    const below = pathTo(path.at(-1)!, part);
-    if (below === null) {
-      path = chain.map((p) => ({ typeName: p.type, statementId: p.statementId, props: p.props }));
-      break;
-    }
-    path.push(...below);
-  }
+  const path = elementsTo(chain);
   const element = path.at(-1)!;
   const enclosing = [...path].reverse().find((el) => el.statementId) ?? null;
 
@@ -308,20 +360,47 @@ let schema: Schema | undefined;
 /** Where a property stands in a part's call. */
 const argumentOf = (type: string, property: string) => Object.keys((schema ??= library.toJSONSchema() as Schema).$defs?.[type]?.properties ?? {}).indexOf(property);
 
-/** What can be done to a part by hand, each as the program it would give; null when its program has no one place for it. */
-function byHand(parts: Parts, part: Part, program: string) {
+/** Where a part is written, and its words there; null when its program has no one place for it. */
+function targetOf(parts: Parts, part: Part, program: string) {
   const { statement, inline, position } = placeOf(parts, part.id, program);
   if (statement === null || (inline && !position)) return null;
-  const target: Target = { type: part.type, statement, nth: inline ? position! : null };
+  const target: Target = { type: part.type, statement, nth: inline ? position! : null, route: inline ? routeOf(elementsTo(chainOf(parts, part.id))) : undefined };
   const words = Object.entries(WORDS).flatMap(([property, name]) => {
     const at = argumentOf(part.type, property);
     const value = at === -1 ? null : textOf(program, target, at);
     return value === null ? [] : [{ name, at, value, drawn: part.props[property] }];
   });
   if (words.some((w) => w.value !== w.drawn)) return null; // another part than the one on screen, as when a condition chose it
+  return { target, words };
+}
+/** What can be done to a part by hand, each as the program it would give. */
+function byHand(parts: Parts, part: Part, program: string) {
+  const written = targetOf(parts, part, program);
+  if (written === null) return null;
+  const { target, words } = written;
   const [earlier, later, without] = [move(program, target, -1), move(program, target, 1), remove(program, target)];
   if (words.length === 0 && !earlier && !later && !without) return null;
   return { target, words, earlier, later, without, widths: widthsOf(program, target) };
+}
+
+const named = (parts: Parts, part: Part, program: string) => {
+  const written = targetOf(parts, part, program);
+  return written && nameAll(program, [written.target]);
+};
+
+/** Parts as big as what they say, or laid out by what holds them: their text has a size, they have none. */
+const UNSIZED = new Set(["Section", "FilterBar", "Kpi", "Text", "Badge", "LinkOut", "Icon", "Stat", "AskAgent", "RefreshButton", "Freshness", "SearchBox", "Slider", "Toggle", "DateFilter", "Drawer", "Pane", "Tab", "Collapsible", ...FILTERS]);
+/** How a part can be sized: where it stands, its row's cards (itself alone elsewhere), and the program that names it, or all of them. */
+function sizingOf(parts: Parts, part: Part, program: string) {
+  const [el, more] = UNSIZED.has(part.type) ? [] : nodesOf(part.fragment!);
+  const alone = el instanceof HTMLElement && more === undefined ? named(parts, part, program) : null;
+  if (alone === null) return null;
+  const room = roomOf(el as HTMLElement);
+  const beside = [...parts.map.values()].filter((p) => p.parent === part.parent && p.fragment !== null);
+  const row = room.cells.length === 0 ? [part] : room.cells.flatMap((cell) => beside.find((p) => nodesOf(p.fragment!).some((n) => n.parentElement === cell)) ?? []);
+  const targets = row.flatMap((p) => targetOf(parts, p, program)?.target ?? []);
+  const all = targets.length === Math.max(1, room.cells.length) ? nameAll(program, targets) : null; // a card made from data has no size of its own: none of the row takes a width
+  return { room, row, alone, all: room.wide ? all : null, written: targets.flatMap((t) => (t.nth === null ? [t.statement] : [])) };
 }
 
 /** One of a part's words, changed on Enter or when leaving the field. */
@@ -414,28 +493,40 @@ export function changeMessage({ dashboard, drafts }: { dashboard: { id: string; 
 // ---- Where the popover goes ----
 
 export type Box = { top: number; left: number; width: number; height: number };
-/** The popover's normal width, its distance from the visible area's edges, and from the part. */
-export const POPOVER = { width: 320, margin: 8, gap: 6 } as const;
+/** The popover's normal width, its distance from the visible area's edges, and from the part (clear of its grips), and the least height it scrolls at. */
+export const POPOVER = { width: 320, margin: 8, gap: 14, least: 170 } as const;
 
 /**
- * The popover's place, all in one coordinate space: under the part, else over it, else (neither fits,
- * or the part fills the view) inside the visible area against the edge nearer to where it would go.
- * Never past the visible area's sides: it narrows below its normal width when that is narrower, and
- * its height is capped to the visible area (its own content then scrolls, Send and Cancel stay).
+ * The popover's place, all in one coordinate space, so that the part and its grips show: under it, else over it, else
+ * beside it, else under or over it at the height left there (its content then scrolls, Send and Cancel stay). With no
+ * such room it covers the part, not its lower edge when that is in view: a narrow panel has its only grip there.
+ * Never past the visible area's sides: it narrows below its normal width when that is narrower.
  */
 export function placePopover(part: Box, size: { width: number; height: number }, visible: Box): Box & { maxHeight: number } {
-  const { margin, gap } = POPOVER;
+  const { margin, gap, least } = POPOVER;
   const width = Math.max(0, Math.min(size.width, visible.width - 2 * margin));
   const maxHeight = Math.max(0, visible.height - 2 * margin);
   const height = Math.min(size.height, maxHeight);
+  const left = Math.min(Math.max(part.left, visible.left + margin), visible.left + visible.width - margin - width);
+  const place = { left, width, height, maxHeight };
   const minTop = visible.top + margin;
-  const maxTop = visible.top + visible.height - margin - height;
-  const below = part.top + part.height + gap;
+  const bottom = visible.top + visible.height - margin;
+  const maxTop = bottom - height;
+  const edge = part.top + part.height;
+  const below = edge + gap;
   const above = part.top - gap - height;
   const fits = (top: number) => top >= minTop && top <= maxTop;
-  const top = fits(below) ? below : fits(above) ? above : Math.abs(below - maxTop) <= Math.abs(above - minTop) ? maxTop : minTop;
-  const left = Math.min(Math.max(part.left, visible.left + margin), visible.left + visible.width - margin - width);
-  return { top, left, width, height, maxHeight };
+  if (fits(below)) return { ...place, top: below };
+  if (fits(above)) return { ...place, top: above };
+  if (part.top < bottom && edge > minTop) {
+    const beside = [part.left + part.width + gap, part.left - gap - width].find((at) => at >= visible.left + margin && at + width <= visible.left + visible.width - margin);
+    if (beside !== undefined) return { ...place, left: beside, top: Math.min(Math.max(part.top, minTop), maxTop) };
+    const [under, over] = [bottom - below, part.top - gap - minTop];
+    const room = Math.max(under, over);
+    if (room >= least) return { ...place, height: room, maxHeight: room, top: under >= over ? below : minTop };
+    if (edge <= bottom && edge - gap >= minTop + height) return { ...place, top: minTop };
+  }
+  return { ...place, top: Math.abs(below - maxTop) <= Math.abs(above - minTop) ? maxTop : minTop };
 }
 
 /** What of `from` can be seen, in viewport coordinates: the window, cut by every ancestor that clips or scrolls. */
@@ -456,6 +547,14 @@ function visibleBox(from: Element): Box {
   return { top, left, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
+/** The kinds of text a part shows itself, not in a part inside it. */
+function textsOf(parts: Parts, id: string, point?: { x: number; y: number }) {
+  const part = parts.map.get(id);
+  if (!part?.fragment) return [];
+  const inside = [...parts.map.values()].filter((p) => p.depth > part.depth && selectable(p) && chainOf(parts, p.id).includes(part));
+  return textsIn(nodesOf(part.fragment), inside.flatMap((p) => nodesOf(p.fragment!)), point);
+}
+
 // ---- The layer over the dashboard ----
 
 type Spot = { id: string; name: string; depth: number; box: Box; first: Element };
@@ -470,8 +569,14 @@ export function EditLayer(props: {
   /** The dashboard's wrapper, inert while this is open. */
   content: RefObject<HTMLElement | null>;
   dashboard: { id: string; title: string; version: number; program: string; byHand: boolean };
-  /** Takes the program a change by hand gives; the view shows it and keeps it until it is saved. */
-  change: (program: string) => void;
+  /** The sizes and text styles as they show (theme.parts and what was changed since), and what shows others for the moment. */
+  styles: PartStyles;
+  preview: (styles: PartStyles) => void;
+  /**
+   * Takes the program a change by hand gives, and the styles when it gives any; the view shows them and keeps them until
+   * they are saved. One with the tag of the change before takes its place: the steps of one key are one change.
+   */
+  change: (program: string, styles?: PartStyles, tag?: string) => void;
   /** Takes back the last change by hand. */
   undo: () => void;
   /** Saves the changes by hand, if any: the version to ask about, or why it could not. */
@@ -496,7 +601,7 @@ export function EditLayer(props: {
   const headingId = useId();
   const areaId = useId();
   // The program its parts are drawn from: they tell what they are once drawn, so a new one counts from then on.
-  const [program, setDrawn] = useState(props.dashboard.program);
+  const [{ program, styles }, setDrawn] = useState({ program: props.dashboard.program, styles: props.styles });
 
   // Each selectable part with a box, in page order; boxes relative to the layer.
   const measure = useCallback(() => {
@@ -547,11 +652,16 @@ export function EditLayer(props: {
   }, [measure, parts, content]);
 
   const toText = useRef(false); // the user picked a part: on to the text
-  const pick = useCallback((id: string) => {
-    toText.current = true;
-    setPicked(id);
-    setProblem(null);
-  }, []);
+  const [kind, setKind] = useState<string | null>(null); // the kind of its text whose look shows
+  const pick = useCallback(
+    (id: string, point?: { x: number; y: number }) => {
+      toText.current = true;
+      setPicked(id);
+      setProblem(null);
+      setKind((point && textsOf(parts, id, point).find((t) => t.hit)?.kind) ?? null);
+    },
+    [parts],
+  );
 
   useEffect(() => {
     const el = content.current;
@@ -560,7 +670,7 @@ export function EditLayer(props: {
       e.preventDefault();
       e.stopPropagation();
       const part = e.type === "click" && e.target instanceof Node ? innermost(parts, e.target) : null;
-      if (part) pick(part.id);
+      if (part) pick(part.id, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
     };
     for (const type of BLOCKED) el.addEventListener(type, block, true);
     return () => {
@@ -568,17 +678,29 @@ export function EditLayer(props: {
     };
   }, [content, parts, pick]);
 
-  // A part moved by hand is drawn by another component than before: the same one is picked again, focus stays put.
-  const moved = useRef<Part | null>(null);
+  // While a part is dragged its elements are marked with the names they will have; what does not get them loses the marks.
+  const [dragging, setDragging] = useState(false);
+  const early = useRef<{ el: Element; name: string }[]>([]);
+  const settleMarks = useCallback(() => {
+    const names = partNames(props.styles).split(" ");
+    for (const { el, name } of early.current.splice(0)) {
+      if (!names.includes(name) || ![...parts.map.values()].some((p) => p.statementId === name && p.fragment !== null && nodesOf(p.fragment).includes(el))) mark(el, name, false);
+    }
+  }, [parts, props.styles]);
+
+  // A part moved or named by hand is drawn by another component than before: the same one is picked again, focus stays put.
+  const moved = useRef<(Part & { scroll?: true }) | null>(null);
   useLayoutEffect(() => {
-    setDrawn(props.dashboard.program);
+    settleMarks();
+    setDrawn({ program: props.dashboard.program, styles: props.styles });
+    measure(); // a style moves parts without a change to the page's elements
     const was = moved.current;
     if (was === null) return;
     const now = [...parts.map.values()].filter((p) => selectable(p) && p.type === was.type && p.statementId === was.statementId && nameOf(p) === nameOf(was));
     moved.current = null;
-    setPicked(now.length === 1 ? now[0]!.id : null);
-    if (now.length === 1) nodesOf(now[0]!.fragment!)[0]?.scrollIntoView?.({ block: "nearest" });
-  }, [parts, props.dashboard.program]);
+    setPicked((id) => (now.some((p) => p.id === id) ? id : now.length === 1 ? now[0]!.id : null));
+    if (now.length === 1 && was.scroll) nodesOf(now[0]!.fragment!)[0]?.scrollIntoView?.({ block: "nearest" });
+  }, [parts, props.dashboard.program, props.styles, measure, settleMarks]);
   useEffect(() => {
     if (toText.current) area.current?.focus();
     toText.current = false;
@@ -586,6 +708,7 @@ export function EditLayer(props: {
 
   const part = picked === null ? undefined : parts.map.get(picked);
   const hand = useMemo(() => (part ? byHand(parts, part, program) : null), [parts, part, program]);
+  const sizing = useMemo(() => (part ? sizingOf(parts, part, program) : null), [parts, part, program]);
   const spot = spots.find((s) => s.id === picked);
 
   // The popover stays in the visible part of the panel (placePopover): placed after every render, and
@@ -600,10 +723,10 @@ export function EditLayer(props: {
     const visible = visibleBox(layer.current);
     const bar = layer.current.closest("[data-bbd-view]")?.parentElement?.querySelector("[data-bbd-hand]")?.getBoundingClientRect().top; // never under the unsaved changes (ui/panel.tsx)
     if (bar !== undefined) visible.height = Math.min(visible.height, Math.max(0, bar - visible.top));
-    const size = placePopover(at, { width: POPOVER.width, height: pop.offsetHeight }, visible); // the width first: it changes the height
-    pop.style.width = `${size.width}px`;
-    pop.style.maxHeight = `${size.maxHeight}px`;
-    const place = placePopover(at, { width: POPOVER.width, height: pop.offsetHeight }, visible);
+    pop.style.width = `${placePopover(at, { width: POPOVER.width, height: 0 }, visible).width}px`; // first: it changes the height
+    const scroller = pop.firstElementChild!;
+    const place = placePopover(at, { width: POPOVER.width, height: pop.offsetHeight + scroller.scrollHeight - scroller.clientHeight }, visible);
+    pop.style.maxHeight = `${place.maxHeight}px`;
     pop.style.top = `${place.top - origin.top}px`;
     pop.style.left = `${place.left - origin.left}px`;
   };
@@ -672,9 +795,61 @@ export function EditLayer(props: {
   /** Shows a change made by hand; `at`, the part to pick again when it moved. */
   const apply = (next: string | null, at: Part | null = null) => {
     if (next === null || busy) return false;
-    moved.current = at;
+    moved.current = at && { ...at, scroll: true };
     props.change(next);
     return true;
+  };
+
+  /** The styles a size gives, with the program that names what they style. */
+  const sized = ({ widths, height }: Size) => {
+    const { program: next, names } = widths ? sizing!.all! : sizing!.alone;
+    const own = names[widths ? sizing!.row.indexOf(part!) : 0]!;
+    const with_ = height === undefined ? { ...styles } : without(styles, sizing!.written, ["height"]); // a row is as high as the last height given in it
+    if (widths) names.forEach((name, i) => (with_[name] = { ...with_[name], width: widths[i] }));
+    if (height !== undefined) with_[own] = { ...with_[own], height };
+    return { program: next, styles: with_, names, own };
+  };
+  const show = (size: Size | null) => {
+    setDragging(size !== null);
+    if (size === null) {
+      settleMarks();
+      props.preview(styles);
+    } else {
+      const next = sized(size);
+      const members = size.widths ? sizing!.row : [part!];
+      if (early.current.length === 0) early.current = members.flatMap((p, i) => nodesOf(p.fragment!).map((el) => ({ el, name: next.names[i]! })));
+      for (const { el, name } of early.current) mark(el, name, true);
+      props.preview(next.styles);
+    }
+    measure();
+  };
+  const resize = (size: Size, stepped: boolean) => {
+    const next = sized(size);
+    setDragging(false);
+    if (busy) return show(null);
+    moved.current = { ...part!, statementId: next.own };
+    props.change(next.program, next.styles, stepped ? `size ${next.own}` : undefined);
+  };
+  const custom = part?.statementId === undefined ? undefined : styles[part.statementId]?.width;
+  const rowSized = sizing?.written.filter((name) => SIZES.some((side) => styles[name]?.[side] !== undefined)) ?? [];
+
+  // Its text, for itself or, when it is made from data, for the nearest part around it that is written once.
+  const owner = useMemo(() => {
+    for (const p of part ? chainOf(parts, part.id).filter(selectable).reverse() : []) {
+      const its = named(parts, p, program);
+      if (its) return { part: p, program: its.program, name: its.names[0]! };
+    }
+    return null;
+  }, [parts, part, program]);
+  const texts = useMemo(() => (part ? textsOf(parts, part.id).filter((t) => t.kind !== "" || owner?.part === part) : []), [parts, part, owner, styles]);
+  const styleKey = (of: string, everywhere: boolean) => `${everywhere ? "" : owner!.name}${of && "."}${of}`;
+  const restyle = (of: string, everywhere: boolean, patch: PartStyle | null) => {
+    if (busy) return;
+    const key = styleKey(of, everywhere);
+    const gone = patch === null ? [...TYPE_FIELDS] : TYPE_FIELDS.filter((field) => field in patch && patch[field] === undefined);
+    const next = without({ ...styles, [key]: { ...styles[key], ...patch } }, [key], gone);
+    if (!everywhere) moved.current = { ...part!, statementId: owner!.part === part ? owner!.name : part!.statementId };
+    props.change(everywhere ? program : owner!.program, next, `text ${key} ${Object.keys(patch ?? {}).join()}`);
   };
 
   const crumbs = part ? chainOf(parts, part.id).filter(selectable) : [];
@@ -697,9 +872,10 @@ export function EditLayer(props: {
           aria-haspopup="dialog"
           aria-expanded={picked === s.id}
           style={{ ...s.box, zIndex: s.depth + 1 }}
-          onClick={() => pick(s.id)}
+          onClick={(e) => pick(s.id, { x: e.clientX, y: e.clientY })}
         />
       ))}
+      {part && spot && sizing && !busy && <Grips room={sizing.room} area={spot.box} widths={sizing.all !== null} show={show} done={resize} />}
       {drafts.length > 0 && (
         <div role="region" aria-label="Changes to send" className="bbd-pop sticky top-2 mx-auto flex w-fit max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg" style={{ zIndex: 999 }}>
           <ol className="contents">
@@ -725,7 +901,7 @@ export function EditLayer(props: {
         </div>
       )}
       {part && (
-        <div ref={popover} role="dialog" aria-labelledby={headingId} className="bbd-pop absolute flex flex-col rounded-md border border-border bg-background text-xs text-foreground shadow-lg" style={{ zIndex: 1000 }}>
+        <div ref={popover} role="dialog" aria-labelledby={headingId} className="bbd-pop absolute flex flex-col rounded-md border border-border bg-background text-xs text-foreground shadow-lg" style={{ zIndex: 1000, visibility: dragging ? "hidden" : undefined }}>
           {/* Capped to the visible area: this part scrolls, the buttons below stay in view. */}
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 pb-2">
             <p id={headingId} className="font-medium">
@@ -765,7 +941,8 @@ export function EditLayer(props: {
                     Later
                   </button>
                   {hand.widths && (
-                    <select aria-label="Width" className={`${button} w-[6.4rem] bg-background`} value={hand.widths.now ?? ""} onChange={(e) => apply(setWidth(program, hand.target, e.target.value as CardWidth))}>
+                    <select aria-label="Width" className={`${button} w-[6.4rem] bg-background`} value={custom === undefined ? (hand.widths.now ?? "") : "custom"} onChange={(e) => e.target.value !== "custom" && !busy && props.change(setWidth(program, hand.target, e.target.value as CardWidth) ?? program, without(styles, sizing?.written ?? [], ["width"]))}>
+                      {custom !== undefined && <option value="custom">{`${Math.round(custom)}% width`}</option>}
                       {hand.widths.now === null && <option value="">Width</option>}
                       {[...new Set([...hand.widths.options, ...(hand.widths.now ? [hand.widths.now] : [])])].map((w) => (
                         <option key={w} value={w}>
@@ -773,6 +950,11 @@ export function EditLayer(props: {
                         </option>
                       ))}
                     </select>
+                  )}
+                  {rowSized.length > 0 && (
+                    <button type="button" className={button} title="Back to the size it had before it was dragged, with its row" onClick={() => !busy && props.change(program, without(styles, rowSized, [...SIZES]))}>
+                      Reset size
+                    </button>
                   )}
                   <button type="button" className={button} aria-disabled={!hand.without} title="Take it out of the dashboard" onClick={() => apply(hand.without) && close(crumbs.at(-2)?.id)}>
                     Remove
@@ -782,13 +964,18 @@ export function EditLayer(props: {
             ) : (
               <p className="text-muted-foreground">It is made from data or used in several places, so it cannot be changed by hand. Ask for the change:</p>
             )}
+            {texts.length > 0 && (
+              <div className="border-b border-border pb-3">
+                <TextStyles texts={texts} kind={kind} setKind={setKind} here={owner && (owner.part === part ? "Only here" : `In ${nameOf(owner.part)}`)} styleOf={(of, everywhere) => styles[styleKey(of, everywhere)]} change={restyle} />
+              </div>
+            )}
             <label htmlFor={areaId} className="block font-medium">
               What should change?
             </label>
             <textarea
               ref={area}
               id={areaId}
-              rows={4}
+              rows={2}
               maxLength={REQUEST_CAP}
               className="w-full rounded-md border border-border bg-background p-1.5 text-xs text-foreground"
               value={text}

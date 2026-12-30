@@ -30,7 +30,7 @@ import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source, originOf } from "./server/sources";
 import { LOOKS } from "./looks";
 import { openStore } from "./server/store";
-import { themeSchema } from "./server/theme";
+import { partsSchema, themeSchema } from "./server/theme";
 import { MAX_PROGRAM, idSchema, newId, registerTools, restoreVersion, saveByHand, titleSchema } from "./server/tools";
 import { createWatches } from "./server/watch";
 import { ALERTS_CHANGED, BACKGROUND_MINUTES, DASHBOARD_SAVED, MAX_ALERTS, TRASH_DAYS, UNATTENDED } from "./shared";
@@ -188,7 +188,7 @@ export const rpcContract = defineRpcContract({
   },
   /** Saves what the user changed in Edit mode as a new version, through the save check; refused when another version was saved since `base`. */
   save_by_hand: {
-    input: z.object({ id: idSchema, base: z.number().int().positive(), program: z.string().min(1).max(MAX_PROGRAM) }).strict(),
+    input: z.object({ id: idSchema, base: z.number().int().positive(), program: z.string().min(1).max(MAX_PROGRAM), parts: partsSchema.optional() }).strict(),
     output: z.union([z.object({ ok: z.literal(true), version: z.number() }), failure]),
   },
   /** Runs one declared source of one dashboard version for its origin thread; failures are values. */
