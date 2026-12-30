@@ -34,14 +34,18 @@ import {
 } from "react";
 import type {} from "react-dom"; // FragmentInstance's methods
 import { split, tokenize } from "@openuidev/lang-core";
-import type { ComponentRenderProps } from "@openuidev/react-lang";
+import { isReactiveAssign, type ComponentRenderProps } from "@openuidev/react-lang";
 import { ViewStateContext } from "../vendor/dashboard-library.mjs";
 import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, type Components, type Waiting } from "./answers";
+import { FILTERS } from "./chartfilter";
+import { useBound } from "./components/bound";
 import { library } from "./library";
 import { move, remove, rename, setWidth, textOf, widthsOf, type CardWidth, type Target } from "./program";
 
 type Props = Record<string, unknown>;
-type Part = { id: string; type: string; statementId?: string; props: Props; parent: string | null; depth: number; fragment: FragmentInstance | null };
+type Part = { id: string; type: string; statementId?: string; props: Props; parent: string | null; depth: number; fragment: FragmentInstance | null; choice?: Choice };
+/** The $variable a filter sets, for a click on a chart (ui/chartfilter.ts). */
+type Choice = { name: string; value: unknown; set: (value: unknown) => void };
 export type Parts = ReturnType<typeof createParts>;
 
 /** The view's registry of mounted parts. `listen` hears every change while the edit layer is open. */
@@ -71,7 +75,14 @@ const ParentContext = createContext<{ id: string; depth: number } | null>(null);
 
 const NoAnswers = createContext<Answers | null>(null); // what every part but the root reads, so an answer redraws from the root alone
 
+function useChoice({ value }: Props): Choice | undefined {
+  const field = useBound<unknown>(value, "filter", "");
+  return isReactiveAssign(value) ? { name: value.target, value: field.value, set: field.setValue } : undefined;
+}
+const useNone = () => undefined;
+
 function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
+  const useOwnChoice = FILTERS.has(type) ? useChoice : useNone;
   return function Part(p: ComponentRenderProps) {
     const parts = useContext(PartsContext);
     const parent = useContext(ParentContext);
@@ -82,7 +93,8 @@ function marked(type: string, Comp: (p: ComponentRenderProps) => ReactNode) {
     const answers = useContext(parent === null ? AnswersContext : NoAnswers);
     const props = useMemo(() => (answers === null ? p.props : (answered(p.props, answers, library.components as Components) as typeof p.props)), [p.props, answers]);
     const waiting = ((props as Props)[WAITING_PROP] as Waiting | undefined) ?? null;
-    useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props, parent: parent?.id ?? null, depth }));
+    const choice = useOwnChoice(props as Props);
+    useLayoutEffect(() => parts?.set(id, { type, statementId: p.statementId, props, parent: parent?.id ?? null, depth, choice }));
     const ref = useCallback(
       (fragment: FragmentInstance) => {
         parts?.set(id, { fragment });

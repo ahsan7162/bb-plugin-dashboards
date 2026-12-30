@@ -2644,6 +2644,20 @@
    Hover, keyboard focus and the picked part draw a ring in the dashboard's accent, so it follows the
    theme and the viewer's colours. Deeper parts sit higher (z-index), so the pointer finds the innermost.
    Above the library's own layers inside a dashboard (its popovers are at 30). */
+/* A click filters by what the pointer is on (ui/chartfilter.ts). */
+[data-bbd-filters] * {
+  cursor: pointer !important; /* over the chart library's own, set on the element */
+}
+[data-bbd-filters] .openui-dashboard-tooltip::after {
+  content: "Click to filter";
+  display: block;
+  margin-top: 8px;
+  color: var(--openui-dashboard-ink-muted);
+  font-size: 11px;
+}
+[data-bbd-filters="back"] .openui-dashboard-tooltip::after {
+  content: "Click to clear the filter";
+}
 .bbd-edit-layer {
   position: absolute;
   inset: 0;

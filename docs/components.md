@@ -431,7 +431,9 @@ A class `court` is rendered as `bbu-court`, so the program's names never meet a 
 
 ## The drill-down pattern
 
-OpenUI's library tables and charts do not report clicks; only its six filters change state. Drill-down therefore goes through the plugin's components:
+Clicking a chart or a table filters when a filter offers what you clicked. The panel looks at the name under the pointer (a bar's or slice's tooltip title, an axis or row label, a table cell) and, when exactly one ChipFilter, SelectFilter or MultiSelectFilter has an option with that value or label, sets it. A second click sets the filter back to its starting value. The tooltip says "Click to filter" when it will. The program needs nothing for this beyond options named as the data is.
+
+To open the details of one row instead, use the plugin's components:
 
 1. Declare the selection: `$selected = null`.
 2. A RecordList writes the picked record's id to it: `RecordList(@Each(rows, "r", Record(r.id, r.title, r.status, r.owner, r.age, r.link)), $selected, tones)`.

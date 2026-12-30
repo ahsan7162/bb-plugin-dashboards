@@ -10,7 +10,7 @@ A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and
 
 - Turns a prompt such as "build me a dashboard of this week's orders by channel" into a saved dashboard that opens in its own side-panel tab.
 - Keeps its versions. "Add a chart by region" or "make it dark green" saves the next version, and the open panel redraws. The newest 100 can be viewed and restored.
-- Responds to filters, tabs, search, toggles, sliders and drill-down at once, with no model call.
+- Responds to filters, tabs, search, toggles, sliders and drill-down at once, with no model call. Clicking a bar, slice or table cell sets the filter that offers it.
 - Loads live data from files, git, the pull request, MCP connections and approved scripts, and refreshes it without the agent.
 - Shows the numbers behind any chart, saves them as CSV, and copies a card as a picture.
 - Lists every dashboard on a Dashboards page, so you can reopen one without finding its thread.

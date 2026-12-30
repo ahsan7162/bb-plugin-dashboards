@@ -32,6 +32,7 @@ import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
 import { CONTROL, ICON_CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
+import { chartFilter } from "./chartfilter";
 import { UpdatedAt, updatedAgo } from "./components/live";
 import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
@@ -249,6 +250,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     const queries = parsed.queryStatements.flatMap((q) => (q.toolAST?.k === "Str" ? [{ id: q.statementId, source: q.toolAST.v, refresh: q.refreshAST?.k === "Num" ? q.refreshAST.v : null }] : []));
     return { declared: parsed.stateDeclarations, queries, root: parsed.root };
   }, [program]);
+  const starts = useRef(declared);
+  starts.current = declared;
+  const [filterByClick] = useState(() => chartFilter(parts, () => starts.current));
   const run = useCallback((input: RunInput) => rpc.current.call("source_run", input), []);
   const lastKnown = useCallback((input: RunInput) => rpc.current.call("source_last", input), []);
   const readVersion = useCallback((version: number) => rpc.current.call("read", { id, version }), [id]);
@@ -659,6 +663,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
             {/* Edit mode toggles attributes here and adds the layer beside it: the Renderer is not remounted. */}
             <div
               ref={content}
+              {...filterByClick}
               inert={editing}
               data-editing={editing ? "" : undefined}
               data-bbd-css={theme?.css ? id : undefined} // the scope of the dashboard's own CSS (ui/css.ts)

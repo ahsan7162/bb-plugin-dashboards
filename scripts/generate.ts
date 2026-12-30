@@ -78,7 +78,7 @@ const RULES: { match: RegExp; text?: string | null; topic?: string }[] = [
   { match: /^A filter is connected only through its first argument/, topic: "filters" },
   {
     match: /^Add a filter only when something can follow it/,
-    text: "Add a filter only when something can follow it: you have data for every option it offers. For current counts (open issues, a latest version) add no date filter, and show the previous period with previous values or a comparison card instead. A filter whose $variable nothing reads does nothing: leave it out, and with no filters leave the FilterBar out.",
+    text: "Add a filter only when something can follow it: you have data for every option it offers. For current counts (open issues, a latest version) add no date filter, and show the previous period with previous values or a comparison card instead. Leave out a filter whose $variable nothing reads, and a FilterBar without filters.",
     topic: "filters",
   },
   { match: /^Only one FilterBar is drawn/, topic: "filters" },
@@ -89,10 +89,13 @@ const RULES: { match: RegExp; text?: string | null; topic?: string }[] = [
 const WRITTEN_FILTERS =
   "Without a source, use only PeriodPicker, ChipFilter, SelectFilter and CompareToggle as filters, and give the data an entry for every option value, the default included. Leave out DateRangeFilter and MultiSelectFilter: neither written values nor the built-in sources can follow a free date range or several choices at once.";
 
+/** ui/chartfilter.ts, in the filters topic. */
+const CLICKED_FILTERS = "Clicking a name in a chart or table sets the filter offering exactly it, so name options like the data.";
+
 /** The stock rules by where they go: "guide" (the core) or a topic name. */
 function rules(): Record<string, string[]> {
   const used = new Set<RegExp>();
-  const placed: Record<string, string[]> = { guide: [], filters: [WRITTEN_FILTERS] };
+  const placed: Record<string, string[]> = { guide: [], filters: [WRITTEN_FILTERS, CLICKED_FILTERS] };
   for (const rule of promptOptions.additionalRules!) {
     const match = RULES.find((r) => r.match.test(rule));
     if (match) used.add(match.match);

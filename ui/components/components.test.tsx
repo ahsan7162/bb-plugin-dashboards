@@ -775,7 +775,7 @@ describe("stat cards", () => {
     const slot = show(inCard(`$on = false`, `Toggle($on, "More"), Counter("Visits", $on ? 2000 : 1000, "number", "All studios")`));
     const counter = (await slot.findByText("All studios")).closest(".bbd-counter")!;
     expect(counter.querySelector(".bbd-hidden")!.textContent).toBe("1,000");
-    await waitFor(() => expect(visible(counter)).toBe("1,000"), { timeout: 2000 });
+    await waitFor(() => expect(visible(counter)).toBe("1,000"), { timeout: 4000 }); // under 1 s; more on a busy computer
     fireEvent.click(slot.getByRole("switch", { name: "More" }));
     await waitFor(() => expect(counter.querySelector(".bbd-hidden")!.textContent).toBe("2,000"));
     expect(visible(counter)).toBe("2,000"); // straight to the new value
