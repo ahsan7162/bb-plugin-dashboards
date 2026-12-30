@@ -14,7 +14,6 @@ import { createPlugin } from "../server";
 import { TEST_PATH, memorySecrets, startHost } from "../test/host";
 import { CANNOT_RUN, WAITING } from "./live";
 import { DashboardView, refreshMode } from "./panel";
-import { CONTROL } from "./colours";
 import { BANNER, LIMIT, lineDiff } from "./scripts";
 
 const dir = mkdtempSync(join(tmpdir(), "oa-ui-scripts-"));
@@ -130,7 +129,7 @@ test("Approve stays off until the script is scrolled to its end and the flagged 
   // With the other header controls, in their shared box, before Edit.
   const controls = Array.from(slot.getByRole("group", { name: "View controls" }).querySelectorAll("button, select"), (c) => c.getAttribute("aria-label") ?? c.textContent);
   expect(controls.slice(0, 3)).toEqual(["Runs a script", "Edit", "Refresh this dashboard"]);
-  expect(slot.getByRole("button", { name: "Runs a script" }).className.startsWith(CONTROL)).toBe(true);
+  expect(slot.getByRole("button", { name: "Runs a script" }).className).toMatch(/^bbd-ui-btn\b/);
   expect(slot.queryByText(/waiting for your approval/)).toBeNull();
   expect(scriptRuns(slot).length).toBeGreaterThan(0);
 });

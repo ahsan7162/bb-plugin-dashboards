@@ -47,9 +47,10 @@ test("shipped: dist/app.css has the components' classes and the reduced-motion b
   expect(rule?.[1]).toMatch(/transition:\s*none\s*!important/);
 });
 
-test("an own look restyles only the header's own triggers, never the script badge, which warns", () => {
-  const own = source.match(/[^}]*\.bbd-own[^{]*\{/g)!.join("\n");
-  expect(own).not.toMatch(/button\[aria-expanded\]/); // the badge's trigger is a div > button[aria-expanded]
-  expect(own).toMatch(/> div > button\[aria-haspopup="dialog"\]/); // the Colours trigger only
-  expect(readFileSync(new URL("../scripts.tsx", import.meta.url), "utf8")).not.toMatch(/aria-haspopup="dialog"/);
+test("an own look colours only its own header's controls; a popup in that header goes back to bb's colours", () => {
+  const chrome = readFileSync(new URL("../chrome.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const set = (selector: string) => [...chrome.slice(chrome.indexOf(`${selector} {`)).match(/\{([^}]*)\}/)![1]!.matchAll(/(--bbd-ui-[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value] as const);
+  const own = set(".bbd-own > header");
+  expect(own.length).toBeGreaterThan(3);
+  expect(Object.fromEntries(set(".bbd-ui-pop"))).toEqual(Object.fromEntries(own.map(([name]) => [name, "initial"])));
 });

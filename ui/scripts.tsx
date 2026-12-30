@@ -5,12 +5,13 @@
 // an edited script's changes come first, the whole script is shown and never folded, flagged lines carry their reasons, "Don't run" has the focus,
 // and "Approve" stays off until the script was scrolled to its end (and the flagged lines were confirmed).
 // One script per dialog; nothing approves more than the script shown.
+import { Check, CircleAlert, FileTerminal, KeyRound, ShieldAlert, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ScriptsView } from "../server";
 import { SCRIPT_MIN_REFRESH_SECONDS } from "../shared";
-import { CONTROL, keepInside } from "./colours";
 import { SecretField } from "./connections";
 import { flagLines } from "./flags";
+import { Pop, leaves } from "./kit";
 import type { QueryInfo } from "./live";
 
 export const BANNER = "This script will run on your computer every time this dashboard refreshes. The plugin cannot limit what it does. Read it before you approve.";
@@ -22,7 +23,6 @@ type Script = ScriptsView["sources"][number];
 type Approved = ScriptsView["approved"][number];
 type Line = { kind: " " | "-" | "+"; text: string };
 
-const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 const warning = "border-[var(--warning-text)] text-[var(--warning-text)]";
 
 /** Lines of `after` against `before`, by longest common subsequence; one side whole when the scripts are too long to compare. */
@@ -58,7 +58,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="space-y-1">
-      <h3 id={id} className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <h3 id={id} className="text-xs font-semibold text-muted-foreground">
         {title}
       </h3>
       {children}
@@ -127,7 +127,7 @@ export function ScriptDialog(props: DialogProps) {
   const removed = previous ? previous.secrets.filter((n) => !script.secrets.includes(n)) : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div ref={leaves} className="bbd-ui-veil fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div
         ref={dialog}
         role="dialog"
@@ -135,14 +135,17 @@ export function ScriptDialog(props: DialogProps) {
         aria-labelledby={titleId}
         aria-describedby={bannerId}
         onKeyDown={onKeyDown}
-        className="flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-auto rounded-lg border border-border bg-background p-4 text-sm text-foreground shadow-lg"
+        className="bbd-ui-pop flex max-h-full w-full max-w-3xl flex-col gap-4 overflow-auto p-5 text-sm!"
       >
-        <h2 id={titleId} className="text-base font-medium">
+        <h2 id={titleId} className="text-base font-semibold">
           {props.mode === "approve" ? `Run the script "${script.name}"?` : `The approved script "${script.name}"`}
         </h2>
-        <div id={bannerId} role="note" className={`space-y-1 rounded-md border px-3 py-2 ${warning}`}>
-          <p className="font-medium">{BANNER}</p>
-          <p className="text-xs">{LIMIT}</p>
+        <div id={bannerId} role="note" className="bbd-ui-note mb-0! items-start! px-3.5! py-3!" data-tone="warn">
+          <ShieldAlert aria-hidden="true" className="mt-0.5" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="font-semibold">{BANNER}</p>
+            <p className="text-xs text-muted-foreground">{LIMIT}</p>
+          </div>
         </div>
         {previous && (
           <Section title="What changed since you approved it">
@@ -154,7 +157,7 @@ export function ScriptDialog(props: DialogProps) {
             {added.length > 0 && <p className="text-xs">New secret variables: <span className="font-mono">{added.join(", ")}</span></p>}
             {removed.length > 0 && <p className="text-xs">No longer takes: <span className="font-mono">{removed.join(", ")}</span></p>}
             {changes.length > 0 && (
-              <pre aria-label="Changed lines" className="max-h-48 overflow-auto rounded-md border border-border p-2 font-mono text-xs">
+              <pre aria-label="Changed lines" className="bbd-ui-panel max-h-48 overflow-auto p-2 font-mono text-xs">
                 {changes.map((l) => (
                   <div key={l.key} className={l.kind === "+" ? "text-[var(--success)]" : "text-[var(--destructive-text)]"}>
                     {l.kind === "+" ? "+ " : "- "}
@@ -186,7 +189,7 @@ export function ScriptDialog(props: DialogProps) {
           </ul>
         </Section>
         <Section title={`The script, all ${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
-          <div ref={scroller} role="region" aria-label="The whole script" tabIndex={0} onScroll={checkEnd} className="max-h-80 overflow-auto rounded-md border border-border font-mono text-xs">
+          <div ref={scroller} role="region" aria-label="The whole script" tabIndex={0} onScroll={checkEnd} className="bbd-ui-panel max-h-80 overflow-auto font-mono text-xs">
             <pre className="min-w-fit p-2">
               {lines.map((text, i) => {
                 const reasons = flagged.get(i + 1);
@@ -206,8 +209,8 @@ export function ScriptDialog(props: DialogProps) {
             {flagged.size === 0 ? "No lines are flagged." : `${flagged.size} ${flagged.size === 1 ? "line is" : "lines are"} flagged.`} {FLAG_NOTE}
           </p>
           {props.mode === "approve" && flagged.size > 0 && (
-            <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />I have read the flagged lines
+            <label className="flex cursor-pointer items-center gap-2 text-xs">
+              <input type="checkbox" className="bbd-ui-check m-0!" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />I have read the flagged lines
             </label>
           )}
         </Section>
@@ -220,19 +223,21 @@ export function ScriptDialog(props: DialogProps) {
           {props.mode === "approve" ? (
             <>
               {!atEnd && <span className="text-xs text-muted-foreground">Scroll to the end of the script to approve it.</span>}
-              <button type="button" className={button} autoFocus onClick={props.onDecline}>
+              <button type="button" className="bbd-ui-btn bbd-ui-lined bbd-ui-big" autoFocus onClick={props.onDecline}>
+                <X aria-hidden="true" />
                 Don't run
               </button>
-              <button type="button" className={button} disabled={!canApprove} onClick={() => void approve()}>
+              <button type="button" className="bbd-ui-btn bbd-ui-main bbd-ui-big" disabled={!canApprove} onClick={() => void approve()}>
+                <Check aria-hidden="true" />
                 Approve
               </button>
             </>
           ) : (
             <>
-              <button type="button" className={button} autoFocus onClick={props.onClose}>
+              <button type="button" className="bbd-ui-btn bbd-ui-lined bbd-ui-big" autoFocus onClick={props.onClose}>
                 Close
               </button>
-              <button type="button" className={button} onClick={props.onWithdraw}>
+              <button type="button" className="bbd-ui-btn bbd-ui-danger bbd-ui-big" onClick={props.onWithdraw}>
                 Withdraw approval
               </button>
             </>
@@ -252,17 +257,18 @@ export function ScriptNotices(props: { view: ScriptsView; onReview: (name: strin
         const missing = s.secrets.filter((x) => !x.set);
         if (view.blocked === null && s.approved && missing.length === 0) return null;
         return (
-          <div key={s.name} role="status" className={`mb-2 space-y-1 rounded-md border px-2 py-1 text-xs ${view.blocked === null && !s.approved ? warning : "border-border"}`}>
-            <p className="flex flex-wrap items-center gap-2">
+          <div key={s.name} role="status" className="bbd-ui-note" data-tone={view.blocked === null ? "warn" : undefined}>
+            {view.blocked !== null ? <CircleAlert aria-hidden="true" /> : s.approved ? <KeyRound aria-hidden="true" /> : <ShieldAlert aria-hidden="true" />}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {view.blocked !== null ? (
                 <span>
                   Script "{s.name}": {view.blocked}
                 </span>
               ) : !s.approved ? (
                 <>
-                  <span>Script "{s.name}" is waiting for your approval{s.previous ? ": it changed since you approved it" : ""}. The rest of the dashboard works without it.</span>
+                  <span className="min-w-40 flex-1">Script "{s.name}" is waiting for your approval{s.previous ? ": it changed since you approved it" : ""}. The rest of the dashboard works without it.</span>
                   {view.latest ? (
-                    <button type="button" className={button} onClick={() => props.onReview(s.name)}>
+                    <button type="button" className="bbd-ui-btn bbd-ui-main" onClick={() => props.onReview(s.name)}>
                       Review script "{s.name}"
                     </button>
                   ) : (
@@ -274,7 +280,7 @@ export function ScriptNotices(props: { view: ScriptsView; onReview: (name: strin
                   Script "{s.name}" needs {missing.map((x) => x.name).join(", ")} before it runs.
                 </span>
               )}
-            </p>
+            </div>
             {view.blocked === null && view.latest && missing.map((x) => <SecretField key={x.name} label={x.name} set={false} save={(value) => props.saveSecret(x.name, value)} />)}
           </div>
         );
@@ -285,38 +291,29 @@ export function ScriptNotices(props: { view: ScriptsView; onReview: (name: strin
 
 /** "Runs a script": the dashboard's approved scripts, each to read again, give secrets and withdraw. */
 export function ScriptBadge(props: { approved: Approved[]; onRead: (source: string) => void; onWithdraw: (source: string) => void; saveSecret: (name: string, value: string | null) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
   return (
-    <div className="relative flex">
-      <button type="button" className={`${CONTROL} ${warning}`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
-        Runs a script
-      </button>
-      {open && (
-        <div ref={keepInside} id={listId} className="absolute right-0 top-full z-40 mt-1 w-80 space-y-2 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg">
-          <ul aria-label="Approved scripts" className="space-y-2">
-            {props.approved.map((a) => (
-              <li key={a.source} className="space-y-1">
-                <p>
-                  "{a.source}" ({a.runner}), approved {new Date(a.approvedAt).toLocaleString()}
-                </p>
-                <div className="flex gap-2">
-                  <button type="button" className={button} onClick={() => props.onRead(a.source)}>
-                    Read script "{a.source}"
-                  </button>
-                  <button type="button" className={button} onClick={() => props.onWithdraw(a.source)}>
-                    Withdraw approval of "{a.source}"
-                  </button>
-                </div>
-                {a.secrets.map((x) => (
-                  <SecretField key={x.name} label={x.name} set={x.set} save={(value) => props.saveSecret(x.name, value)} />
-                ))}
-              </li>
+    <Pop name="Approved scripts" className="w-96 max-w-[88vw] space-y-3 p-4" button={{ className: "bbd-ui-btn bbd-ui-lined border-[var(--warning-text)]! text-[var(--warning-text)]!", children: <><FileTerminal aria-hidden="true" />Runs a script</> }}>
+      <ul aria-label="Approved scripts" className="space-y-3">
+        {props.approved.map((a) => (
+          <li key={a.source} className="space-y-1.5">
+            <p>
+              "{a.source}" ({a.runner}), approved {new Date(a.approvedAt).toLocaleString()}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className="bbd-ui-btn bbd-ui-lined" onClick={() => props.onRead(a.source)}>
+                Read script "{a.source}"
+              </button>
+              <button type="button" className="bbd-ui-btn bbd-ui-danger" onClick={() => props.onWithdraw(a.source)}>
+                Withdraw approval of "{a.source}"
+              </button>
+            </div>
+            {a.secrets.map((x) => (
+              <SecretField key={x.name} label={x.name} set={x.set} save={(value) => props.saveSecret(x.name, value)} />
             ))}
-          </ul>
-          <p className="text-muted-foreground">Withdrawing stops the script at once; the rest of the dashboard keeps working.</p>
-        </div>
-      )}
-    </div>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">Withdrawing stops the script at once; the rest of the dashboard keeps working.</p>
+    </Pop>
   );
 }

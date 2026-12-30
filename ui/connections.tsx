@@ -3,9 +3,11 @@
 // saving; list the server's read-only tools and confirm them; remove it. "Find existing servers" reads
 // Claude Code's user config and a folder's .mcp.json only on a click, shows names and kinds, and
 // imports a server only on a second click. A Limits note says plainly what this page cannot stop.
+import { ListChecks, Pencil, Plug, Plus, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { ConnectionView, rpcContract } from "../server";
+import { None, Note, Picker } from "./kit";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
 type Check = { readOnly: { name: string; description: string }[]; others: number; confirmed: string[] };
@@ -13,8 +15,8 @@ type Found = { source: "user" | "project"; name: string; kind: string; importabl
 
 type Kind = ConnectionView["kind"];
 const KIND_LABEL: Record<Kind, string> = { stdio: "local command", http: "web server", api: "web API" };
-const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent disabled:opacity-50";
-const field = "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground";
+const button = "bbd-ui-btn bbd-ui-lined";
+const field = "bbd-ui-field";
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 const lines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 const failed = (cause: unknown) => ({ ok: false as const, error: message(cause) });
@@ -59,26 +61,25 @@ export function ConnectionsSection() {
     if (kind !== "api") await check(id); // the user sees and confirms the read-only tools right away
   };
 
-  if (data === undefined) return error ? <p role="alert" className="text-destructive">Could not load the connections: {error}</p> : <p className="text-muted-foreground">Loading…</p>;
+  if (data === undefined) return error ? <Note bad role="alert">Could not load the connections: {error}</Note> : <p className="bbd-ui-panel bbd-ui-wait p-4 text-muted-foreground">Loading…</p>;
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground">
         MCP servers and web APIs this plugin reaches by itself, so a dashboard refreshes without the agent. Only MCP tools the server marks read-only and you confirm here can be called; a web API gets only GET requests under its address. Secrets are kept in{" "}
         {data.store.label}, never in the plugin's database.
       </p>
-      <p role="note" className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">
-        {CONNECTIONS_LIMIT}
-      </p>
+      <div role="note" className="bbd-ui-note items-start! px-3.5! py-3!">
+        <ShieldAlert aria-hidden="true" className="mt-0.5" />
+        <p className="text-xs text-muted-foreground">{CONNECTIONS_LIMIT}</p>
+      </div>
       {data.store.unavailable && (
-        <p role="status" className="rounded-md border border-border bg-muted px-2 py-1 text-xs">
-          The secure store is not available on this machine: {data.store.unavailable} Connections that need a token or other secret cannot be added here.
-        </p>
+        <Note bad>The secure store is not available on this machine: {data.store.unavailable} Connections that need a token or other secret cannot be added here.</Note>
       )}
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+      {error && <Note bad role="alert">{error}</Note>}
       {data.connections.length === 0 ? (
-        <p className="rounded-md border border-border p-3 text-muted-foreground">No connections yet. Add one below, or find servers you already set up for Claude Code.</p>
+        <None icon={Plug}>No connections yet. Add one below, or find servers you already set up for Claude Code.</None>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className="bbd-ui-panel divide-y divide-border">
           {data.connections.map((c) => (
             <ConnectionRow key={c.id} connection={c} rpc={rpc.current} check={checks[c.id]} onCheck={() => void check(c.id)} onChanged={load} />
           ))}
@@ -109,37 +110,43 @@ function ConnectionRow(props: { connection: ConnectionView; rpc: Rpc; check: Che
   };
 
   return (
-    <li className="space-y-2 p-3">
+    <li className="space-y-2 px-4 py-3.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <p className="font-medium text-foreground">
-            {c.name} <span className="text-xs font-normal text-muted-foreground">{KIND_LABEL[c.kind]}</span>
+            {c.name} <span className="bbd-ui-pill ml-1 align-middle">{KIND_LABEL[c.kind]}</span>
           </p>
           <p className="break-all font-mono text-xs text-muted-foreground">{c.target}</p>
           {c.variables.length > 0 && <p className="break-all font-mono text-xs text-muted-foreground">{c.variables.map((v) => `${v.name}=${v.value}`).join(" ")}</p>}
-          <p className="text-xs text-foreground">{status(c)}</p>
+          <p className="text-xs text-foreground">
+            <span aria-hidden="true" className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${status(c).startsWith("Ready") ? "bg-[var(--success)]" : "bg-[var(--warning-text)]"}`} />
+            {status(c)}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {c.kind !== "api" && (
             <button type="button" className={button} onClick={onCheck} aria-label={`List and confirm the tools of ${c.name}`}>
+              <ListChecks aria-hidden="true" />
               {c.tools === null ? "List tools" : "Test and confirm tools"}
             </button>
           )}
           <button type="button" className={button} aria-label={`Edit ${c.name}`} onClick={() => setEditing(true)} disabled={editing}>
+            <Pencil aria-hidden="true" />
             Edit
           </button>
           {confirming ? (
             <span className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Confirm removing ${c.name}`}>
               Remove it and its secrets?
-              <button type="button" className={`${button} text-destructive`} onClick={() => void remove()}>
+              <button type="button" className="bbd-ui-btn bbd-ui-danger" data-sure="" onClick={() => void remove()}>
                 Remove
               </button>
-              <button type="button" className={button} onClick={() => setConfirming(false)}>
+              <button type="button" className="bbd-ui-btn" onClick={() => setConfirming(false)}>
                 Cancel
               </button>
             </span>
           ) : (
-            <button type="button" className={button} aria-label={`Remove ${c.name}`} onClick={() => setConfirming(true)}>
+            <button type="button" className="bbd-ui-btn bbd-ui-danger" aria-label={`Remove ${c.name}`} onClick={() => setConfirming(true)}>
+              <Trash2 aria-hidden="true" />
               Remove
             </button>
           )}
@@ -229,12 +236,12 @@ function ToolConfirm({ check, onConfirm }: { check: Check; onConfirm: (names: st
       return next;
     });
   return (
-    <fieldset className="space-y-1 rounded-md border border-border p-2">
+    <fieldset className="bbd-ui-panel space-y-1.5 p-3">
       <legend className="px-1 text-xs font-medium text-foreground">Read-only tools the server offers</legend>
       {check.readOnly.length === 0 && <p className="text-xs text-muted-foreground">The server marks no tool read-only, so none can be used.</p>}
       {check.readOnly.map((t) => (
-        <label key={t.name} className="flex items-start gap-2 text-xs">
-          <input type="checkbox" checked={chosen.has(t.name)} onChange={() => toggle(t.name)} />
+        <label key={t.name} className="flex cursor-pointer items-start gap-2 text-xs">
+          <input type="checkbox" className="bbd-ui-check" checked={chosen.has(t.name)} onChange={() => toggle(t.name)} />
           <span>
             <span className="font-mono">{t.name}</span>
             {before && !check.confirmed.includes(t.name) && " (new)"}
@@ -247,7 +254,7 @@ function ToolConfirm({ check, onConfirm }: { check: Check; onConfirm: (names: st
           {check.others === 1 ? "1 other tool is" : `${check.others} other tools are`} not marked read-only and can never be called.
         </p>
       )}
-      <button type="button" className={button} onClick={() => onConfirm([...chosen])}>
+      <button type="button" className="bbd-ui-btn bbd-ui-main mt-1" onClick={() => onConfirm([...chosen])}>
         Confirm these tools
       </button>
     </fieldset>
@@ -256,7 +263,7 @@ function ToolConfirm({ check, onConfirm }: { check: Check; onConfirm: (names: st
 
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block space-y-0.5 text-xs">
+    <label className="block space-y-1 text-xs">
       <span className="text-muted-foreground">{label}</span>
       {children}
     </label>
@@ -267,7 +274,8 @@ function AddForm({ rpc, onAdded }: { rpc: Rpc; onAdded: (id: string, kind: Kind)
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
-      <button type="button" className={button} onClick={() => setOpen(true)}>
+      <button type="button" className="bbd-ui-btn bbd-ui-main bbd-ui-big" onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" />
         Add a connection
       </button>
     );
@@ -310,7 +318,7 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
 
   return (
     <form
-      className="space-y-2 rounded-md border border-border p-3"
+      className="bbd-ui-panel space-y-3 p-4"
       aria-label={title}
       onSubmit={(e) => {
         e.preventDefault();
@@ -323,11 +331,11 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
       ) : (
         <>
           <Labeled label="Kind">
-            <select className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+            <Picker className="h-[30px]! w-full" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
               <option value="stdio">Local command (stdio)</option>
               <option value="http">Web server (streamable HTTP)</option>
               <option value="api">Web API (GET requests for JSON)</option>
-            </select>
+            </Picker>
           </Labeled>
           <Labeled label="Name (letters, digits, _ . -)">
             <input className={field} value={form.name} onChange={set("name")} />
@@ -366,10 +374,10 @@ function ConnectionForm(props: { rpc: Rpc; editing?: ConnectionView; onCancel: (
       )}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" className={button}>
+        <button type="submit" className="bbd-ui-btn bbd-ui-main">
           {editing ? "Save changes" : "Add"}
         </button>
-        <button type="button" className={button} onClick={onCancel}>
+        <button type="button" className="bbd-ui-btn" onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -401,12 +409,13 @@ function Discover({ rpc, onImported }: { rpc: Rpc; onImported: (id: string) => P
   };
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-3">
+    <div className="bbd-ui-panel space-y-2.5 p-4">
       <p className="font-medium text-foreground">Find existing servers</p>
       <p className="text-xs text-muted-foreground">Reads Claude Code's user config file and, if you give a folder, its .mcp.json. Only names and kinds are shown; nothing is imported until you click Import.</p>
       <div className="flex flex-wrap gap-2">
         <input className={`${field} max-w-md`} aria-label="Project folder (optional)" placeholder="Project folder (optional, absolute path)" value={folder} onChange={(e) => setFolder(e.target.value)} />
         <button type="button" className={button} onClick={() => void find()}>
+          <Search aria-hidden="true" />
           Find existing servers
         </button>
       </div>
@@ -421,7 +430,7 @@ function Discover({ rpc, onImported }: { rpc: Rpc; onImported: (id: string) => P
           {found.servers.length === 0 ? (
             <p className="text-xs text-muted-foreground">No servers found.</p>
           ) : (
-            <ul className="divide-y divide-border rounded-md border border-border" aria-label="Servers found">
+            <ul className="bbd-ui-panel divide-y divide-border" aria-label="Servers found">
               {found.servers.map((s) => (
                 <li key={key(s)} className="flex flex-wrap items-center justify-between gap-2 p-2 text-xs">
                   <span>

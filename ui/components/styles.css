@@ -2550,7 +2550,7 @@
 }
 .bbd-skeleton > span {
   height: 96px;
-  border-radius: 8px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .bbd-skeleton > span:first-of-type {
@@ -2576,14 +2576,14 @@
   position: relative;
   overflow: hidden;
   aspect-ratio: 4 / 3;
-  border-radius: 10px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--foreground) 4%, var(--background));
   box-shadow: 0 0 0 1px var(--border);
   transition: box-shadow var(--bbd-quick) var(--bbd-ease-out), transform var(--bbd-enter) var(--bbd-ease-out);
 }
 .bbd-tile-card:hover .bbd-mini,
 .bbd-tile-card:has(.bbd-tile-open:focus-visible) .bbd-mini {
-  box-shadow: 0 0 0 1px var(--input), 0 10px 26px -12px rgb(0 0 0 / 0.45);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, var(--border)), 0 10px 26px -12px rgb(0 0 0 / 0.45);
   transform: translateY(-2px);
 }
 .bbd-tile-card:has(.bbd-tile-open:focus-visible) .bbd-mini {
@@ -2627,7 +2627,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 10px;
+  border-radius: 14px;
 }
 .bbd-tile-acts {
   position: absolute;
@@ -2636,10 +2636,10 @@
   z-index: 1;
   display: flex;
   gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--background);
-  box-shadow: 0 0 0 1px var(--border);
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--popover, var(--background));
+  box-shadow: 0 0 0 1px var(--border), 0 4px 14px rgb(0 0 0 / 0.16);
   opacity: 0;
   transition: opacity var(--bbd-quick) var(--bbd-ease-out);
 }
@@ -2690,11 +2690,7 @@
 }
 
 /* The header's Colours popover (ui/colours.tsx). Panel chrome, outside the dashboard's tokens, so it
-   uses bb's own variables. It drops in like the Drawer; a swatch lifts on hover; the chosen one is ringed. */
-.bbd-pop {
-  font-family: var(--font-sans); /* the plugin's own popovers, over a dashboard that may have another font */
-  animation: bbd-drawer-in var(--bbd-enter) var(--bbd-ease-out) both;
-}
+   uses bb's own variables. A swatch lifts on hover; the chosen one is ringed. */
 .bbd-swatch {
   width: 22px;
   height: 22px;
@@ -2879,9 +2875,8 @@
 }
 
 /* A dashboard with a look of its own (ui/panel.tsx: a preset, a fixed mode, its own page colour, or the
-   viewer's Colours look): its page fills the view, header included, in its own colours. Only the header's
-   own triggers take them (the Colours trigger is the one with a dialog); bb's popovers, dialogs, notices and the
-   script badge, which warns, keep bb's. */
+   viewer's Colours look): its page fills the view, header included, in its own colours. The header's controls take
+   them too (ui/chrome.css). */
 .bbd-own {
   padding: 10px 12px 12px;
   border-radius: 8px;
@@ -2894,17 +2889,6 @@
 .bbd-own > header > div > .text-muted-foreground {
   color: var(--openui-dashboard-ink-secondary);
 }
-.bbd-own > header [role="group"] > :is(button, select),
-.bbd-own > header [role="group"] > div > button[aria-haspopup="dialog"] {
-  border-color: var(--openui-dashboard-border-strong);
-  background-color: transparent;
-  color: var(--openui-dashboard-ink);
-}
-.bbd-own > header [role="group"] > :is(button, select):is(:hover, [aria-pressed="true"]):not(:disabled),
-.bbd-own > header [role="group"] > div > button[aria-haspopup="dialog"]:is(:hover, [aria-expanded="true"]) {
-  background-color: color-mix(in srgb, var(--openui-dashboard-ink) 10%, transparent);
-}
-
 /* Display style (theme.display) for titles and big numbers: one attribute per property, so a property the
    theme leaves out keeps each element's own. After the section-title rule above, which it must beat. */
 [data-bbd-df] .bbd-root :is(.openui-dashboard-section-title, .openui-dashboard-card-title, .bbd-hero-title, .openui-dashboard-kpi-value, .openui-dashboard-kpi-compact-value, .openui-dashboard-kpi-text-value, .bbd-big, .bbd-tile-value, .bbd-countdown-left) {

@@ -97,7 +97,7 @@ describe("in the side-panel tab", () => {
     fireEvent.click(await slot.findByRole("button", { name: "Docs" }));
     for (const name of ["Script", "Local file", "Data"]) fireEvent.click(slot.getByRole("button", { name }));
     expect(slot.inspection.navigateCalls).toEqual([{ method: "openUrl", url: "https://example.com/docs" }]);
-    expect(slot.getByText("Only http and https links open from a dashboard.")).toBeTruthy();
+    expect(await slot.findAllByText("Only http and https links open from a dashboard.")).toBeTruthy();
     expect(slot.inspection.sdkCalls).toEqual([]);
   });
 

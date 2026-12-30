@@ -13,7 +13,6 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
 import { FOLDER, TEST_PATH, memorySecrets, startHost } from "../test/host";
 import { POPOVER, QUOTE_CAP, REQUEST_CAP, changeMessage, editable, placePopover } from "./edit";
-import { CONTROL, ICON_CONTROL } from "./colours";
 import { DashboardsPage } from "./gallery";
 import { library } from "./library";
 import { DashboardTab, DashboardView } from "./panel";
@@ -137,11 +136,11 @@ describe("the Edit toggle", () => {
         fireEvent.click(fullPage[0]!);
         expect(slot.inspection.navigateCalls.at(-1)).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: host.id } });
       }
-      for (const control of controls) expect(control.className.startsWith(CONTROL) || control.className.startsWith(ICON_CONTROL)).toBe(true);
+      for (const control of controls) expect(control.className).toMatch(/^bbd-ui-(btn|picker)\b/);
       expect(group.parentElement!.tagName).toBe("HEADER");
       const before = editButton(slot).className;
       fireEvent.click(editButton(slot));
-      expect(editButton(slot).className).toBe(before); // aria-pressed:bg-accent fills it; the box stays
+      expect(editButton(slot).className).toBe(before); // aria-pressed fills it; the box stays
       slot.lifecycle.unmount();
     }
   });
@@ -172,7 +171,7 @@ describe("the Edit toggle", () => {
     await slot.findByText("Version 1 of 2, read-only.");
     expect(editButton(slot)).toHaveProperty("disabled", true);
     expect(editButton(slot).getAttribute("aria-pressed")).toBe("false");
-    expect(editButton(slot).title).toBe("Old versions are read-only: go back to the latest to request a change");
+    expect(editButton(slot).getAttribute("aria-description")).toBe("Old versions are read-only: go back to the latest to request a change");
     expect(slot.container.querySelector(".bbd-spot")).toBeNull();
     fireEvent.click(slot.getByRole("button", { name: "Back to latest" }));
     await slot.findByText("Orders now");
@@ -228,7 +227,7 @@ describe("picking a part", () => {
     expect(pickedName(slot)).toBe('TimeSeries "Revenue"');
     expect(spot(slot, 'TimeSeries "Revenue"').getAttribute("aria-expanded")).toBe("true");
     const crumbs = within(popover(slot)).getByRole("navigation", { name: "Where it is" });
-    expect(Array.from(crumbs.querySelectorAll("li"), (li) => li.textContent)).toEqual(['Section "Trends"', '›Card "Revenue by week"', '›TimeSeries "Revenue"']);
+    expect(Array.from(crumbs.querySelectorAll("li"), (li) => li.textContent)).toEqual(['Section "Trends"', 'Card "Revenue by week"', 'TimeSeries "Revenue"']);
     expect(within(crumbs).getByText('TimeSeries "Revenue"').getAttribute("aria-current")).toBe("location");
     fireEvent.change(slot.getByLabelText("What should change?"), { target: { value: "Compare with last year" } });
     fireEvent.click(within(crumbs).getByRole("button", { name: 'Card "Revenue by week"' }));
@@ -800,7 +799,7 @@ describe("changing a part by hand", () => {
     drag(120);
     expect(sheet(slot)).toContain("* 0.459"); // it follows the pointer: (316 + 120) / 948
     expect(marked(slot)).toEqual(["card1 Revenue by week", "card2 Refunds", "orders Orders in 7d"]);
-    const pop = slot.container.querySelector<HTMLElement>(".bbd-pop[role=dialog]")!;
+    const pop = slot.container.querySelector<HTMLElement>(".bbd-ui-pop[role=dialog]")!;
     expect(pop.style.visibility).toBe("hidden");
     fireEvent.keyDown(right, { key: "Escape" });
     expect([sheet(slot), marked(slot), bar(slot)]).toEqual(["", [], null]);

@@ -1,10 +1,11 @@
 // Sizes and text styles by hand, for the part picked in Edit mode (ui/edit.tsx): grips on its edges to drag it to any
 // size, and the font, size, weight, alignment and colour of its texts. What they give is kept as theme.parts (parts.ts).
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, RotateCcw } from "lucide-react";
 import { ALIGNS, LIMITS, STACKED, TYPE, type PartStyle } from "../parts";
 import { FONTS, type FontChoice } from "../shared";
 import { rgbOf } from "./colours";
+import { NumberField, Picker, Track } from "./kit";
 
 const clamp = (value: number, [min, max]: readonly [number, number]) => Math.min(Math.max(value, min), Math.max(min, max));
 const down = (value: number) => Math.floor(value * 100) / 100; // never up: a row's shares must not pass 100
@@ -110,7 +111,7 @@ export function Grips({ room, area, widths, show, done }: { room: Room; area: { 
           {...(side === "corner"
             ? { "aria-hidden": true }
             : { role: "slider", tabIndex: 0, "aria-label": LABEL[side], "aria-orientation": side === "bottom" ? "vertical" : "horizontal", "aria-valuenow": Math.round(side === "bottom" ? start.height : start.widths[room.at]!), "aria-valuetext": side === "bottom" ? `${Math.round(start.height)} pixels` : `${Math.round(start.widths[room.at]!)}% wide` })}
-          title={side === "corner" ? "Drag to resize" : "Drag to resize, or use the arrow keys"}
+          data-tip={side === "corner" ? "Drag to resize" : "Drag to resize, or use the arrow keys"}
           style={{
             top: area.top + (side === "bottom" || side === "corner" ? area.height : 0),
             left: area.left + (side === "right" || side === "corner" ? area.width : 0),
@@ -174,8 +175,6 @@ const named = (kind: string) => {
 
 const FONT_NAMES: Record<FontChoice, string> = { sans: "System sans", serif: "System serif", mono: "System mono", rounded: "Rounded", inter: "Inter", archivo: "Archivo", bricolage: "Bricolage", fraunces: "Fraunces", grotesk: "Space Grotesk", "jetbrains-mono": "JetBrains Mono" };
 const ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight };
-const field = "h-6 rounded-md border border-border bg-background px-1.5 text-xs text-foreground";
-const toggle = "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border hover:bg-accent aria-pressed:bg-accent aria-pressed:border-foreground";
 
 /** The look of one kind of text: `here`, what "only here" is called, null when the program has no one place for it; else everywhere in the dashboard. */
 export function TextStyles({ texts, kind, setKind, here, styleOf, change }: { texts: Words[]; kind: string | null; setKind: (kind: string) => void; here: string | null; styleOf: (kind: string, everywhere: boolean) => PartStyle | undefined; change: (kind: string, everywhere: boolean, patch: PartStyle | null) => void }) {
@@ -191,66 +190,64 @@ export function TextStyles({ texts, kind, setKind, here, styleOf, change }: { te
   const weight = own?.weight ?? Number(drawn.fontWeight);
   const align = own?.align ?? (drawn.textAlign === "center" ? "center" : ["right", "end"].includes(drawn.textAlign) ? "right" : "left");
   return (
-    <div role="group" aria-label="Text style" className="space-y-1.5">
-      <div className="flex items-center gap-1.5">
-        <label htmlFor={`${group}-which`} className="font-medium">
+    <div role="group" aria-label="Text style" className="space-y-2">
+      <div className="flex items-center gap-2">
+        <label htmlFor={`${group}-which`} className="font-semibold">
           Text
         </label>
-        <select id={`${group}-which`} className={`${field} min-w-0 flex-1`} value={text.kind} onChange={(e) => setKind(e.target.value)}>
+        <Picker id={`${group}-which`} className="flex-1" value={text.kind} onChange={(e) => setKind(e.target.value)}>
           {texts.map((t) => (
             <option key={t.kind} value={t.kind}>
               {`${named(t.kind)}: ${t.says.length > 28 ? `${t.says.slice(0, 27)}…` : t.says}`}
             </option>
           ))}
-        </select>
+        </Picker>
       </div>
       <div className="flex items-center gap-1.5">
-        <select aria-label="Font" className={`${field} min-w-0 flex-1`} value={own?.font ?? ""} onChange={(e) => set({ font: (e.target.value || undefined) as FontChoice | undefined })}>
+        <Picker aria-label="Font" className="flex-1" value={own?.font ?? ""} onChange={(e) => set({ font: (e.target.value || undefined) as FontChoice | undefined })}>
           <option value="">Own font</option>
           {(Object.keys(FONTS) as FontChoice[]).map((f) => (
-            <option key={f} value={f}>
+            <option key={f} value={f} style={{ fontFamily: FONTS[f] }}>
               {FONT_NAMES[f]}
             </option>
           ))}
-        </select>
-        <SizeField key={`${text.kind} ${all}`} value={own?.size ?? (Math.round(parseFloat(drawn.fontSize)) || 14)} onChange={(size) => set({ size })} />
-        <button type="button" className={toggle} aria-label="Bold" title="Bold" aria-pressed={weight >= 600} onClick={() => set({ weight: weight >= 600 ? 400 : 700 })}>
-          <Bold size={13} aria-hidden="true" />
+        </Picker>
+        <NumberField key={`${text.kind} ${all}`} label="Text size in pixels" less="Smaller" more="Larger" min={LIMITS.size[0]} max={LIMITS.size[1]} value={own?.size ?? (Math.round(parseFloat(drawn.fontSize)) || 14)} onChange={(size) => set({ size })} />
+      </div>
+      <div className="flex items-center gap-1.5">
+        <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Bold" data-tip="Bold" aria-pressed={weight >= 600} onClick={() => set({ weight: weight >= 600 ? 400 : 700 })}>
+          <Bold aria-hidden="true" />
         </button>
+        <span className="bbd-ui-divider" aria-hidden="true" />
         {ALIGNS.map((a) => {
           const Icon = ICONS[a];
           return (
-            <button key={a} type="button" className={toggle} aria-label={`Align ${a}`} title={`Align ${a}`} aria-pressed={align === a} onClick={() => set({ align: a })}>
-              <Icon size={13} aria-hidden="true" />
+            <button key={a} type="button" className="bbd-ui-btn bbd-ui-square" aria-label={`Align ${a}`} data-tip={`Align ${a}`} aria-pressed={align === a} onClick={() => set({ align: a })}>
+              <Icon aria-hidden="true" />
             </button>
           );
         })}
-        <input type="color" aria-label="Text colour" title="Text colour" className="bbd-swatch bbd-swatch-custom shrink-0" value={typeof colour === "string" ? colour : colour ? `#${[colour.r, colour.g, colour.b].map((n) => n.toString(16).padStart(2, "0")).join("")}` : "#808080"} onChange={(e) => set({ color: e.target.value })} />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {text.kind !== "" &&
-          (here === null ? [true] : [false, true]).map((every) => (
-            <label key={String(every)} className="flex items-center gap-1">
-              <input type="radio" name={`${group}-where`} checked={everywhere === every} onChange={() => setEverywhere(every)} />
-              {every ? "Everywhere like it" : here}
-            </label>
-          ))}
+        <span className="bbd-ui-divider" aria-hidden="true" />
+        <input type="color" aria-label="Text colour" data-tip="Text colour" className="bbd-swatch bbd-swatch-custom mx-1 shrink-0" value={typeof colour === "string" ? colour : colour ? `#${[colour.r, colour.g, colour.b].map((n) => n.toString(16).padStart(2, "0")).join("")}` : "#808080"} onChange={(e) => set({ color: e.target.value })} />
         {own && TYPE.some((field) => own[field] !== undefined) && (
-          <button type="button" className="ml-auto text-muted-foreground underline hover:text-foreground" onClick={() => change(text.kind, all, null)}>
-            Reset text
+          <button type="button" className="bbd-ui-btn bbd-ui-square ml-auto" aria-label="Reset text" data-tip="Reset text" onClick={() => change(text.kind, all, null)}>
+            <RotateCcw aria-hidden="true" />
           </button>
         )}
       </div>
+      {text.kind !== "" && here !== null && (
+        <Track
+          label="Where this text style goes"
+          className="w-full"
+          value={everywhere ? "every" : "here"}
+          options={[
+            { value: "here", name: here },
+            { value: "every", name: "Everywhere like it" },
+          ]}
+          onChange={(where) => setEverywhere(where === "every")}
+        />
+      )}
+      {text.kind !== "" && here === null && <p className="text-xs text-muted-foreground">It is made from data, so this changes every text like it.</p>}
     </div>
   );
-}
-
-/** Its number is typed, or stepped with the field's own arrows; a size outside the limits is taken to the nearest. */
-function SizeField({ value, onChange }: { value: number; onChange: (size: number) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const take = (raw: string) => {
-    const size = Number(raw);
-    if (raw !== "" && Number.isFinite(size) && size >= LIMITS.size[0] && size !== value) onChange(clamp(size, LIMITS.size));
-  };
-  return <input type="number" aria-label="Text size in pixels" title="Text size in pixels" className={`${field} w-14 shrink-0`} min={LIMITS.size[0]} max={LIMITS.size[1]} value={typed ?? value} onChange={(e) => (setTyped(e.target.value), take(e.target.value))} onBlur={() => setTyped(null)} />;
 }

@@ -2,8 +2,9 @@
 // in a popover in the dashboard's header and kept in this browser only. They become dashboard tokens
 // laid over bb's mapping and the dashboard's saved theme (ui/panel.tsx); no model call, no new version.
 // The colour maths are small pure functions, tested in ui/colours.test.tsx.
-import { Palette } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Check, Moon, Palette, RotateCcw, Sun, SunMoon } from "lucide-react";
+import { useId } from "react";
+import { Pop, Track, tip } from "./kit";
 
 export type Mode = "light" | "dark";
 export type Rgb = { r: number; g: number; b: number }; // 0 to 255 each
@@ -239,42 +240,10 @@ export function saveChoices(key: string, choices: Choices) {
 }
 
 const nameOf = (hex: string | undefined) => (hex === undefined ? undefined : (SWATCHES.find((s) => s.hex === hex)?.name ?? `custom ${hex}`));
-const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent";
-/** One box for every control in a dashboard's header (Edit, Colours, the script badge, the version list), so they line up. */
-/** The same, for an icon alone: its name is its aria-label and tooltip. */
-export const ICON_CONTROL = "inline-flex h-6 w-6 items-center justify-center rounded-md border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
-export const CONTROL = "inline-flex h-6 items-center rounded-md border border-border px-2 text-xs leading-none hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
-/** For a header popover's ref: it hangs from its button's right edge, which in a narrow panel is near the left one, so it moves back into view. */
-export const keepInside = (popover: HTMLElement | null) => {
-  const header = popover?.closest("header");
-  if (!popover || !header) return;
-  const out = header.getBoundingClientRect().left - popover.getBoundingClientRect().left;
-  if (out > 0) popover.style.right = `${-out}px`;
-};
-
-/** The header's Colours button and its popover. Every pick applies at once; Reset forgets them all. */
+/** The header's Colours button and its popup. Every pick applies at once; Reset forgets them all. */
 export function ColourControl({ choices, onChange }: { choices: Choices; onChange: (next: Choices) => void }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const popover = useId();
   const group = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !open) return;
-    e.preventDefault(); // bb's own Escape (back to the app) is for when nothing of ours is open
-    e.stopPropagation();
-    setOpen(false);
-    trigger.current?.focus();
-  };
   const set = (patch: Choices) => onChange(readChoices({ ...choices, ...patch }));
   const summary = [
     `Accent: ${nameOf(choices.accent) ?? "the dashboard's own"}.`,
@@ -283,62 +252,64 @@ export function ColourControl({ choices, onChange }: { choices: Choices; onChang
   ].join(" ");
 
   return (
-    <div ref={box} className="relative flex" onKeyDown={onKeyDown}>
-      <button ref={trigger} type="button" className={ICON_CONTROL} aria-label="Colours" title="Colours: this view's accent, charts and look" aria-haspopup="dialog" aria-expanded={open} aria-controls={popover} onClick={() => setOpen(!open)}>
-        <Palette size={13} aria-hidden="true" />
-      </button>
-      {open && (
-        <div ref={keepInside} id={popover} role="dialog" aria-label="Dashboard colours" className="bbd-pop absolute right-0 top-full z-40 mt-1 w-64 space-y-3 rounded-md border border-border bg-background p-3 text-xs text-foreground shadow-lg">
-          <div role="group" aria-labelledby={`${group}-accent`} className="space-y-1.5">
-            <p id={`${group}-accent`} className="font-medium">
-              Accent
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SWATCHES.map((s) => (
-                <button key={s.hex} type="button" className="bbd-swatch" aria-label={s.name} title={s.name} aria-pressed={choices.accent === s.hex} style={{ background: s.hex }} onClick={() => set({ accent: s.hex })} />
-              ))}
-              <label className="flex items-center gap-1 text-muted-foreground" title="Custom colour">
-                <input type="color" className="bbd-swatch bbd-swatch-custom" aria-label="Custom accent colour" value={choices.accent ?? "#7f7f7f"} onChange={(e) => set({ accent: e.target.value })} />
-                Custom
-              </label>
-            </div>
-          </div>
-          <fieldset className="space-y-1">
-            <legend className="mb-1 font-medium">Chart colours</legend>
-            {(Object.keys(CHARTS) as ChartChoice[]).map((key) => (
-              <label key={key} className="flex items-center gap-2">
-                <input type="radio" name={`${group}-charts`} checked={(choices.charts ?? "accent") === key} onChange={() => set({ charts: key === "accent" ? undefined : key })} />
-                <span className="flex-1">{CHARTS[key]}</span>
-                {key !== "accent" && (
-                  <span className="flex" aria-hidden="true">
-                    {PALETTES[key].colours.map((c) => (
-                      <span key={c} className="size-2.5" style={{ background: c }} />
-                    ))}
-                  </span>
-                )}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="space-y-1">
-            <legend className="mb-1 font-medium">Look of this dashboard</legend>
-            {([undefined, "light", "dark"] as const).map((look) => (
-              <label key={look ?? "bb"} className="flex items-center gap-2">
-                <input type="radio" name={`${group}-look`} checked={choices.look === look} onChange={() => set({ look })} />
-                {look === undefined ? "Follow bb" : look === "light" ? "Light" : "Dark"}
-              </label>
-            ))}
-          </fieldset>
-          <div className="flex items-center justify-between gap-2">
-            <button type="button" className={button} onClick={() => onChange({})}>
-              Reset
-            </button>
-            <span className="text-muted-foreground">Kept in this browser only</span>
-          </div>
-          <p role="status" className="text-muted-foreground">
-            {summary}
-          </p>
+    <Pop
+      name="Dashboard colours"
+      className="w-72 space-y-4 p-4"
+      button={{ className: "bbd-ui-btn bbd-ui-square", "aria-label": "Colours", ...tip("Colours: this view's accent, charts and look"), children: <Palette aria-hidden="true" /> }}
+    >
+      <div role="group" aria-labelledby={`${group}-accent`} className="space-y-2">
+        <h3 id={`${group}-accent`}>Accent</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {SWATCHES.map((s) => (
+            <button key={s.hex} type="button" className="bbd-swatch" aria-label={s.name} data-tip={s.name} aria-pressed={choices.accent === s.hex} style={{ background: s.hex }} onClick={() => set({ accent: s.hex })} />
+          ))}
+          <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground" data-tip="Custom colour">
+            <input type="color" className="bbd-swatch bbd-swatch-custom" aria-label="Custom accent colour" value={choices.accent ?? "#7f7f7f"} onChange={(e) => set({ accent: e.target.value })} />
+            Custom
+          </label>
         </div>
-      )}
-    </div>
+      </div>
+      <fieldset>
+        <legend className="mb-1">Chart colours</legend>
+        {(Object.keys(CHARTS) as ChartChoice[]).map((key) => (
+          <label key={key} className="bbd-ui-choice">
+            <input type="radio" className="sr-only" name={`${group}-charts`} checked={(choices.charts ?? "accent") === key} onChange={() => set({ charts: key === "accent" ? undefined : key })} />
+            <span className="flex-1">{CHARTS[key]}</span>
+            {key !== "accent" && (
+              <span className="flex overflow-hidden rounded-full" aria-hidden="true">
+                {PALETTES[key].colours.map((c) => (
+                  <span key={c} className="size-2.5" style={{ background: c }} />
+                ))}
+              </span>
+            )}
+            <Check aria-hidden="true" />
+          </label>
+        ))}
+      </fieldset>
+      <div className="space-y-2">
+        <h3>Look of this dashboard</h3>
+        <Track
+          label="Look of this dashboard"
+          className="w-full"
+          value={choices.look ?? "bb"}
+          options={[
+            { value: "bb", name: "Follow bb", icon: SunMoon },
+            { value: "light", name: "Light", icon: Sun },
+            { value: "dark", name: "Dark", icon: Moon },
+          ]}
+          onChange={(look) => set({ look: look === "bb" ? undefined : look })}
+        />
+      </div>
+      <p role="status" className="border-t border-border pt-3 text-xs text-muted-foreground">
+        {summary}
+      </p>
+      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <p>Kept in this browser only</p>
+        <button type="button" className="bbd-ui-btn bbd-ui-lined" onClick={() => onChange({})}>
+          <RotateCcw aria-hidden="true" />
+          Reset
+        </button>
+      </div>
+    </Pop>
   );
 }

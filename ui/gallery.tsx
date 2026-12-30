@@ -3,7 +3,7 @@
 // sub-path) shows it with the side-panel tab's own view. The sub-path "looks" shows samples to start from
 // (ui/looks.tsx). A deleted one can be restored from the sub-path "deleted" for TRASH_DAYS. The sub-path
 // "connections" shows the plugin's connections (ui/connections.tsx).
-import { Copy, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, LayoutDashboard, Palette, Pencil, Plug, Plus, RotateCcw, Search, SearchX, Star, Trash2, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   experimental_usePluginId,
@@ -14,10 +14,12 @@ import {
   useSdk,
   type PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
+import { toast } from "sonner";
 import { ALERTS_CHANGED, DASHBOARD_SAVED, TRASH_DAYS, dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
 import { ConnectionsSection } from "./connections";
 import { updatedAgo } from "./components/live";
+import { None, Note, Picker, Tips, nth, tip, useMark } from "./kit";
 import { Looks } from "./looks";
 import { Miniature, type LastKnown } from "./mini";
 import { DashboardView, forgetDashboard, when } from "./panel";
@@ -32,8 +34,6 @@ type Summary = { id: string; title: string; versions: number; createdAt: number;
 type Firing = { id: string; label: string; side: "above" | "below"; shown: string };
 type Trashed = { id: string; title: string; deletedAt: number };
 type Changed = { ok: true } | { ok: false; error: string };
-const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent";
-const field = "rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground";
 
 const SORTS = {
   changed: ["Last changed", (a, b) => b.updatedAt - a.updatedAt],
@@ -44,7 +44,7 @@ type Sort = keyof typeof SORTS;
 
 function IconButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: ReactNode }) {
   return (
-    <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+    <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label={label} data-tip={label} aria-pressed={pressed} onClick={onClick}>
       {children}
     </button>
   );
@@ -67,7 +67,6 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("changed");
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
-  const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const latest = useRef(0); // only the newest request may set state
   const lastKnown = useCallback<LastKnown>((input) => rpc.current.call("source_last", input), []);
   const scroller = useRef<HTMLDivElement>(null);
@@ -121,11 +120,10 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
     return why === null;
   };
   const remove = async ({ id, title }: Summary) => {
-    if (await change(() => rpc.current.call("delete", { id }), "delete")) setUndo({ id, title });
+    if (await change(() => rpc.current.call("delete", { id }), "delete"))
+      toast(`Deleted "${title}". It can be restored for ${TRASH_DAYS} days.`, { duration: 10_000, action: { label: "Undo", onClick: () => void restore(id) } });
   };
-  const restore = async (id: string) => {
-    if ((await change(() => rpc.current.call("undelete", { id }), "restore")) && undo?.id === id) setUndo(null);
-  };
+  const restore = (id: string) => change(() => rpc.current.call("undelete", { id }), "restore");
   const rename = async () => {
     if (renaming === null) return;
     const { id, title } = renaming;
@@ -134,6 +132,19 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
     if (title.trim() !== "" && title.trim() !== before) await change(() => rpc.current.call("rename", { id, title: title.trim() }), "rename");
   };
 
+  const tabs = useMark<HTMLElement>("[aria-current]");
+  const finder = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "/" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !finder.current?.checkVisibility?.()) return;
+      if ((e.target as Element).closest?.("input, textarea, select, [contenteditable], [role=dialog], [role=menu]")) return;
+      e.preventDefault();
+      finder.current.focus();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
   const open = (id?: string) => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: id ?? "" });
   const start = (initialPrompt: string) => navigate.toCompose({ initialPrompt, focusPrompt: true });
   const liveThread = (threadId: string | null) => (threadId !== null && threads.has(threadId) ? threadId : null);
@@ -141,7 +152,8 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   if (selected !== null) {
     return (
       <div className="h-full overflow-auto p-4 md:p-5">
-        <button type="button" className={`${button} mb-3`} onClick={() => open()}>
+        <button type="button" className="bbd-ui-btn -ml-1.5 mb-3" onClick={() => open()}>
+          <ArrowLeft aria-hidden="true" />
           All dashboards
         </button>
         <DashboardView key={selected} id={selected} threadId={liveThread(dashboards?.find((a) => a.id === selected)?.threadId ?? null)} visible /* no tab to hide it */ />
@@ -149,41 +161,39 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
     );
   }
 
-  const section = (path: string, name: string, count?: number) => (
-    <button
-      type="button"
-      className="shrink-0 rounded-md px-2.5 py-1 text-muted-foreground hover:text-foreground aria-[current]:bg-background aria-[current]:text-foreground aria-[current]:shadow-sm"
-      aria-current={place === path ? "page" : undefined}
-      onClick={() => open(path)}
-    >
+  const section = (path: string, name: string, Icon: LucideIcon, count?: number) => (
+    <button type="button" aria-label={count === undefined ? undefined : `${name} (${count})`} aria-current={place === path ? "page" : undefined} onClick={() => open(path)}>
+      <Icon aria-hidden="true" />
       {name}
-      {count !== undefined && <span className="ml-1.5 text-xs tabular-nums opacity-70">{count}</span>}
+      {count !== undefined && <span className="bbd-ui-count">{count}</span>}
     </button>
   );
   const frame = (children: ReactNode) => (
     <div ref={scroller} className="h-full overflow-auto p-4 md:p-6" onScroll={(e) => place === "" && (scrolled.current = e.currentTarget.scrollTop)}>
-      <div className="mx-auto w-full max-w-6xl space-y-5 text-sm">
-        <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="mx-auto w-full max-w-6xl space-y-6 text-sm">
+        <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">Dashboards</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Dashboards</h1>
             <p className="text-muted-foreground">Ask an agent for any dashboard, in any style. It stays here.</p>
           </div>
-          <button type="button" className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90" onClick={() => start("Build me a dashboard of ")}>
-            <Plus size={15} aria-hidden="true" />
+          <button type="button" className="bbd-ui-btn bbd-ui-main bbd-ui-big" onClick={() => start("Build me a dashboard of ")}>
+            <Plus aria-hidden="true" />
             New dashboard
           </button>
         </header>
-        <nav aria-label="Plugin sections" className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5">
-          {section("", "Dashboards", dashboards?.length)}
-          {section(LOOKS, "Looks")}
-          {section(CONNECTIONS, "Connections")}
-          {(trashed.length > 0 || place === DELETED) && section(DELETED, `Deleted (${trashed.length})`)}
+        <nav ref={tabs} aria-label="Plugin sections" className="bbd-ui-tabs">
+          <span className="bbd-ui-mark" aria-hidden="true" />
+          {section("", "Dashboards", LayoutDashboard, dashboards?.length)}
+          {section(LOOKS, "Looks", Palette)}
+          {section(CONNECTIONS, "Connections", Plug)}
+          {(trashed.length > 0 || place === DELETED) && section(DELETED, "Deleted", Trash2, trashed.length)}
         </nav>
         {children}
       </div>
+      <Tips />
     </div>
   );
-  const problem = error && <p role="alert" className="text-destructive">{dashboards ? error : `Could not load the dashboards: ${error}`}</p>;
+  const problem = error && <Note bad role="alert">{dashboards ? error : `Could not load the dashboards: ${error}`}</Note>;
 
   if (place === CONNECTIONS) return frame(<ConnectionsSection />);
   const looks = <Looks chosen={place === LOOKS ? subPath.split("/")[1] : undefined} add={(name) => rpc.current.call("look_add", { name })} open={open} start={start} />;
@@ -198,64 +208,49 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   return frame(
     <>
       {problem}
-      {undo && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
-          <span className="min-w-0 flex-1">
-            Deleted "{undo.title}". It can be restored for {TRASH_DAYS} days.
-          </span>
-          <button type="button" className={button} onClick={() => void restore(undo.id)}>
-            Undo
-          </button>
-          <button type="button" className={button} onClick={() => setUndo(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
       {dashboards === undefined ? (
         !error && (
           <>
             <p role="status" className="sr-only">Loading…</p>
-            <div className="bbd-wall" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="bbd-mini" />)}</div>
+            <div className="bbd-wall" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="bbd-mini bbd-ui-wait" />)}</div>
           </>
         )
       ) : dashboards.length === 0 ? (
         <>
-          <div className="space-y-1 rounded-lg border border-border p-4">
-            <p className="font-medium text-foreground">No dashboards yet</p>
-            <p className="text-muted-foreground">
-              Ask an agent in any thread for a dashboard, for example "Build me a dashboard of this week's orders by channel". It saves the dashboard, shows a card in its reply, and the dashboard appears here.
-            </p>
-          </div>
+          <None icon={LayoutDashboard} title="No dashboards yet">
+            Ask an agent in any thread for a dashboard, for example "Build me a dashboard of this week's orders by channel". It saves the dashboard, shows a card in its reply, and the dashboard appears here.
+          </None>
           {looks}
         </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-40 flex-1">
-              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input type="search" className={`${field} w-full rounded-full py-2 pl-9 pr-3`} placeholder="Search dashboards" aria-label="Search dashboards" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <label className="bbd-ui-find min-w-40 flex-1">
+              <Search size={16} aria-hidden="true" />
+              <input ref={finder} type="search" className="bbd-ui-field" placeholder="Search dashboards" aria-label="Search dashboards" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {search === "" && <kbd className="bbd-ui-key" aria-hidden="true">/</kbd>}
             </label>
-            <select className={`${field} rounded-full px-3 py-2`} aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <Picker className="h-10! rounded-full! px-4!" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               {(Object.keys(SORTS) as Sort[]).map((key) => (
                 <option key={key} value={key}>
                   {SORTS[key][0]}
                 </option>
               ))}
-            </select>
+            </Picker>
           </div>
-          {shown.length === 0 && <p role="status" className="text-muted-foreground">No dashboard matches "{search.trim()}".</p>}
+          {shown.length === 0 && <None icon={SearchX}>No dashboard matches "{search.trim()}".</None>}
           {shown.length > 0 && (
             <ul aria-label="Your dashboards" className="bbd-wall">
-              {shown.map((a) => {
+              {shown.map((a, i) => {
                 const thread = liveThread(a.threadId);
                 const past = firing.filter((f) => f.id === a.id);
                 return (
-                  <li key={a.id} className="bbd-tile-card">
+                  <li key={a.id} className="bbd-tile-card bbd-ui-rise" style={nth(i)}>
                     <Miniature load={() => rpc.current.call("read", { id: a.id }).then((r) => r.dashboard)} stamp={String(a.updatedAt)} lastKnown={lastKnown} />
                     <div className="px-0.5 pt-2">
                       {renaming?.id === a.id ? (
                         <input
-                          className={`${field} relative z-[1] w-full`}
+                          className="bbd-ui-field relative z-[1]"
                           aria-label={`New name for ${a.title}`}
                           autoFocus
                           maxLength={120}
@@ -274,40 +269,40 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
                       ) : (
                         <div className="flex items-center gap-1.5">
                           {a.favourite && <Star size={13} aria-hidden="true" className="shrink-0 fill-current text-foreground" />}
-                          <button type="button" className="bbd-tile-open min-w-0 truncate text-left font-medium text-foreground outline-none" title={a.title} onClick={() => open(a.id)}>
+                          <button type="button" className="bbd-tile-open min-w-0 truncate text-left font-medium text-foreground outline-none" data-tip={a.title} onClick={() => open(a.id)}>
                             {a.title}
                           </button>
                         </div>
                       )}
                       <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-                        <span className="shrink-0" title={`Changed ${when(a.updatedAt)}, ${a.versions === 1 ? "1 version" : `${a.versions} versions`} kept`}>
+                        <span className="shrink-0" data-tip={`Changed ${when(a.updatedAt)}, ${a.versions === 1 ? "1 version" : `${a.versions} versions`} kept`}>
                           {updatedAgo(a.updatedAt, Date.now()).replace("Updated ", "")}
                         </span>
                         {thread && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <button type="button" className="relative z-[1] min-w-0 truncate hover:text-foreground hover:underline" title={`Its thread: ${threads.get(thread)}`} onClick={() => navigate.toThread(thread)}>
+                            <button type="button" className="relative z-[1] min-w-0 truncate hover:text-foreground hover:underline" {...tip(`Its thread: ${threads.get(thread)}`)} onClick={() => navigate.toThread(thread)}>
                               {threads.get(thread)}
                             </button>
                           </>
                         )}
                       </p>
                       {past.length > 0 && (
-                        <p className="text-xs text-[var(--warning-text)]">Past its limit: {past.map((f) => `${f.label} is ${f.side} ${f.shown}`).join(", ")}</p>
+                        <p className="bbd-ui-pill mt-1.5" data-tone="warn">Past its limit: {past.map((f) => `${f.label} is ${f.side} ${f.shown}`).join(", ")}</p>
                       )}
                     </div>
                     <div className="bbd-tile-acts" role="group" aria-label={`Change ${a.title}`}>
                       <IconButton label={a.favourite ? `Stop keeping ${a.title} on top` : `Keep ${a.title} on top`} pressed={a.favourite} onClick={() => void change(() => rpc.current.call("favourite", { id: a.id, on: !a.favourite }), "change it")}>
-                        <Star size={15} aria-hidden="true" className={a.favourite ? "fill-current text-foreground" : undefined} />
+                        <Star aria-hidden="true" className={a.favourite ? "fill-current" : undefined} />
                       </IconButton>
                       <IconButton label={`Rename ${a.title}`} onClick={() => setRenaming({ id: a.id, title: a.title })}>
-                        <Pencil size={15} aria-hidden="true" />
+                        <Pencil aria-hidden="true" />
                       </IconButton>
                       <IconButton label={`Duplicate ${a.title}`} onClick={() => void change(() => rpc.current.call("duplicate", { id: a.id }), "duplicate")}>
-                        <Copy size={15} aria-hidden="true" />
+                        <Copy aria-hidden="true" />
                       </IconButton>
                       <IconButton label={`Delete ${a.title}`} onClick={() => void remove(a)}>
-                        <Trash2 size={15} aria-hidden="true" />
+                        <Trash2 aria-hidden="true" />
                       </IconButton>
                     </div>
                   </li>
@@ -324,15 +319,15 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
 /** Deleted dashboards that can still come back. Removing one for good asks first: that cannot be undone. */
 function Deleted({ trashed, onRestore, onRemove }: { trashed: Trashed[]; onRestore: (id: string) => void; onRemove: (id: string) => void }) {
   const [confirming, setConfirming] = useState<string | null>(null);
-  if (trashed.length === 0) return <p className="text-muted-foreground">Nothing here. A deleted dashboard can be restored for {TRASH_DAYS} days.</p>;
+  if (trashed.length === 0) return <None icon={Trash2}>Nothing here. A deleted dashboard can be restored for {TRASH_DAYS} days.</None>;
   return (
     <>
       <p className="text-muted-foreground">
         Each is removed for good {TRASH_DAYS} days after it was deleted. If it runs a script, a restored one asks you to approve it and enter its secrets again.
       </p>
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul className="bbd-ui-panel divide-y divide-border">
         {trashed.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             <div className="min-w-0">
               <p className="font-medium text-foreground">{d.title}</p>
               <p className="text-xs text-muted-foreground">Deleted {when(d.deletedAt)}</p>
@@ -340,19 +335,21 @@ function Deleted({ trashed, onRestore, onRemove }: { trashed: Trashed[]; onResto
             {confirming === d.id ? (
               <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Confirm removing ${d.title}`}>
                 <span>Remove it and all its versions for good? This cannot be undone.</span>
-                <button type="button" className={`${button} text-destructive`} onClick={() => onRemove(d.id)}>
+                <button type="button" className="bbd-ui-btn bbd-ui-danger" data-sure="" onClick={() => onRemove(d.id)}>
+                  <Trash2 aria-hidden="true" />
                   Remove for good
                 </button>
-                <button type="button" className={button} onClick={() => setConfirming(null)}>
+                <button type="button" className="bbd-ui-btn" onClick={() => setConfirming(null)}>
                   Cancel
                 </button>
               </div>
             ) : (
               <div className="flex gap-2">
-                <button type="button" className={button} aria-label={`Restore ${d.title}`} onClick={() => onRestore(d.id)}>
+                <button type="button" className="bbd-ui-btn bbd-ui-lined" aria-label={`Restore ${d.title}`} onClick={() => onRestore(d.id)}>
+                  <RotateCcw aria-hidden="true" />
                   Restore
                 </button>
-                <button type="button" className={button} aria-label={`Remove ${d.title} for good`} onClick={() => setConfirming(d.id)}>
+                <button type="button" className="bbd-ui-btn bbd-ui-danger" aria-label={`Remove ${d.title} for good`} onClick={() => setConfirming(d.id)}>
                   Remove for good
                 </button>
               </div>

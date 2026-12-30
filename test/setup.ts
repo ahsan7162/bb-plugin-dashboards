@@ -1,9 +1,12 @@
 // Browser APIs jsdom lacks that the dashboard library touches (from spikes/openui-lib). Fakes only:
 // no layout happens, so charts draw no marks; tests assert on text. Node-environment tests skip this.
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
 if (typeof window !== "undefined") {
-  const { cleanup } = await import("@testing-library/react");
+  const { cleanup, render } = await import("@testing-library/react");
+  const { createElement } = await import("react");
+  const { Toaster } = await import("sonner");
+  beforeEach(() => void render(createElement(Toaster))); // bb's app draws the toasts
   afterEach(cleanup);
 
   class FakeResizeObserver {

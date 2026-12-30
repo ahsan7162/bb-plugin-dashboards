@@ -33,12 +33,14 @@ import {
   type RefObject,
 } from "react";
 import type {} from "react-dom"; // FragmentInstance's methods
+import { ArrowLeft, ArrowRight, ChevronRight, ListPlus, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { split, tokenize } from "@openuidev/lang-core";
 import { isReactiveAssign, type ComponentRenderProps } from "@openuidev/react-lang";
 import { ViewStateContext } from "../vendor/dashboard-library.mjs";
 import { AnswersContext, WAITING_PROP, WaitingContext, answered, type Answers, type Components, type Waiting } from "./answers";
 import { FILTERS } from "./chartfilter";
 import { useBound } from "./components/bound";
+import { Picker, leaves, tip } from "./kit";
 import { library } from "./library";
 import { SIZES, TYPE as TYPE_FIELDS, partNames, without, type PartStyle, type PartStyles } from "../parts";
 import { move, nameAll, remove, rename, setWidth, textOf, widthsOf, type CardWidth, type Route, type Target } from "./program";
@@ -409,7 +411,7 @@ function WordField({ name, value, onChange }: { name: string; value: string; onC
   const field = {
     id,
     defaultValue: value,
-    className: "w-full rounded-md border border-border bg-background p-1.5 text-xs text-foreground",
+    className: "bbd-ui-field",
     onBlur: ({ currentTarget: el, relatedTarget }: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if ((relatedTarget as HTMLElement | null)?.dataset.cancel !== undefined) return;
       if (el.value.trim() === "") el.value = value;
@@ -418,7 +420,7 @@ function WordField({ name, value, onChange }: { name: string; value: string; onC
   };
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block font-medium">
+      <label htmlFor={id} className="block font-semibold">
         {name}
       </label>
       {value.length > 60 || value.includes("\n") ? (
@@ -562,7 +564,6 @@ const spotKey = (spots: Spot[]) => JSON.stringify(spots.map((s) => [s.id, s.name
 // What reaches the inert dashboard anyway is stopped before the components' own handlers (React's sit at the root).
 const BLOCKED = ["click", "dblclick", "auxclick", "contextmenu", "pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "keydown", "submit"];
 const frameLater = (fn: () => void) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(fn) : setTimeout(fn, 16));
-const button = "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 export function EditLayer(props: {
   parts: Parts;
@@ -591,6 +592,14 @@ export function EditLayer(props: {
   const { parts, content } = props;
   const layer = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
+  const popup = useCallback((el: HTMLDivElement | null) => {
+    popover.current = el;
+    const left = leaves(el);
+    return () => {
+      left();
+      popover.current = null;
+    };
+  }, []);
   const area = useRef<HTMLTextAreaElement>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [hover, setHover] = useState<string | null>(null);
@@ -729,6 +738,7 @@ export function EditLayer(props: {
     pop.style.maxHeight = `${place.maxHeight}px`;
     pop.style.top = `${place.top - origin.top}px`;
     pop.style.left = `${place.left - origin.left}px`;
+    pop.style.transformOrigin = place.top < at.top ? "50% 100%" : "50% 0"; // it grows out of the part
   };
   useLayoutEffect(() => placeNow.current());
   const open = part !== undefined;
@@ -877,48 +887,49 @@ export function EditLayer(props: {
       ))}
       {part && spot && sizing && !busy && <Grips room={sizing.room} area={spot.box} widths={sizing.all !== null} show={show} done={resize} />}
       {drafts.length > 0 && (
-        <div role="region" aria-label="Changes to send" className="bbd-pop sticky top-2 mx-auto flex w-fit max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg" style={{ zIndex: 999 }}>
+        <div role="region" aria-label="Changes to send" className="bbd-ui-bar sticky top-2 mx-auto pl-1.5!" style={{ zIndex: 999 }}>
           <ol className="contents">
             {drafts.map((d, i) => (
-              <li key={d.key} className="flex max-w-60 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5" title={`${d.target}: ${d.request}`}>
+              <li key={d.key} className="flex h-7 max-w-60 items-center gap-0.5 rounded-lg bg-muted pl-2.5" data-tip={`${d.target}: ${d.request}`}>
                 <span className="truncate">
                   {i + 1}. {d.target}: {d.request}
                 </span>
-                <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`Take out change ${i + 1}`} onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
-                  ×
+                <button type="button" className="bbd-ui-btn bbd-ui-square bbd-ui-danger" aria-label={`Take out change ${i + 1}`} onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
+                  <X aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ol>
-          <button type="button" className={button} disabled={busy} onClick={() => void send()}>
+          <button type="button" className="bbd-ui-btn bbd-ui-main" disabled={busy} onClick={() => void send()}>
+            <Send aria-hidden="true" />
             {busy ? "Sending…" : drafts.length === 1 ? "Send 1 change" : `Send ${drafts.length} changes`}
           </button>
           {problem && !part && (
-            <p role="alert" className="w-full text-destructive">
+            <p role="alert" className="w-full pb-1 text-destructive">
               {problem}
             </p>
           )}
         </div>
       )}
       {part && (
-        <div ref={popover} role="dialog" aria-labelledby={headingId} className="bbd-pop absolute flex flex-col rounded-md border border-border bg-background text-xs text-foreground shadow-lg" style={{ zIndex: 1000, visibility: dragging ? "hidden" : undefined }}>
-          {/* Capped to the visible area: this part scrolls, the buttons below stay in view. */}
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 pb-2">
-            <p id={headingId} className="font-medium">
+        <div ref={popup} role="dialog" aria-labelledby={headingId} className="bbd-ui-pop absolute flex flex-col" style={{ zIndex: 1000, visibility: dragging ? "hidden" : undefined }}>
+          {/* Capped to the visible area: this part scrolls, the request and its buttons below stay in view. */}
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 pb-3">
+            <p id={headingId} className="text-[13.5px] font-semibold">
               {nameOf(part)}
             </p>
             {crumbs.length > 1 && (
-              <nav aria-label="Where it is">
-                <ol className="flex flex-wrap items-center gap-1 text-muted-foreground">
+              <nav aria-label="Where it is" className="-mt-2!">
+                <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                   {crumbs.map((c, i) => (
                     <li key={c.id} className="flex items-center gap-1">
-                      {i > 0 && <span aria-hidden="true">›</span>}
+                      {i > 0 && <ChevronRight size={11} aria-hidden="true" className="opacity-60" />}
                       {c.id === part.id ? (
                         <span aria-current="location" className="text-foreground">
                           {nameOf(c)}
                         </span>
                       ) : (
-                        <button type="button" className="underline hover:text-foreground" onClick={() => pick(c.id)}>
+                        <button type="button" className="bbd-ui-link text-left" onClick={() => pick(c.id)}>
                           {nameOf(c)}
                         </button>
                       )}
@@ -928,20 +939,21 @@ export function EditLayer(props: {
               </nav>
             )}
             {hand ? (
-              <div role="group" aria-label="Change it yourself" className="space-y-2 border-b border-border pb-3">
+              <div role="group" aria-label="Change it yourself" className="space-y-3">
                 {hand.words.map((w) => (
                   <WordField key={`${part.id} ${w.at}`} name={w.name} value={w.value} onChange={(value) => apply(rename(program, hand.target, w.at, value))} />
                 ))}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-0.5">
                   {/* Not disabled at an end: the button keeps the focus while the part moves. */}
-                  <button type="button" className={button} aria-disabled={!hand.earlier} title="Move it before what comes before it" onClick={() => apply(hand.earlier, part)}>
-                    Earlier
+                  <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Earlier" aria-disabled={!hand.earlier} {...tip("Move it before what comes before it")} onClick={() => apply(hand.earlier, part)}>
+                    <ArrowLeft aria-hidden="true" />
                   </button>
-                  <button type="button" className={button} aria-disabled={!hand.later} title="Move it after what comes next" onClick={() => apply(hand.later, part)}>
-                    Later
+                  <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Later" aria-disabled={!hand.later} {...tip("Move it after what comes next")} onClick={() => apply(hand.later, part)}>
+                    <ArrowRight aria-hidden="true" />
                   </button>
+                  {(hand.widths || rowSized.length > 0) && <span className="bbd-ui-divider" aria-hidden="true" />}
                   {hand.widths && (
-                    <select aria-label="Width" className={`${button} w-[6.4rem] bg-background`} value={custom === undefined ? (hand.widths.now ?? "") : "custom"} onChange={(e) => e.target.value !== "custom" && !busy && props.change(setWidth(program, hand.target, e.target.value as CardWidth) ?? program, without(styles, sizing?.written ?? [], ["width"]))}>
+                    <Picker aria-label="Width" className="mx-1 w-40" value={custom === undefined ? (hand.widths.now ?? "") : "custom"} onChange={(e) => e.target.value !== "custom" && !busy && props.change(setWidth(program, hand.target, e.target.value as CardWidth) ?? program, without(styles, sizing?.written ?? [], ["width"]))}>
                       {custom !== undefined && <option value="custom">{`${Math.round(custom)}% width`}</option>}
                       {hand.widths.now === null && <option value="">Width</option>}
                       {[...new Set([...hand.widths.options, ...(hand.widths.now ? [hand.widths.now] : [])])].map((w) => (
@@ -949,15 +961,15 @@ export function EditLayer(props: {
                           {`${w[0]!.toUpperCase()}${w.slice(1).replace("-", " ")} width`}
                         </option>
                       ))}
-                    </select>
+                    </Picker>
                   )}
                   {rowSized.length > 0 && (
-                    <button type="button" className={button} title="Back to the size it had before it was dragged, with its row" onClick={() => !busy && props.change(program, without(styles, rowSized, [...SIZES]))}>
-                      Reset size
+                    <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Reset size" {...tip("Back to the size it had before it was dragged, with its row")} onClick={() => !busy && props.change(program, without(styles, rowSized, [...SIZES]))}>
+                      <RotateCcw aria-hidden="true" />
                     </button>
                   )}
-                  <button type="button" className={button} aria-disabled={!hand.without} title="Take it out of the dashboard" onClick={() => apply(hand.without) && close(crumbs.at(-2)?.id)}>
-                    Remove
+                  <button type="button" className="bbd-ui-btn bbd-ui-square bbd-ui-danger ml-auto" aria-label="Remove" aria-disabled={!hand.without} {...tip("Take it out of the dashboard")} onClick={() => apply(hand.without) && close(crumbs.at(-2)?.id)}>
+                    <Trash2 aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -965,11 +977,13 @@ export function EditLayer(props: {
               <p className="text-muted-foreground">It is made from data or used in several places, so it cannot be changed by hand. Ask for the change:</p>
             )}
             {texts.length > 0 && (
-              <div className="border-b border-border pb-3">
+              <div className="border-t border-border pt-3">
                 <TextStyles texts={texts} kind={kind} setKind={setKind} here={owner && (owner.part === part ? "Only here" : `In ${nameOf(owner.part)}`)} styleOf={(of, everywhere) => styles[styleKey(of, everywhere)]} change={restyle} />
               </div>
             )}
-            <label htmlFor={areaId} className="block font-medium">
+          </div>
+          <div className="shrink-0 border-t border-border p-4 pt-3">
+            <label htmlFor={areaId} className="block font-semibold">
               What should change?
             </label>
             <textarea
@@ -977,7 +991,8 @@ export function EditLayer(props: {
               id={areaId}
               rows={2}
               maxLength={REQUEST_CAP}
-              className="w-full rounded-md border border-border bg-background p-1.5 text-xs text-foreground"
+              className="bbd-ui-field mt-1.5"
+              placeholder="Tell an agent in your own words"
               value={text}
               onChange={(e) => setText(e.target.value.slice(0, REQUEST_CAP))}
               onKeyDown={(e) => {
@@ -985,26 +1000,28 @@ export function EditLayer(props: {
               }}
             />
             {text.length >= REQUEST_CAP - 200 && (
-              <p className="text-right text-muted-foreground" aria-live="polite">
+              <p className="mt-1 text-right text-muted-foreground" aria-live="polite">
                 {text.length} / {REQUEST_CAP} characters
               </p>
             )}
             {problem && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="mt-1.5 text-destructive">
                 {problem}
               </p>
             )}
-          </div>
-          <div className="flex shrink-0 justify-end gap-2 px-3 pb-3">
-            <button type="button" className={button} data-cancel="" onClick={() => close()}>
-              {request === "" ? "Close" : "Cancel"}
-            </button>
-            <button type="button" className={button} disabled={request === "" || busy || full} title={full ? `One message holds ${MAX_DRAFTS} changes: send these first` : "Keep this one and pick another part; Send then sends them together"} onClick={add}>
-              Add another
-            </button>
-            <button type="button" className={button} disabled={request === "" || busy || full} onClick={() => void send()}>
-              {busy ? "Sending…" : drafts.length > 0 ? `Send all ${drafts.length + 1}` : "Send"}
-            </button>
+            <div className="mt-3 flex justify-end gap-1.5">
+              <button type="button" className="bbd-ui-btn" data-cancel="" onClick={() => close()}>
+                {request === "" ? "Close" : "Cancel"}
+              </button>
+              <button type="button" className="bbd-ui-btn bbd-ui-lined" disabled={request === "" || busy || full} {...tip(full ? `One message holds ${MAX_DRAFTS} changes: send these first` : "Keep this one and pick another part; Send then sends them together")} onClick={add}>
+                <ListPlus aria-hidden="true" />
+                Add another
+              </button>
+              <button type="button" className="bbd-ui-btn bbd-ui-main" disabled={request === "" || busy || full} onClick={() => void send()}>
+                <Send aria-hidden="true" />
+                {busy ? "Sending…" : drafts.length > 0 ? `Send all ${drafts.length + 1}` : "Send"}
+              </button>
+            </div>
           </div>
         </div>
       )}
