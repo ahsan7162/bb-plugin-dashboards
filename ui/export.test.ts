@@ -22,6 +22,7 @@ test("copies the markup and the page's styles, under the title and a note", () =
   expect(html).toContain("--background: #111");
   expect(html).toContain("--openui-accent: var(--primary)");
   expect(html).not.toContain("example.com"); // a remote url() in a rule becomes none
+  expect(html).toMatch(/@media print \{[^]*animation: none !important[^]*break-inside: avoid/); // the whole of it on paper; looked at as a PDF from Chrome
 });
 
 test("leaves out everything that runs or loads: scripts, frames, remote images, handlers, javascript: links", () => {

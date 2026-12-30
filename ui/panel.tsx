@@ -496,7 +496,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     if (!box) return;
     const html = snapshotHtml(box, dashboard.title, `Version ${dashboard.version}${hand ? ", with changes not saved yet," : ""} as it looked on ${when(Date.now())}. A static copy: filters, refresh and links to the agent do not work here.`);
     const outcome = await experimental_saveFile({ fileName: fileName(dashboard.title, dashboard.version), blob: new Blob([html], { type: "text/html" }) }).catch(() => "failed");
-    if (outcome === "started") setNotice("Saved a static copy of this version as a web page."); // on failure bb shows its own message
+    if (outcome === "started") setNotice("Saved a static copy of this version as a web page. For a PDF, open it in a browser and print it."); // on failure bb shows its own message
   };
 
   const edit = (on: boolean) => {

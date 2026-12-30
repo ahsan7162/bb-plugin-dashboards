@@ -32,6 +32,20 @@ After such a save the agent is told the script waits for your approval, and that
 - Refresh floor 30 seconds (`SCRIPT_MIN_REFRESH_SECONDS` in `shared.ts`), checked at save and again on the server, which answers a repeat within 30 seconds from its cache.
 - When a run fails, you see the reason and the last 300 characters of the script's error output, with known secret values replaced by `[secret]`. The agent never sees that output.
 
+### Example: a local SQLite file
+
+There is no source kind for a database on your computer. A short script reads one, opened read-only, once you approve it:
+
+```python
+import json, sqlite3
+db = sqlite3.connect("file:data/shop.db?mode=ro", uri=True)
+db.row_factory = sqlite3.Row
+rows = db.execute("SELECT channel, COUNT(*) AS orders FROM orders GROUP BY channel").fetchall()
+print(json.dumps({"rows": [dict(row) for row in rows]}))
+```
+
+Declared with `kind: "script"` and `runner: "python3"`, it refreshes like any other source.
+
 ## The approval dialog
 
 A script source that is not approved shows a line in the panel: "waiting for your approval", with a "Review script" button. The rest of the dashboard works without it, and the panel header reads "Needs your approval". Approval is offered only on the latest version.

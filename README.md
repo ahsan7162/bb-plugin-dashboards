@@ -2,7 +2,16 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/ahsan7162-bb-plugin-dashboards-1a6os1?v=2012afb657eab83192f57eb2784762de)](https://m8ven.ai/mcp/ahsan7162-bb-plugin-dashboards-1a6os1?s=readme)
 
-A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and keep. The agent writes the dashboard as an [OpenUI Lang](https://www.openui.com) program using OpenUI's dashboard component library; the plugin checks it, saves it as a new version each time, and shows a card in the reply that opens the dashboard in bb's side panel. Filters, tabs, search and drill-down work with no model call. A dashboard can load its own data from a file, the branch's git state and pull request, a read-only tool of an MCP server, or a script you approved, and refresh it without the agent. You change it by asking again, or by pointing at the part you mean.
+**Ask an agent for a dashboard once. Keep it, and it stays up to date without asking again.**
+
+A [bb](https://getbb.app) plugin. The agent builds the dashboard; the plugin checks it, saves every version and shows it in bb's side panel. From then on it reads its own data, refreshes itself and answers your clicks with no model call. It can keep watching while it is closed and tell you when a number passes a limit you set.
+
+- **You ask in plain words.** "A dashboard of this branch: its pull request, checks and changed files."
+- **It keeps itself fresh** from files, git, the pull request, bb itself, MCP servers, web APIs and scripts you approve.
+- **You change it yourself or by asking.** Rename, move, resize or remove a part by hand, or point at it and say what you want.
+- **It cannot write anywhere.** It only reads, and every card can tell you where its numbers come from.
+
+It is written in [OpenUI Lang](https://www.openui.com) with OpenUI's dashboard component library, 104 components in all.
 
 <img width="3200" height="2000" alt="01-hero" src="https://github.com/user-attachments/assets/a0c3ed77-96ec-4802-a546-b3f118b5f078" />
 
@@ -13,7 +22,9 @@ A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and
 - Responds to filters, tabs, search, toggles, sliders and drill-down at once, with no model call. Clicking a bar, slice or table cell sets the filter that offers it.
 - Loads live data from files, git, the pull request, MCP connections and approved scripts, and refreshes it without the agent.
 - Shows the numbers behind any chart and where they come from, saves them as CSV, and copies a card as a picture.
-- Lists every dashboard on a Dashboards page, so you can reopen one without finding its thread.
+- Lists every dashboard on a Dashboards page, so you can reopen one without finding its thread. The ones you star show their first numbers on bb's home page.
+- Refreshes on a timer while it is closed, if you want, and sends one notification when a number passes your limit.
+- Exports a version as a static web page that prints well, for a PDF.
 - Stays read-only by design: a dashboard has no way to write, and a script source runs only after you read and approve it.
 
 ## How it works
@@ -290,7 +301,7 @@ The full list is [docs/limits.md](docs/limits.md). The main ones:
 - Tested in the real app on macOS with the Claude Code provider only. Windows and Linux and other providers are untested.
 - Windows and Linux secure stores are checked only by the exact commands they would run. Scripts are not supported on Windows.
 - Approving and then running a script was never clicked through in the real app; it is covered by tests.
-- Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), refreshing while no one has it open, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, clicking a library chart or table row.
+- Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), changing data, colours or chart types by hand, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, opening a row of a library table (a `RecordList` does that).
 - Only the newest 100 versions of a dashboard are kept. A history source records while the dashboard is open, or on the timer you set for it while it is closed.
 - An approved script is not sandboxed, an MCP server's read-only mark is its own claim, and an agent allowed to run shell commands can do what the Dashboards page does.
 - No capture of real network traffic was made; the no-network claims come from tests.

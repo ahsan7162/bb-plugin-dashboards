@@ -4,6 +4,21 @@
 // shortcut: a canvas is copied blank and a Frame becomes a note (no library component draws on a canvas
 // today); draw them as images if a component ever needs it.
 
+/**
+ * On paper (printing the page, or saving it as PDF): every card is drawn at once and in its colours, none is cut by
+ * a page's end where it fits on one, a title stays with what follows it, and what scrolls shows in full.
+ */
+const PRINT = `
+@page { margin: 12mm; }
+@media print {
+  body { padding: 0 !important; }
+  *, ::before, ::after { animation: none !important; transition: none !important; content-visibility: visible !important; box-shadow: none !important; print-color-adjust: exact !important; -webkit-print-color-adjust: exact !important; }
+  .openui-dashboard-card, .openui-dashboard-kpis, tr { break-inside: avoid; }
+  h1, h2, h3, .openui-dashboard-section-head { break-after: avoid; }
+  .openui-dashboard-filterbar { position: static !important; }
+  .openui-dashboard-scroll-body { flex: 1 1 auto !important; max-height: none !important; overflow: visible !important; padding-bottom: 0 !important; }
+  .openui-dashboard-scroll-fade, .openui-dashboard-scroll-step { display: none !important; }
+}`;
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 const REMOTE_URL = /url\(\s*(?!['"]?data:)[^)]*\)/gi;
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
@@ -64,7 +79,7 @@ export function snapshotHtml(view: HTMLElement, heading: string, note: string, d
     "<!doctype html>",
     `<html lang="${escape(html.lang || "en")}" class="${escape(htmlClass)}" style="${escape(htmlStyle)}">`,
     `<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(heading)}</title>`,
-    `<style>${styles(doc)}</style></head>`,
+    `<style>${styles(doc)}${PRINT}</style></head>`,
     `<body class="${escape(doc.body.getAttribute("class") ?? "")}" style="padding: 16px; background: var(--background); color: var(--foreground)">`,
     `<h1 style="font-size: 16px; margin: 0 0 4px">${escape(heading)}</h1><p style="font-size: 12px; margin: 0 0 12px; opacity: 0.7">${escape(note)}</p>`,
     copy.outerHTML,

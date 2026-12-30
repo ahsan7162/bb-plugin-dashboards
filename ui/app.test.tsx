@@ -370,7 +370,7 @@ describe("versions", () => {
     const slot = renderSlot(tab, tabProps(id!), { rpc });
     await slot.findByText("Today");
     fireEvent.click(slot.getByRole("button", { name: "Export" }));
-    expect(await slot.findByText("Saved a static copy of this version as a web page.")).toBeTruthy();
+    expect(await slot.findByText(/^Saved a static copy of this version as a web page\./)).toBeTruthy();
   });
 
   test("a card shows the numbers behind it, saves them as CSV, and Escape closes them", async () => {

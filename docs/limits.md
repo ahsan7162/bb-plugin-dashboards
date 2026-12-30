@@ -25,10 +25,9 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 - Writing anywhere. A program cannot contain `Mutation`, no component submits a form, and only MCP tools the server marks read-only can be called.
 - Sharing a dashboard with other people, or exporting one that stays interactive. Export saves a static copy: filters, refresh and links to the agent do not work in it.
-- Refreshing a dashboard while no one has it open. Nothing runs on a schedule in the background.
 - Browser sign-in (OAuth) for the plugin's own MCP connections, the older SSE transport, and servers that get their headers from a helper command.
 - Using the agent's own MCP connectors. bb gives plugins no access to them, so the plugin keeps its own connections.
-- Clicking a row of a library table or a bar of a library chart. OpenUI's dashboard library does not report those clicks, so drill-down goes through the plugin's RecordList or Board and a Drawer (see [components.md](components.md)).
+- Opening a row's details from a library table or chart. A click there sets the filter that offers what you clicked, when there is one; details go through the plugin's RecordList or Board and a Drawer (see [components.md](components.md#the-drill-down-pattern)).
 - Renaming a connection or changing its kind. Dashboards refer to it by name: remove it and add it again.
 - Running scripts for a thread whose environment is on another machine.
 
