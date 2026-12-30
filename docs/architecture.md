@@ -45,7 +45,7 @@ flowchart LR
 
 The server imports only `server/generated.ts`, `ast.ts`, `format.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (34): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `delete`, `undelete`, `delete_forever`, `restore`, `save_by_hand`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (35): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `look_add`, `delete`, `undelete`, `delete_forever`, `restore`, `save_by_hand`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
@@ -61,7 +61,10 @@ RPC functions (34): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 | `ui/answers.tsx` | What no source has answered yet: works out from the parsed program which values depend on it, and leaves them out at the root. |
 | `ui/library.tsx` | The component library: OpenUI's dashboard library extended with the plugin's own components. |
 | `ui/components/` | The plugin's 59 components, its Card with a look, and their styles. |
-| `ui/gallery.tsx` | The Dashboards page and its Connections section switch. |
+| `ui/gallery.tsx` | The Dashboards page: the wall of dashboards, and the switch to its other sections. |
+| `ui/mini.tsx` | A dashboard's miniature on that wall: its own program and look, scaled down and still. It asks only `source_last`, never `source_run`, and is drawn only while on or near the screen. |
+| `ui/worn.ts` | What a dashboard wears (its theme over bb's colours) and what its program declares, for the view and the miniature. |
+| `ui/looks.tsx`, `looks/` | The samples of the Looks section, each a program and a theme with invented data. |
 | `ui/numbers.ts`, `ui/picture.ts` | A card's numbers as a table and as CSV, and the card as a PNG; `ui/components/cardtools.tsx` offers them. |
 | `ui/changes.ts` | What one version changed from another, in words. |
 | `ui/starters.ts` | The prompts to start from, on that page. |
@@ -122,6 +125,7 @@ shared.ts               constants used by both halves
 server/                 server modules and their tests; generated.ts is generated
 ui/                     browser modules and their tests
 ui/components/          the plugin's own components and styles.css
+looks/                  the samples of the Dashboards page's Looks section
 scripts/generate.ts     writes server/generated.ts and the skill
 skills/dashboards/      SKILL.md, generated
 vendor/                 OpenUI's dashboard library with this plugin's patches, written by scripts/vendor.ts (see development.md)

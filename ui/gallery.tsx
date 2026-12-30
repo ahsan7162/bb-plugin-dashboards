@@ -1,9 +1,10 @@
-// The Dashboards page: every dashboard with when it last changed, its number of versions and the thread it
-// was made in, to search, sort, rename, copy, keep on top or delete. Selecting one (its id in the page's
-// sub-path) shows it with the side-panel tab's own view. A deleted one can be restored from the sub-path
-// "deleted" for TRASH_DAYS. The sub-path "connections" shows the plugin's connections (ui/connections.tsx).
-import { Copy, Pencil, Star, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// The Dashboards page: a wall of every dashboard as it looks (ui/mini.tsx), with when it last changed and the
+// thread it was made in, to search, sort, rename, copy, keep on top or delete. Selecting one (its id in the page's
+// sub-path) shows it with the side-panel tab's own view. The sub-path "looks" shows samples to start from
+// (ui/looks.tsx). A deleted one can be restored from the sub-path "deleted" for TRASH_DAYS. The sub-path
+// "connections" shows the plugin's connections (ui/connections.tsx).
+import { Copy, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   experimental_usePluginId,
   useBbNavigate,
@@ -16,11 +17,14 @@ import {
 import { ALERTS_CHANGED, DASHBOARD_SAVED, TRASH_DAYS, dashboardIdFrom } from "../shared";
 import type { rpcContract } from "../server";
 import { ConnectionsSection } from "./connections";
+import { updatedAgo } from "./components/live";
+import { Looks } from "./looks";
+import { Miniature, type LastKnown } from "./mini";
 import { DashboardView, forgetDashboard, when } from "./panel";
 import { DASHBOARDS_PAGE } from "./places";
-import { STARTERS } from "./starters";
 
 export const CONNECTIONS = "connections";
+export const LOOKS = "looks";
 export const DELETED = "deleted";
 export const THREADS_PER_CALL = 200;
 
@@ -65,6 +69,9 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const latest = useRef(0); // only the newest request may set state
+  const lastKnown = useCallback<LastKnown>((input) => rpc.current.call("source_last", input), []);
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0); // how far down the wall was, for coming back from a dashboard
 
   const load = useCallback(async () => {
     const request = ++latest.current;
@@ -86,6 +93,9 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   }, [sdk]);
 
   useEffect(() => void load(), [load]);
+  useLayoutEffect(() => {
+    if (place === "" && scroller.current) scroller.current.scrollTop = scrolled.current;
+  }, [place]);
   const loadFiring = useCallback(() => void rpc.current.call("alerts_firing", null).then((r) => setFiring(r.firing), () => {}), []);
   useEffect(loadFiring, [loadFiring]);
   useRealtime(ALERTS_CHANGED, loadFiring);
@@ -139,16 +149,33 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
     );
   }
 
-  const section = (path: string, name: string) => (
-    <button type="button" className={`${button} aria-[current]:bg-accent`} aria-current={place === path ? "page" : undefined} onClick={() => open(path)}>
+  const section = (path: string, name: string, count?: number) => (
+    <button
+      type="button"
+      className="shrink-0 rounded-md px-2.5 py-1 text-muted-foreground hover:text-foreground aria-[current]:bg-background aria-[current]:text-foreground aria-[current]:shadow-sm"
+      aria-current={place === path ? "page" : undefined}
+      onClick={() => open(path)}
+    >
       {name}
+      {count !== undefined && <span className="ml-1.5 text-xs tabular-nums opacity-70">{count}</span>}
     </button>
   );
   const frame = (children: ReactNode) => (
-    <div className="h-full overflow-auto p-4 md:p-5">
-      <div className="mx-auto w-full max-w-3xl space-y-4 text-sm">
-        <nav aria-label="Plugin sections" className="flex gap-2">
-          {section("", "Dashboards")}
+    <div ref={scroller} className="h-full overflow-auto p-4 md:p-6" onScroll={(e) => place === "" && (scrolled.current = e.currentTarget.scrollTop)}>
+      <div className="mx-auto w-full max-w-6xl space-y-5 text-sm">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Dashboards</h1>
+            <p className="text-muted-foreground">Ask an agent for any dashboard, in any style. It stays here.</p>
+          </div>
+          <button type="button" className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90" onClick={() => start("Build me a dashboard of ")}>
+            <Plus size={15} aria-hidden="true" />
+            New dashboard
+          </button>
+        </header>
+        <nav aria-label="Plugin sections" className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5">
+          {section("", "Dashboards", dashboards?.length)}
+          {section(LOOKS, "Looks")}
           {section(CONNECTIONS, "Connections")}
           {(trashed.length > 0 || place === DELETED) && section(DELETED, `Deleted (${trashed.length})`)}
         </nav>
@@ -159,28 +186,14 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
   const problem = error && <p role="alert" className="text-destructive">{dashboards ? error : `Could not load the dashboards: ${error}`}</p>;
 
   if (place === CONNECTIONS) return frame(<ConnectionsSection />);
+  const looks = <Looks chosen={place === LOOKS ? subPath.split("/")[1] : undefined} add={(name) => rpc.current.call("look_add", { name })} open={open} start={start} />;
+  if (place === LOOKS) return frame(looks);
   if (place === DELETED) return frame(<>{problem}<Deleted trashed={trashed} onRestore={restore} onRemove={(id) => change(() => rpc.current.call("delete_forever", { id }), "delete").then((done) => done && forgetDashboard(pluginId, id))} /></>);
 
   const wanted = search.trim().toLowerCase();
   const shown = (dashboards ?? [])
     .filter((a) => wanted === "" || a.title.toLowerCase().includes(wanted) || (a.threadId !== null && threads.get(a.threadId)?.toLowerCase().includes(wanted)))
     .sort((a, b) => Number(b.favourite) - Number(a.favourite) || SORTS[sort][1](a, b));
-
-  const starters = (
-    <section aria-label="Start from an idea" className="space-y-2">
-      <h2 className="font-medium text-foreground">Start from an idea</h2>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {STARTERS.map((s) => (
-          <li key={s.title}>
-            <button type="button" className="flex h-full w-full flex-col items-start rounded-md border border-border p-3 text-left hover:bg-accent" onClick={() => start(s.prompt)}>
-              <span className="block font-medium text-foreground">{s.title}</span>
-              <span className="block text-xs text-muted-foreground">{s.about}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 
   return frame(
     <>
@@ -199,46 +212,50 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
         </div>
       )}
       {dashboards === undefined ? (
-        !error && <p className="text-muted-foreground">Loading…</p>
+        !error && (
+          <>
+            <p role="status" className="sr-only">Loading…</p>
+            <div className="bbd-wall" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="bbd-mini" />)}</div>
+          </>
+        )
       ) : dashboards.length === 0 ? (
         <>
-          <div className="space-y-2 rounded-md border border-border p-4">
+          <div className="space-y-1 rounded-lg border border-border p-4">
             <p className="font-medium text-foreground">No dashboards yet</p>
             <p className="text-muted-foreground">
               Ask an agent in any thread for a dashboard, for example "Build me a dashboard of this week's orders by channel". It saves the dashboard, shows a card in its reply, and the dashboard appears here.
             </p>
           </div>
-          {starters}
+          {looks}
         </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <input type="search" className={`${field} min-w-0 flex-1`} placeholder="Search dashboards" aria-label="Search dashboards" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select className={field} aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <label className="relative min-w-40 flex-1">
+              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input type="search" className={`${field} w-full rounded-full py-2 pl-9 pr-3`} placeholder="Search dashboards" aria-label="Search dashboards" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <select className={`${field} rounded-full px-3 py-2`} aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               {(Object.keys(SORTS) as Sort[]).map((key) => (
                 <option key={key} value={key}>
                   {SORTS[key][0]}
                 </option>
               ))}
             </select>
-            <button type="button" className={`${button} py-1.5`} onClick={() => start("Build me a dashboard of ")}>
-              New dashboard
-            </button>
           </div>
           {shown.length === 0 && <p role="status" className="text-muted-foreground">No dashboard matches "{search.trim()}".</p>}
           {shown.length > 0 && (
-            <ul aria-label="Your dashboards" className="divide-y divide-border rounded-md border border-border">
+            <ul aria-label="Your dashboards" className="bbd-wall">
               {shown.map((a) => {
                 const thread = liveThread(a.threadId);
+                const past = firing.filter((f) => f.id === a.id);
                 return (
-                  <li key={a.id} className="flex items-center gap-2 p-3">
-                    <IconButton label={a.favourite ? `Stop keeping ${a.title} on top` : `Keep ${a.title} on top`} pressed={a.favourite} onClick={() => void change(() => rpc.current.call("favourite", { id: a.id, on: !a.favourite }), "change it")}>
-                      <Star size={16} aria-hidden="true" className={a.favourite ? "fill-current text-foreground" : undefined} />
-                    </IconButton>
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                  <li key={a.id} className="bbd-tile-card">
+                    <Miniature load={() => rpc.current.call("read", { id: a.id }).then((r) => r.dashboard)} stamp={String(a.updatedAt)} lastKnown={lastKnown} />
+                    <div className="px-0.5 pt-2">
                       {renaming?.id === a.id ? (
                         <input
-                          className={`${field} w-full`}
+                          className={`${field} relative z-[1] w-full`}
                           aria-label={`New name for ${a.title}`}
                           autoFocus
                           maxLength={120}
@@ -255,27 +272,34 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
                           }}
                         />
                       ) : (
-                        <button type="button" className="max-w-full truncate text-left font-medium text-foreground hover:underline" onClick={() => open(a.id)}>
-                          {a.title}
-                        </button>
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        Changed {when(a.updatedAt)} · {a.versions === 1 ? "1 version" : `${a.versions} versions`} ·{" "}
-                        {thread ? (
-                          <button type="button" className="underline hover:text-foreground" onClick={() => navigate.toThread(thread)}>
-                            {threads.get(thread)}
+                        <div className="flex items-center gap-1.5">
+                          {a.favourite && <Star size={13} aria-hidden="true" className="shrink-0 fill-current text-foreground" />}
+                          <button type="button" className="bbd-tile-open min-w-0 truncate text-left font-medium text-foreground outline-none" title={a.title} onClick={() => open(a.id)}>
+                            {a.title}
                           </button>
-                        ) : (
-                          "its thread no longer exists"
+                        </div>
+                      )}
+                      <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+                        <span className="shrink-0" title={`Changed ${when(a.updatedAt)}, ${a.versions === 1 ? "1 version" : `${a.versions} versions`} kept`}>
+                          {updatedAgo(a.updatedAt, Date.now()).replace("Updated ", "")}
+                        </span>
+                        {thread && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <button type="button" className="relative z-[1] min-w-0 truncate hover:text-foreground hover:underline" title={`Its thread: ${threads.get(thread)}`} onClick={() => navigate.toThread(thread)}>
+                              {threads.get(thread)}
+                            </button>
+                          </>
                         )}
                       </p>
-                      {firing.some((f) => f.id === a.id) && (
-                        <p className="text-xs text-[var(--warning-text)]">
-                          Past its limit: {firing.filter((f) => f.id === a.id).map((f) => `${f.label} is ${f.side} ${f.shown}`).join(", ")}
-                        </p>
+                      {past.length > 0 && (
+                        <p className="text-xs text-[var(--warning-text)]">Past its limit: {past.map((f) => `${f.label} is ${f.side} ${f.shown}`).join(", ")}</p>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center">
+                    <div className="bbd-tile-acts" role="group" aria-label={`Change ${a.title}`}>
+                      <IconButton label={a.favourite ? `Stop keeping ${a.title} on top` : `Keep ${a.title} on top`} pressed={a.favourite} onClick={() => void change(() => rpc.current.call("favourite", { id: a.id, on: !a.favourite }), "change it")}>
+                        <Star size={15} aria-hidden="true" className={a.favourite ? "fill-current text-foreground" : undefined} />
+                      </IconButton>
                       <IconButton label={`Rename ${a.title}`} onClick={() => setRenaming({ id: a.id, title: a.title })}>
                         <Pencil size={15} aria-hidden="true" />
                       </IconButton>
@@ -291,7 +315,6 @@ export function DashboardsPage({ subPath }: PluginNavPanelProps) {
               })}
             </ul>
           )}
-          {wanted === "" && starters}
         </>
       )}
     </>,

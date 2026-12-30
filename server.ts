@@ -28,6 +28,7 @@ import { createSourceRun } from "./server/run";
 import { createSecretStore, MAX_SECRET_BYTES, type SecretStore } from "./server/secrets";
 import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source, originOf } from "./server/sources";
+import { LOOKS } from "./looks";
 import { openStore } from "./server/store";
 import { themeSchema } from "./server/theme";
 import { MAX_PROGRAM, idSchema, newId, registerTools, restoreVersion, saveByHand, titleSchema } from "./server/tools";
@@ -169,6 +170,8 @@ export const rpcContract = defineRpcContract({
   favourite: { input: z.object({ id: idSchema, on: z.boolean() }).strict(), output: done },
   /** A copy of its latest version as a dashboard of its own; without its script approvals and secrets. */
   duplicate: { input: z.object({ id: idSchema }).strict(), output: z.union([z.object({ ok: z.literal(true), id: z.string() }), failure]) },
+  /** A sample (looks/) as a dashboard of the user's own, made in no thread. */
+  look_add: { input: z.object({ name: z.string().max(40) }).strict(), output: z.union([z.object({ ok: z.literal(true), id: z.string() }), failure]) },
   /** Deletes a dashboard so that it can be restored for TRASH_DAYS; its script secrets and approvals go, and its running scripts stop, now. */
   delete: {
     input: z.object({ id: idSchema }).strict(),
@@ -413,6 +416,14 @@ export function createPlugin(options: PluginOptions = {}) {
         if (!store.duplicate(id, copy)) return gone;
         changed(copy.id);
         return { ok: true as const, id: copy.id };
+      },
+      look_add({ name }) {
+        const look = LOOKS.find((l) => l.name === name);
+        if (look === undefined) return { ok: false as const, error: `There is no look "${name}".` };
+        const id = newId();
+        store.create({ id, title: look.title, program: look.program, theme: look.theme, sources: [], now: Date.now(), origin: { threadId: null, environmentId: null, hostId: null } });
+        changed(id);
+        return { ok: true as const, id };
       },
       async delete({ id }) {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known

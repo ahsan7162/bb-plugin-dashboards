@@ -141,7 +141,8 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## The Dashboards page
 
-- The page asks bb for thread titles 200 at a time, all at once. When one of those lookups fails, its rows show "its thread no longer exists" instead of a link.
+- The page asks bb for thread titles 200 at a time, all at once. When one of those lookups fails, its tiles show no link to their thread.
+- A tile is drawn from what the plugin already holds: a dashboard whose sources were never read shows grey parts until it is opened once. A chosen filter or tab is not shown. A Frame in a tile runs, sandboxed as ever, while the tile is on or near the screen.
 
 ## Other
 

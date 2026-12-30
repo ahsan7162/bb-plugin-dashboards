@@ -348,6 +348,7 @@ describe("only the user's side may call the plugin: another plugin is refused on
     rename: (w) => ({ id: w.id, title: "Other jobs" }),
     favourite: (w) => ({ id: w.id, on: true }),
     duplicate: (w) => ({ id: w.id }),
+    look_add: () => ({ name: "roast" }),
     restore: (w) => ({ id: w.id, version: 1 }),
     source_run: (w) => ({ id: w.id, version: 1, source: "jobs", args: {} }),
     source_last: (w) => ({ id: w.id, version: 1, source: "jobs", args: {} }),

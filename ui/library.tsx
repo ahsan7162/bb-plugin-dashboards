@@ -7,7 +7,7 @@
 import { library as dashboard } from "../vendor/dashboard-library.mjs";
 import { useEffect, useState } from "react";
 import type { ComponentRenderProps } from "@openuidev/react-lang";
-import { Bridge } from "./live";
+import { Bridge, useLive } from "./live";
 import { SETTLE_MS, Settled } from "./components/bound";
 import { AskAgent, SearchBox, Slider, Toggle } from "./components/inputs";
 import { Freshness, RefreshButton } from "./components/live";
@@ -31,7 +31,7 @@ const SECTION = ["Section.rows", "Tab.rows", "Collapsible.rows", "Pane.items"]; 
 const Dashboard = dashboard.components.Dashboard!;
 function DashboardWithBridge(props: ComponentRenderProps) {
   // Settled: entrances are over, so what mounts later (another tab, a changed part) does not play them.
-  const [settled, setSettled] = useState(false);
+  const [settled, setSettled] = useState(useLive().still === true);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), SETTLE_MS);
     return () => clearTimeout(timer);

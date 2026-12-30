@@ -9,7 +9,7 @@ const [main, reduced] = [source.slice(0, at), source.slice(at)];
 
 test("every rule with an animation or transition targets an bbd- element or its ::before/::after, which the reduced-motion block turns off", () => {
   expect(reduced).toMatch(/\[class\*="bbd-"\],\s*\[class\*="bbd-"\]::before,\s*\[class\*="bbd-"\]::after\s*\{\s*animation: none !important;\s*transition: none !important;/);
-  const animated = [...main.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(^|[;\s])(animation|transition)\s*:/.test(body!)).flatMap(([, selectors]) => selectors!.split(",").map((s) => s.trim()));
+  const animated = [...main.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(^|[;\s])(animation|transition)\s*:(?!\s*none)/.test(body!)).flatMap(([, selectors]) => selectors!.split(",").map((s) => s.trim()));
   expect(animated.length).toBeGreaterThan(20);
   for (const selector of animated) {
     const target = selector.split(/\s+/).at(-1)!; // the element the rule styles

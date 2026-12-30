@@ -13,7 +13,6 @@ import { Download, GitCompareArrows, Maximize2, Pencil, RefreshCw } from "lucide
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   experimental_saveFile,
-  experimental_useCodeTheme,
   experimental_usePluginId,
   experimental_useTabVisible,
   useBbNavigate,
@@ -24,13 +23,13 @@ import {
   type ExperimentalThreadTabProps,
   type JsonValue,
 } from "@get-bb/plugin-sdk/app";
-import { BuiltinActionType, Renderer, createStreamingParser, type ActionEvent } from "@openuidev/react-lang";
-import { ThemeProvider, type ThemeProviderProps } from "../vendor/dashboard-library.mjs";
-import { DASHBOARD_DATA, DASHBOARD_SAVED, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESETS, SKIN, UNATTENDED, dashboardIdFrom } from "../shared";
+import { BuiltinActionType, Renderer, type ActionEvent } from "@openuidev/react-lang";
+import { ThemeProvider } from "../vendor/dashboard-library.mjs";
+import { DASHBOARD_DATA, DASHBOARD_SAVED, UNATTENDED, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
-import { CONTROL, ICON_CONTROL, ColourControl, bbSeries, coloursKey, loadChoices, resolveColour, saveChoices, viewerTokens, type Choices } from "./colours";
+import { CONTROL, ICON_CONTROL, ColourControl, coloursKey, loadChoices, saveChoices, type Choices } from "./colours";
 import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
 import { chartFilter } from "./chartfilter";
 import { UpdatedAt, updatedAgo } from "./components/live";
@@ -38,7 +37,7 @@ import { fileName, snapshotHtml } from "./export";
 import { useDashboardCss } from "./css";
 import { useFonts } from "./fonts";
 import { library } from "./library";
-import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type QueryInfo, type SourceInfo } from "./live";
+import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
 import { SourcesControl, readBy } from "./origin";
 import { DASHBOARDS_PAGE } from "./places";
@@ -46,34 +45,12 @@ import { changesBetween } from "./changes";
 import { Skeleton } from "./skeleton";
 import { WatchControl } from "./watch";
 import { ScriptBadge, ScriptDialog, ScriptNotices, lineDiff } from "./scripts";
+import { parsed, useBbSeries, worn } from "./worn";
 
 const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
-
-// The library's tokens pointed at bb's own CSS variables, so a dashboard follows bb's palette in both
-// modes. bb has no chart palette (no --chart-* variables): series 1 to 4 take bb's main colour and the
-// three other hues bb themes, leaving out its good/bad colours; when bb's main colour is a grey (its
-// stock theme), its blue accent leads instead (bbSeries, ui/colours.tsx). 5 to 8, the sequential and
-// diverging ramps keep the library's. The library has no font token; the view sets the font on its wrapper.
-const BB_THEME: NonNullable<ThemeProviderProps["lightTheme"]> = {
-  page: "var(--background)",
-  surface: "var(--card)",
-  surfaceSubtle: "var(--muted)",
-  border: "var(--border)",
-  borderStrong: "var(--input)",
-  grid: "var(--border)",
-  ink: "var(--foreground)",
-  inkSecondary: "var(--muted-foreground)",
-  inkMuted: "var(--subtle-foreground)",
-  accent: "var(--primary)",
-  accentInk: "var(--primary-foreground)",
-  good: "var(--success)",
-  bad: "var(--destructive-text)",
-  warning: "var(--warning-text)",
-  radius: "var(--radius)",
-};
 
 type Values = Record<string, unknown>;
 type Version = { version: number; createdAt: number; byHand?: true };
@@ -226,33 +203,13 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     if (connection === "connected" && lastConnection.current !== "connected") void load();
     lastConnection.current = connection;
   }, [connection, load]);
-  const { mode: colorMode, name: paletteName } = experimental_useCodeTheme(); // bb's current light or dark mode and palette
-  // bb's chart series, decided from bb's resolved main colour. Checked again when bb's mode or palette changes
-  // (and a frame later, should bb apply its variables after telling us); only tokens change, nothing remounts.
   const viewRoot = useRef<HTMLDivElement>(null);
-  const [series, setSeries] = useState(() => bbSeries(null, true));
-  const loaded = dashboard !== null && dashboard !== undefined;
-  useLayoutEffect(() => {
-    const check = () => {
-      const at = viewRoot.current ?? document.documentElement;
-      const next = bbSeries(resolveColour(at, "--primary"), getComputedStyle(at).getPropertyValue("--timeline-accent").trim() !== "");
-      setSeries((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
-    };
-    check();
-    const frame = requestAnimationFrame(check);
-    return () => cancelAnimationFrame(frame);
-  }, [colorMode, paletteName, loaded]);
+  const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
 
   // On the latest version, what was changed by hand and is not in it yet.
   const hand = pinned === null && kept !== null && kept.programs.at(-1) !== dashboard?.program ? kept : null;
   const program = hand?.programs.at(-1) ?? dashboard?.program ?? null;
-  // The streaming parser, not createParser: that one carries lang-core's opt-in usage report.
-  const { declared, queries, root } = useMemo<{ declared: Values; queries: QueryInfo[]; root: unknown }>(() => {
-    if (program === null) return { declared: {}, queries: [], root: null };
-    const parsed = createStreamingParser(library.toJSONSchema(), library.root).set(program, true);
-    const queries = parsed.queryStatements.flatMap((q) => (q.toolAST?.k === "Str" ? [{ id: q.statementId, source: q.toolAST.v, refresh: q.refreshAST?.k === "Num" ? q.refreshAST.v : null }] : []));
-    return { declared: parsed.stateDeclarations, queries, root: parsed.root };
-  }, [program]);
+  const { declared, queries, root } = useMemo(() => (program === null ? { declared: {} as Values, queries: [], root: null } : parsed(program)), [program]);
   const starts = useRef(declared);
   starts.current = declared;
   const [filterByClick] = useState(() => chartFilter(parts, () => starts.current));
@@ -346,30 +303,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const before = versions.find((v) => v.version < dashboard.version)?.version; // the kept version before the shown one
   const shown = dashboard.version === (pinned?.version ?? newest); // false for a moment after switching
   const theme = dashboard.theme;
-  const preset = theme?.preset ? PRESETS[theme.preset] : undefined; // under the theme's own tokens, font and look
-  const font = theme?.font ?? preset?.font;
-  const look = colours.look ?? theme?.mode ?? colorMode; // the viewer's choice, then the dashboard's own mode, then bb's
-  // A look of its own (a preset, a fixed mode, its own page colour, or the viewer's look): its page fills the view, header included.
-  const own = Boolean(colours.look || preset || theme?.mode || theme?.light?.page || theme?.dark?.page);
-  const density = theme?.density ? DENSITY[theme.density] : {};
-  const display = theme?.display;
-  // One attribute per display property (styles.css), so a property the theme leaves out keeps each title's own.
-  const displayAttributes = display && {
-    "data-bbd-df": display.font ? "" : undefined,
-    "data-bbd-dw": display.weight ? "" : undefined,
-    "data-bbd-ds": display.width ? "" : undefined,
-    "data-bbd-dc": display.case === "upper" ? "" : undefined,
-    "data-bbd-dt": display.tracking ? "" : undefined,
-  };
-  const displayStyle = display && {
-    "--bbd-df": display.font ? FONTS[display.font] : undefined,
-    "--bbd-dw": display.weight,
-    "--bbd-ds": display.width ? DISPLAY_WIDTHS[display.width] : undefined,
-    "--bbd-dt": display.tracking ? DISPLAY_TRACKING[display.tracking] : undefined,
-  };
-  // bb's variables hold bb's own mode, here and in the library's popovers (portals, outside this tree):
-  // a look against bb's mode takes the library's colours for that mode instead, and bb's radius.
-  const base = look === colorMode ? { ...BB_THEME, ...series } : { radius: BB_THEME.radius };
+  const wears = worn(theme, colours, bb);
   const mode = refreshMode(sources);
   // What the header's Refresh reads: every source but the agent's, whose refresh is a turn and has its own button.
   const free = queries.filter((q) => sources.some((x) => x.name === q.source && x.kind !== "agent" && !x.waiting)).map((q) => q.id);
@@ -514,16 +448,10 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
 
   return (
     // The dashboard's tokens hold for the whole view, so a look of its own can colour the header too.
-    <ThemeProvider
-      mode={look}
-      lightTheme={{ ...SKIN.light, ...base, ...preset?.light, ...density, ...theme?.light, ...viewerTokens(colours, "light") }}
-      darkTheme={{ ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...density, ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }}
-    >
+    <ThemeProvider {...wears.provider}>
     <div
       ref={viewRoot}
-      className={own ? "bbd-own" : undefined}
-      style={{ fontFamily: font ? FONTS[font] : "var(--font-sans)", ...displayStyle } as CSSProperties}
-      {...displayAttributes}
+      {...wears.box}
       onKeyDown={onKeyDown}
     >
       <header className="flex flex-wrap items-center gap-2 pb-2">
@@ -662,7 +590,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       {shown && ready ? (
         // The tree never changes shape: a colour change re-renders the Renderer with the same key and
         // the same toolProvider, so nothing restarts and no data is fetched again.
-          <div className="relative" data-bbd-view="" data-bbd-look={theme?.look ?? preset?.look}>
+          <div className="relative" data-bbd-view="" data-bbd-look={wears.look}>
             {/* Edit mode toggles attributes here and adds the layer beside it: the Renderer is not remounted. */}
             <div
               ref={content}

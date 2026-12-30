@@ -131,7 +131,7 @@ describe.each(builds)("%s", (_, load) => {
     const { save, call } = await startHost(load);
     expect(await call("dashboard_get", {})).toEqual({ text: GUIDE, error: false });
     expect(await call("dashboard_get", { topic: "guide" })).toEqual({ text: GUIDE, error: false });
-    expect(await call("dashboard_get", { topic: "themes" })).toEqual({ text: TOPICS.themes, error: false });
+    expect(await call("dashboard_get", { topic: "scripts" })).toEqual({ text: TOPICS.scripts, error: false });
     expect(await call("dashboard_get", { topic: "constructor" })).toEqual({ text: `Unknown topic "constructor". Topics: ${Object.keys(TOPICS).join(", ")}.`, error: true });
     const both = await call("dashboard_get", { topic: "trends", components: ["Donut"] });
     expect(both.text).toBe(`${TOPICS.trends}\n\n${SIGNATURES.Donut}`);
@@ -201,7 +201,7 @@ describe.each(builds)("%s", (_, load) => {
     expect(Object.keys((save.inputSchema as { properties: object }).properties).sort()).toEqual(Object.keys(saveInput.shape).sort());
     expect(harness.registrations.rpcMethods.sort()).toEqual([
       "alert_add", "alert_remove", "alerts_firing", "background_set", "card", "connection_add", "connection_check", "connection_confirm", "connection_edit", "connection_remove", "connection_secret", "connections_list",
-      "delete", "delete_forever", "discover", "discover_import", "duplicate", "favourite", "files_unwatch", "files_watch", "home", "list", "read", "rename", "restore", "save_by_hand", "script_approve", "script_secret", "script_withdraw", "scripts", "source_last", "source_run", "undelete", "watching",
+      "delete", "delete_forever", "discover", "discover_import", "duplicate", "favourite", "files_unwatch", "files_watch", "home", "list", "look_add", "read", "rename", "restore", "save_by_hand", "script_approve", "script_secret", "script_withdraw", "scripts", "source_last", "source_run", "undelete", "watching",
     ]);
     expect(harness.registrations.cli).toBeNull();
   });

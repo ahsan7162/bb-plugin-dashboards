@@ -485,7 +485,7 @@ main = Section("Orders", [Row([Card("Orders in " + $range, [KeyValues([KeyValue(
 describe("Dashboards page", () => {
   const threads = (...found: { id: string; title: string }[]) => ({ threads: { list: async () => found as never } });
 
-  test("lists every dashboard with its last change, version count and origin thread", async () => {
+  test("every dashboard has a tile with its last change, version count and origin thread", async () => {
     const { save, rpc } = await setup();
     const { id: first } = await save({ title: "Corner shop sales", program: PROGRAM });
     await save({ id: first, patch: card2("This week") });
@@ -493,9 +493,10 @@ describe("Dashboards page", () => {
     await save({ title: "Support queue", program: PROGRAM });
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads({ id: "thread-1", title: "Shop numbers" }) });
     const rows = within(await slot.findByRole("list", { name: "Your dashboards" })).getAllByRole("listitem");
-    expect(rows.map((row) => row.querySelector(".truncate")!.textContent)).toEqual(["Support queue", "Corner shop sales"]);
-    expect(rows[1]!.textContent).toMatch(/Changed .+ · 2 versions · Shop numbers/);
-    expect(rows[0]!.textContent).toContain("1 version ·");
+    expect(rows.map((row) => row.querySelector(".bbd-tile-open")!.textContent)).toEqual(["Support queue", "Corner shop sales"]);
+    expect(rows[1]!.textContent).toBe("Corner shop salesjust now·Shop numbers");
+    expect(within(rows[1]!).getByText("just now").title).toMatch(/^Changed .+, 2 versions kept$/);
+    expect(within(rows[0]!).getByText("just now").title).toContain("1 version kept");
     expect(slot.inspection.sdkCalls).toEqual([{ method: "threads.list", args: [{ threadIds: ["thread-1"], includeHidden: true }] }]);
 
     fireEvent.click(within(rows[1]!).getByRole("button", { name: "Shop numbers" }));
@@ -521,7 +522,7 @@ describe("Dashboards page", () => {
     const { save, rpc } = await setup();
     await save({ title: "Corner shop sales", program: PROGRAM });
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads() });
-    expect((await slot.findByRole("list", { name: "Your dashboards" })).textContent).toContain("its thread no longer exists");
+    expect((await slot.findByRole("list", { name: "Your dashboards" })).textContent).toBe("Corner shop salesjust now");
   });
 
   test("a selected dashboard shows in the side panel's own view, with a way back", async () => {
@@ -562,7 +563,7 @@ describe("Dashboards page", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(bin.inspection.rpcCalls.map((c) => c.method)).not.toContain("delete_forever");
     fireEvent.click(bin.getByRole("button", { name: "Remove Corner shop sales for good" }));
-    fireEvent.click(within(bin.getByRole("group")).getByRole("button", { name: "Remove for good" }));
+    fireEvent.click(within(bin.getByRole("group", { name: /^Confirm removing/ })).getByRole("button", { name: "Remove for good" }));
     expect(await bin.findByText(/Nothing here/)).toBeTruthy();
     expect(db().prepare("SELECT COUNT(*) AS n FROM versions WHERE dashboard_id = ?").get(id)).toEqual({ n: 0 });
     await waitFor(() => expect(localStorage.getItem(`test-plugin:remembered:${id}`)).toBeNull());
@@ -575,7 +576,7 @@ describe("Dashboards page", () => {
       await new Promise((resolve) => setTimeout(resolve, 3));
     }
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads({ id: "thread-1", title: "Shop numbers" }) });
-    const names = () => slot.getAllByRole("listitem").flatMap((row) => row.querySelector(".truncate")?.textContent ?? []);
+    const names = () => slot.getAllByRole("listitem").flatMap((row) => row.querySelector(".bbd-tile-open")?.textContent ?? []);
     await slot.findByText("Zebra crossings");
     expect(names()).toEqual(["Support queue", "Corner shop sales", "Zebra crossings"]);
 

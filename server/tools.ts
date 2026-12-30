@@ -15,6 +15,7 @@ import { GUIDE, SIGNATURES, SKILL_NAME, TOPICS } from "./generated";
 import type { ScriptSource, Scripts } from "./scripts";
 import { ARGS, KINDS, MAX_AGENT_BYTES, MAX_SOURCES, SCRIPT_MIN_REFRESH_SECONDS, SOURCES_HELP, patchSources, runSource, sourcePatchSchema, sourceSchema, type Source } from "./sources";
 import type { Dashboard, Origin, Store } from "./store";
+import { LOOKS } from "../looks";
 import { themeSchema } from "./theme";
 import { validateProgram } from "./validate";
 
@@ -370,6 +371,9 @@ const createKnown = () => {
   };
 };
 
+/** Ends the themes topic: how an agent finds looks/ by itself; the page's "Make one like it" names one in its prompt. */
+const SAMPLES = `\n\nWhole samples of how far a look can go, each a program with its theme and css. Read one when the user asks for a striking look or one like these, and build your own from it: ${LOOKS.map((l) => `topic look-${l.name} (${l.style})`).join(", ")}.`;
+
 export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<Connections, "list" | "byName" | "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "folder" | "prune" | "keepApprovals">) {
   const known = createKnown();
   /** Why this save would undo what the user changed by hand and this thread has not read, or null. */
@@ -465,7 +469,8 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
       const parts: string[] = [];
       let isError = false;
       if (topic !== undefined) {
-        const text = Object.hasOwn(TOPICS, topic) ? TOPICS[topic] : undefined;
+        const look = LOOKS.find((l) => `look-${l.name}` === topic);
+        const text = look ? `The sample "${look.title}" (${look.style}), with invented data. Its program:\n${look.program}\n\nIts theme:\n${JSON.stringify(look.theme)}` : Object.hasOwn(TOPICS, topic) ? TOPICS[topic] + (topic === "themes" ? SAMPLES : "") : undefined;
         if (text === undefined) isError = true;
         parts.push(text ?? `Unknown topic "${topic}". Topics: ${Object.keys(TOPICS).join(", ")}.`);
       }

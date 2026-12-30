@@ -30,6 +30,8 @@ export type Live = {
   runner: MutableRefObject<(ids: string[]) => void>;
   /** False while the side-panel tab is hidden: ticking components pause. */
   visible: boolean;
+  /** A miniature (ui/mini.tsx): everything shows as it ends up, with no entrance and no counting up. */
+  still?: true;
   /** The source's last answer in this view, undefined before one: an agent refresh tells its shape. */
   last(source: string): unknown;
   /** Set by the panel: the sources the card with this title reads, null when it cannot be told. */

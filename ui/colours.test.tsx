@@ -237,7 +237,7 @@ describe("the Colours popover", () => {
     await page.findByRole("button", { name: "Undo" }); // deleted by now
     const bin = renderSlot({ component: DashboardsPage }, { subPath: "deleted" }, { rpc: host.rpc, sdk: { threads: { list: async () => [] as never } } });
     fireEvent.click(await bin.findByRole("button", { name: "Remove Corner shop sales for good" }));
-    fireEvent.click(within(bin.getByRole("group")).getByRole("button", { name: "Remove for good" }));
+    fireEvent.click(within(bin.getByRole("group", { name: /^Confirm removing/ })).getByRole("button", { name: "Remove for good" }));
     await waitFor(() => expect(localStorage.getItem(key(id!))).toBeNull());
     expect(localStorage.getItem(`test-plugin:remembered:${id}`)).toBeNull();
   });

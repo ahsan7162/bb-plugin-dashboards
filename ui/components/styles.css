@@ -2561,6 +2561,98 @@
   height: 220px;
 }
 
+/* The Dashboards page (ui/gallery.tsx): a wall of tiles, each with the dashboard's miniature (ui/mini.tsx) on top.
+   Page chrome in bb's own colours; only what is inside .bbd-still wears the dashboard's. */
+.bbd-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 18px 16px;
+}
+.bbd-tile-card {
+  position: relative;
+  min-width: 0;
+}
+.bbd-mini {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  box-shadow: 0 0 0 1px var(--border);
+  transition: box-shadow var(--bbd-quick) var(--bbd-ease-out), transform var(--bbd-enter) var(--bbd-ease-out);
+}
+.bbd-tile-card:hover .bbd-mini,
+.bbd-tile-card:has(.bbd-tile-open:focus-visible) .bbd-mini {
+  box-shadow: 0 0 0 1px var(--input), 0 10px 26px -12px rgb(0 0 0 / 0.45);
+  transform: translateY(-2px);
+}
+.bbd-tile-card:has(.bbd-tile-open:focus-visible) .bbd-mini {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bbd-mini-page {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  background: var(--background);
+  transform-origin: 0 0;
+  animation: bbd-fade-in var(--bbd-enter) var(--bbd-ease-out);
+}
+.bbd-mini-blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+/* A still picture: as it ends up, whatever moves in the real one. A look of its own reaches the tile's edge. */
+.bbd-still {
+  min-height: 100%;
+}
+.bbd-still.bbd-own {
+  padding: 0;
+  border-radius: 0;
+}
+.bbd-still *,
+.bbd-still *::before,
+.bbd-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.bbd-still .bbd-tools {
+  display: none;
+}
+/* The whole tile opens it: the title's button covers the picture, under the tile's own actions. */
+.bbd-tile-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.bbd-tile-acts {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border);
+  opacity: 0;
+  transition: opacity var(--bbd-quick) var(--bbd-ease-out);
+}
+.bbd-tile-card:hover .bbd-tile-acts,
+.bbd-tile-card:focus-within .bbd-tile-acts {
+  opacity: 1;
+}
+@media (hover: none) {
+  .bbd-tile-acts {
+    opacity: 1;
+  }
+}
+
 /* AskAgent */
 .bbd-ask {
   position: relative;
