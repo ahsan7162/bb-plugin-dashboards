@@ -131,7 +131,7 @@ export function useCountUp(target: number | null): number | null {
     counted.current = true;
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / 700);
+      const t = Math.min(1, Math.max(0, now - start) / 700); // a frame can carry a time from before the start
       setShown(target * (1 - (1 - t) ** 3));
       if (t < 1) frame = requestAnimationFrame(step);
     });
