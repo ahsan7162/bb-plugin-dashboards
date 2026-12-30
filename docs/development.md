@@ -38,7 +38,7 @@ OpenUI's React components depend on `katex`, a math renderer. Its CSS names 60 f
 - `.gitignore` ignores `dist/` only at the top level (`/dist/`), so `stubs/katex/dist/` is committed.
 - `build.test.ts` checks that no KaTeX font reaches the built bundle.
 
-Installing through git or a marketplace with this override has not been tested yet.
+A clean copy of the repository installs this way (`npm ci --ignore-scripts --omit=dev`) and builds the same files as a full checkout.
 
 ## The icon and code colouring stand-ins
 
@@ -136,7 +136,7 @@ Run `npm run generate` after upgrading `@openuidev/*`, after editing a component
 3. `bb.description` in `package.json` and `PLUGIN_OVERVIEW.md` say the same thing at two lengths. The overview stays under 4,000 characters, uses only `##` headings, lists, inline code and https links (no tables, images or HTML), and names every cost.
 4. Screenshots are taken from dashboards built on invented data, in a clean bb profile with no real threads, projects or connections visible.
 5. The privacy check passes (below).
-6. The plugin installs from its git source into a clean bb profile and works there. This has not been done yet.
+6. The plugin installs into a clean bb profile and works there. A second bb runs beside your own with its own data folder and ports: `bb-app --data-dir <folder> --server-port <port> --host-daemon-port <port>`.
 7. The source map `dist/server.js.map` holds folder paths from the machine that built it. `dist/` is not committed; if built files are ever published, leave the map out.
 
 ### The privacy check

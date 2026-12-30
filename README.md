@@ -1,13 +1,8 @@
-<img width="3200" height="2000" alt="11-inline" src="https://github.com/user-attachments/assets/cbd288ea-e1e6-406a-af45-7810ffbcf341" /># bb Dashboards
+# bb Dashboards
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/ahsan7162-bb-plugin-dashboards-1a6os1?v=2012afb657eab83192f57eb2784762de)](https://m8ven.ai/mcp/ahsan7162-bb-plugin-dashboards-1a6os1?s=readme)
 
 A [bb](https://getbb.app) plugin for dashboards you build by asking an agent and keep. The agent writes the dashboard as an [OpenUI Lang](https://www.openui.com) program using OpenUI's dashboard component library; the plugin checks it, saves it as a new version each time, and shows a card in the reply that opens the dashboard in bb's side panel. Filters, tabs, search and drill-down work with no model call. A dashboard can load its own data from a file, the branch's git state and pull request, a read-only tool of an MCP server, or a script you approved, and refresh it without the agent. You change it by asking again, or by pointing at the part you mean.
-
-<!-- VIDEO: open this file in GitHub's web editor and drag your .mp4 onto the line below.
-     GitHub uploads it and replaces it with a https://github.com/user-attachments/assets/... link,
-     which renders as an inline player. Delete this comment afterwards. -->
-<!-- video goes here -->
 
 <img width="3200" height="2000" alt="01-hero" src="https://github.com/user-attachments/assets/a0c3ed77-96ec-4802-a546-b3f118b5f078" />
 
@@ -257,6 +252,12 @@ In brief; the full page is [docs/security-and-privacy.md](docs/security-and-priv
 
 ## Install
 
+In bb's plugin store, search for "bb Dashboards", or run:
+
+```sh
+bb plugin install dashboards@bb-community
+```
+
 From a local checkout:
 
 ```sh
@@ -264,14 +265,6 @@ cd bb-plugin-dashboards
 npm ci                # install scripts stay off (.npmrc)
 bb plugin install .   # bb builds and registers the plugin
 ```
-
-From git:
-
-```sh
-bb plugin install git:https://github.com/ahsan7162/bb-plugin-dashboards.git@main
-```
-
-Installing from git has not been tested yet.
 
 ## Quick start
 
@@ -287,7 +280,7 @@ More in [docs/getting-started.md](docs/getting-started.md).
 
 The full list is [docs/limits.md](docs/limits.md). The main ones:
 
-- Tested in the real app on macOS with the Claude Code provider only. Windows and Linux, other providers, and installing from git or a marketplace are untested.
+- Tested in the real app on macOS with the Claude Code provider only. Windows and Linux and other providers are untested.
 - Windows and Linux secure stores are checked only by the exact commands they would run. Scripts are not supported on Windows.
 - Approving and then running a script was never clicked through in the real app; it is covered by tests.
 - Not supported: writing anywhere, sharing a dashboard (Export saves only a static copy), refreshing while no one has it open, browser sign-in (OAuth) or SSE for connections, using the agent's own MCP connectors, clicking a library chart or table row.

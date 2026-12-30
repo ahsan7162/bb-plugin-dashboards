@@ -24,11 +24,13 @@ npm ci                # install scripts stay off (see development.md)
 bb plugin install .   # register this folder with bb; bb builds it
 ```
 
-<!-- INSTALL: once the repository is public, add its git install line here, for example
-     bb plugin install git:https://github.com/OWNER/bb-plugin-dashboards.git@main
-     and, once the plugin is listed, the marketplace install line. Installing from git has not been tested yet. -->
+From bb's plugin store, search for "bb Dashboards", or run:
 
-After installing, bb shows a Dashboards page in its navigation, and agents in every thread get the `dashboards` skill and the three `dashboard_*` tools.
+```sh
+bb plugin install dashboards@bb-community
+```
+
+After installing, bb shows a Dashboards page in its navigation, and agents in every thread get the `dashboards` skill and the four `dashboard_*` tools.
 
 ## Your first dashboard
 
