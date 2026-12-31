@@ -139,11 +139,21 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     await slot.findByText("Corner Bakery");
     const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
     expect(watched()).toHaveLength(1);
+    const { view } = watched()[0]!.input as { view: string };
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:${view}:environment` });
+    await signal();
+    const ping = host.harness.realtimeSignals.at(-1)!;
+    await slot.behavior.emitRealtime(ping.channel, ping.payload);
+    await waitFor(() => expect(runs(slot)).toHaveLength(2));
+    await settle();
+    host.files[ORDERS] = orders("Blue Kettle Cafe");
+    await signal(); // queued behind the refresh floor, then cancelled by Trash
     await host.rpc("delete", { id });
     await host.rpc("undelete", { id });
     const undo = host.harness.realtimeSignals.at(-1)!;
     await slot.behavior.emitRealtime(undo.channel, undo.payload);
     await waitFor(() => expect(watched()).toHaveLength(2));
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
   });
 
   test("mounted hidden, it fetches nothing until shown, then once", async () => {

@@ -328,6 +328,7 @@ export async function restoreVersion(
   if (problems.length > 0) return { ok: false, error: `Version ${version} cannot be restored: it no longer passes the save check. ${problems.join(" ")}` };
   const restored = store.addVersion({ id, title: current.title, program: old.program, theme: old.theme, sources: old.sources, now: Date.now() });
   await afterSave(bb, store, scripts, id, restored, old.sources, false);
+  if (store.title(id) === null) return { ok: false, error: `There is no dashboard ${id}. It was deleted during the save.` };
   return { ok: true, version: restored };
 }
 
@@ -371,6 +372,7 @@ export async function saveByHand(
   if (problems.length > 0) return { ok: false, error: `This cannot be saved: ${problems.join(" ")}` };
   const version = store.addVersion({ id, title: current.title, program, theme: parts === undefined ? current.theme : withParts(current.theme, parts), sources: current.sources, now: Date.now(), byHand: true });
   await afterSave(bb, store, scripts, id, version, current.sources, false);
+  if (store.title(id) === null) return { ok: false, error: `There is no dashboard ${id}. It was deleted during the save.` };
   return { ok: true, version };
 }
 
@@ -473,6 +475,7 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         : store.create({ id, title, program, theme, sources, data: input.data, now, origin });
       if (input.program !== undefined || known.get(id, ctx.threadId) === current?.version) known.set(id, ctx.threadId, version); // a patch alone shows it nothing of the rest
       await afterSave(bb, store, scripts, id, version, sources, current === null);
+      if (store.title(id) === null) return fail([`There is no dashboard ${id}. It was deleted during the save.`]);
       if (input.data !== undefined) bb.realtime.publish(DASHBOARD_DATA, { dashboardId: id, sources: Object.keys(input.data) });
       const card = `Saved "${title}" as dashboard ${id}, version ${version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(id)}`;
       return `${card}${connectionHint(sources, connections)}${await scriptNote(id, origin, sources, scripts)}`;

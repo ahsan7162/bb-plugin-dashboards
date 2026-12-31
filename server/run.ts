@@ -30,7 +30,7 @@ const labelOf = (at: number) => new Date(at).toLocaleString(undefined, { month: 
 const fail = (error: string): RunAnswer => ({ ok: false, error });
 
 export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, connections: Pick<Connections, "call" | "fetchApi">, scripts: Pick<Scripts, "isApproved" | "run">) {
-  const cache = new Map<string, { at: number; floor: number; answer: Promise<RunAnswer>; id: string; source: string }>();
+  const cache = new Map<string, { at: number; floor: number; answer: Promise<RunAnswer>; id: string; source: string; file: boolean; connection: string | null }>();
   const runs = new Map<string, number[]>();
   const running = new Set<string>(); // script sources with a run in progress
 
@@ -45,20 +45,26 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     return null;
   }
 
-  /** Drops the cached answers of these sources of a dashboard: their data changed (a watched file). */
-  const invalidate = (id: string, sources: string[]) => {
-    for (const [key, entry] of cache) if (entry.id === id && sources.includes(entry.source)) cache.delete(key);
+  /** Drop cached file answers for changed sources, or all files on Trash. A script can reuse a file’s name in another version. */
+  const invalidate = (id: string, sources?: string[]) => {
+    for (const [key, entry] of cache) if (entry.file && entry.id === id && (!sources || sources.includes(entry.source))) cache.delete(key);
   };
 
   /** When a source's last answer was written down: at most once every KEEP_EVERY_MS, however often it refreshes. */
-  const written = new Map<string, number>();
+  const written = new Map<string, { at: number; connection: string | null }>();
+  function forgetConnection(name: string) {
+    for (const [key, entry] of cache) if (entry.connection === name) cache.delete(key);
+    for (const [key, entry] of written) if (entry.connection === name) written.delete(key);
+    store.dropConnectionAnswers(name);
+  }
   const answerKey = (declared: Source, args: unknown) => createHash("sha256").update(JSON.stringify([declared, args])).digest("hex");
   const keep = (id: string, declared: Source, args: unknown, data: unknown, at: number) => {
     const key = answerKey(declared, args);
-    if (at - (written.get(`${id}${key}`) ?? 0) < KEEP_EVERY_MS) return;
+    if (at - (written.get(`${id}${key}`)?.at ?? 0) < KEEP_EVERY_MS) return;
     if (written.size > 1_000) written.clear();
-    written.set(`${id}${key}`, at);
-    if (store.title(id) !== null) store.keepAnswer(id, { key, source: declared.name, connection: "connection" in declared ? declared.connection : null, data, at }); // it may have been deleted meanwhile
+    const connection = "connection" in declared ? declared.connection : null;
+    written.set(`${id}${key}`, { at, connection });
+    if (store.title(id) !== null) store.keepAnswer(id, { key, source: declared.name, connection, data, at }); // it may have been deleted meanwhile
   };
   const series = (dashboard: Dashboard, declared: Extract<Source, { kind: "history" }>) => {
     const base = dashboard.sources.find((s) => s.name === declared.of);
@@ -84,7 +90,7 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     return parsed.success ? store.answer(dashboard.id, answerKey(declared, parsed.data)) : null;
   }
 
-  return Object.assign(sourceRun, { invalidate, last });
+  return Object.assign(sourceRun, { invalidate, forgetConnection, last });
   async function sourceRun({ id, version, source, args }: RunInput): Promise<RunAnswer> {
     const dashboard = store.get(id, version);
     if (dashboard === null) return fail(`There is no version ${version} of dashboard ${id}.`);
@@ -144,10 +150,11 @@ export function createSourceRun(bb: Pick<BbPluginApi, "sdk">, store: Store, conn
     }
     const answer = work.then((r): RunAnswer => (r.ok ? { ok: true, data: r.data, fetchedAt: Date.now() } : r));
     if (cache.size >= MAX_CACHED) for (const [k, v] of cache) if (now - v.at >= v.floor) cache.delete(k);
-    const entry = { at: now, floor, answer, id, source };
+    const entry = { at: now, floor, answer, id, source, file: declared.kind === "file", connection: "connection" in declared ? declared.connection : null };
     cache.set(key, entry); // in flight too, so two panels asking at once share one run
     void answer.then((r) => {
-      if (!r.ok && cache.get(key) === entry) cache.delete(key); // a failure may be retried at once
+      if (cache.get(key) !== entry) return; // invalidated or superseded while the request was running
+      if (!r.ok) cache.delete(key); // a failure may be retried at once
       if (r.ok) keep(id, declared, parsed.data, r.data, r.fetchedAt);
     });
     return answer;

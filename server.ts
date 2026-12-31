@@ -332,8 +332,8 @@ export function createPlugin(options: PluginOptions = {}) {
     const watches = createWatches(bb, store, sourceRun.invalidate);
     bb.onDispose(() => watches.dispose());
     /** Tells open views and the page that a dashboard's title, place or presence changed. */
-    const changed = (id: string) => {
-      bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0 });
+    const changed = (id: string, restored = false) => {
+      bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0, ...(restored && { restored }) });
       return succeeded;
     };
     // An immediate restore makes the dashboard visible again, but cannot revive an old request.
@@ -362,9 +362,19 @@ export function createPlugin(options: PluginOptions = {}) {
     };
     /** The answers kept from a connection's data go when it, its secrets or its confirmed tools change: they may be what it no longer gives. */
     const forgetConnection = (id: string) => {
-      const found = connections.list().find((c) => c.id === id);
-      if (found) store.dropConnectionAnswers(found.name);
+      const name = connections.get(id)?.name;
+      if (name) sourceRun.forgetConnection(name);
+      return name;
     };
+    async function changeConnection<T>(id: string, change: () => Promise<T>) {
+      const name = forgetConnection(id);
+      try {
+        return await change();
+      } finally {
+        // An old request could have finished while the change was queued. Removal also loses the name.
+        if (name) sourceRun.forgetConnection(name);
+      }
+    }
     emptyTrash(); // on every start too, so the page need not be opened for it
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
     const projectConfig = (dir: string | null) => (dir === null ? null : path.join(dir, ".mcp.json"));
@@ -456,11 +466,12 @@ export function createPlugin(options: PluginOptions = {}) {
         if (deleted) {
           cancel(id);
           watches.forget(id);
+          sourceRun.invalidate(id); // files may change while unwatched, including those of a pinned version
           changed(id);
         }
         return { deleted };
       }),
-      undelete: ({ id }) => (store.untrash(id) ? changed(id) : gone),
+      undelete: ({ id }) => (store.untrash(id) ? changed(id, true) : gone),
       // Only one that was deleted before: what is still in use goes through delete, which can be undone.
       delete_forever: ({ id }) => (store.trashed().some((d) => d.id === id) && store.delete(id) ? succeeded : gone),
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
@@ -502,7 +513,8 @@ export function createPlugin(options: PluginOptions = {}) {
         const where = await scripts.folder(found.dashboard.origin);
         if (!where.ok) return failed(where.error);
         const latest = latestScript(id, source);
-        if (cancelled() || !latest || scriptHash(latest.script) !== hash) return failed("The script changed since you opened it. Review it again.");
+        if (cancelled()) return failed("This approval was cancelled.");
+        if (!latest || scriptHash(latest.script) !== hash) return failed("The script changed since you opened it. Review it again.");
         scripts.approve(id, latest.script);
         return succeeded;
       }),
@@ -523,21 +535,17 @@ export function createPlugin(options: PluginOptions = {}) {
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
       connection_edit({ id, config }) {
-        forgetConnection(id);
-        return connections.edit(id, config);
+        return changeConnection(id, () => connections.edit(id, config));
       },
       connection_secret({ id, slot, value }) {
-        forgetConnection(id);
-        return connections.setSecret(id, slot, value);
+        return changeConnection(id, () => connections.setSecret(id, slot, value));
       },
       connection_check: ({ id }) => connections.check(id),
       connection_confirm({ id, tools }) {
-        forgetConnection(id);
-        return connections.confirm(id, tools);
+        return changeConnection(id, () => connections.confirm(id, tools));
       },
       connection_remove({ id }) {
-        forgetConnection(id);
-        return connections.remove(id);
+        return changeConnection(id, () => connections.remove(id));
       },
       discover: ({ folder }) => discover({ user: userConfig, project: projectConfig(folder) }, (name) => connections.byName(name) !== null),
       async discover_import({ source, folder, name }) {

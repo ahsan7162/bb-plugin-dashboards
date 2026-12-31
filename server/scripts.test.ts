@@ -564,13 +564,15 @@ test.each(["restored", "kept", "cancelled"])("a pending approval and watch respe
   }
   gate.resolve();
   registered.resolve({ ok: true });
-  expect((await approval).ok).toBe(outcome === "kept");
+  const result = await approval;
+  expect(result.ok).toBe(outcome === "kept");
+  if (!result.ok) expect(result.error).toMatch(/cancelled/);
   expect((await watch).ok).toBe(outcome === "kept");
   expect((await h.rpc("scripts", { id })).approved).toHaveLength(outcome === "kept" ? 1 : 0);
 });
 
 describe("script secrets", () => {
-  test("dashboard_save reports a dashboard deleted while restoring a version", async () => {
+  test.each(["restore", "save", "panel", "hand"])("%s reports deletion during a save", async (action) => {
     const secrets = memorySecrets();
     const h = await host({ secrets });
     const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_NAME"] })] });
@@ -583,11 +585,14 @@ describe("script secrets", () => {
     };
     const deleting = h.rpc("delete", { id });
     await started.promise;
-    const restoring = h.save({ id, restore: 1 });
+    const saving = action === "panel" ? h.rpc("restore", { id, version: 1 })
+      : action === "hand" ? h.rpc("save_by_hand", { id, base: 1, program: program(["jobs"]) })
+      : h.save(action === "restore" ? { id, restore: 1 } : { id, title: "Renamed" });
     await vi.waitFor(async () => expect((await h.rpc("read", { id })).dashboard.version).toBe(2));
     gate.resolve();
     await deleting;
-    expect(await restoring).toMatchObject({ error: true, text: expect.stringContaining("There is no dashboard") });
+    if (action === "hand" || action === "panel") expect(await saving).toMatchObject({ ok: false, error: expect.stringContaining("There is no dashboard") });
+    else expect(await saving).toMatchObject({ error: true, text: expect.stringContaining("There is no dashboard") });
   });
 
   test.each(["delete", "save", "redeclared"])("%s waits for a pending secret write before pruning", async (action) => {

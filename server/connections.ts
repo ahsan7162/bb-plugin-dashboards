@@ -128,6 +128,7 @@ export type Connections = ReturnType<typeof createConnections>;
 export function createConnections(options: { db: Db; secrets: SecretStore; toolPath: () => Promise<string>; timeouts?: Partial<Timeouts> }) {
   const { db, secrets, toolPath } = options;
   const withSecrets = secretQueue();
+  const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
   const t = { ...TIMEOUTS, ...options.timeouts };
   const all = db.prepare(`SELECT * FROM connections ORDER BY name`);
   const byId = db.prepare(`SELECT * FROM connections WHERE id = ?`);
@@ -337,7 +338,6 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       } catch (cause) {
         return fail(`${message(cause)} Nothing was changed.`);
       }
-      const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
       const reconfirm = target(config) !== target(c.config);
       const tools = reconfirm ? null : c.tools === null ? null : JSON.stringify(c.tools);
       updateConfig.run(JSON.stringify(config), JSON.stringify(c.secretsSet.filter((slot) => kept.includes(slot))), tools, Date.now(), id);
@@ -364,13 +364,18 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     async confirm(id: string, names: string[]) {
       const c = get(id);
       if (c === null) return fail("There is no such connection.");
-      return use(c, async (client) => {
-        const tools = await listTools(client, t.listMs);
-        const refused = names.filter((name) => !tools.some((tool) => tool.name === name && isReadOnly(tool)));
-        if (refused.length > 0) return fail(`Not confirmed: "${c.name}" does not offer ${refused.join(", ")} as read-only.`);
-        const kept = tools.filter((tool) => names.includes(tool.name)).map(keep);
-        updateTools.run(JSON.stringify(kept), Date.now(), id);
-        return { ok: true as const, tools: kept.map((tool) => tool.name) };
+      // Serialize with edits and removal, but never apply a choice to a different server.
+      return withSecrets(id, async () => {
+        const current = get(id);
+        if (!current || target(current.config) !== target(c.config)) return fail("The connection changed. List its tools again.");
+        return use(current, async (client) => {
+          const tools = await listTools(client, t.listMs);
+          const refused = names.filter((name) => !tools.some((tool) => tool.name === name && isReadOnly(tool)));
+          if (refused.length > 0) return fail(`Not confirmed: "${c.name}" does not offer ${refused.join(", ")} as read-only.`);
+          const kept = tools.filter((tool) => names.includes(tool.name)).map(keep);
+          updateTools.run(JSON.stringify(kept), Date.now(), id);
+          return { ok: true as const, tools: kept.map((tool) => tool.name) };
+        });
       });
     },
 

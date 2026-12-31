@@ -156,6 +156,41 @@ describe("a connection's tools", () => {
 });
 
 describe("editing a connection", () => {
+  test.each(["same", "changed", "removed"])("a confirmation during a pending edit respects the %s target", async (target) => {
+    const secrets = memorySecrets();
+    const s = await shop({ secrets, confirm: ["count_widgets", "list_orders"] });
+    const { id } = s;
+    const { config } = s.db().prepare("SELECT config FROM connections").get() as { config: string };
+    const next = { ...JSON.parse(config), secretEnv: [] };
+    if (target === "changed") next.env.FIXTURE_PAGE = "3";
+    const started = deferred();
+    const gate = deferred();
+    const remove = secrets.delete;
+    secrets.delete = async (account) => {
+      started.resolve();
+      await gate.promise;
+      await remove(account);
+    };
+    const editing = target === "removed" ? s.rpc("connection_remove", { id }) : s.rpc("connection_edit", { id, config: next });
+    await started.promise;
+    const confirming = s.rpc("connection_confirm", { id, tools: ["count_widgets"] });
+    await new Promise((resolve) => setImmediate(resolve));
+    gate.resolve();
+    expect((await editing).ok).toBe(true);
+    expect((await confirming).ok).toBe(target === "same");
+    const { connections } = await s.rpc("connections_list");
+    if (target === "removed") expect(connections).toEqual([]);
+    else expect(connections[0].tools).toEqual(target === "same" ? ["count_widgets"] : null);
+  });
+
+  test("concurrent adds cannot claim the same name", async () => {
+    const h = await host();
+    const add = () => h.rpc("connection_add", { name: "shop", config: { kind: "api", url: "https://example.com", secretHeaders: [] }, secrets: { token: TOKEN } });
+    const results = await Promise.all([add(), add()]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.find((r) => !r.ok).error).toMatch(/exists already/);
+  });
+
   test("a changed target needs its tools confirmed again; a removed secret leaves the store; the name and other secrets stay", async () => {
     const secrets = memorySecrets();
     const s = await shop({ secrets, confirm: ["count_widgets"] });
@@ -455,7 +490,7 @@ describe("mcp sources", () => {
 describe("web API connections and api sources", () => {
   const KEY = "invented-shop-key-55d1";
   /** An invented JSON API on this machine; every request is recorded. */
-  async function shopApi() {
+  async function shopApi(secrets = memorySecrets()) {
     const requests: { url: string; method: string; headers: IncomingHttpHeaders }[] = [];
     const server = createServer((req, res) => {
       requests.push({ url: req.url!, method: req.method!, headers: req.headers });
@@ -470,13 +505,60 @@ describe("web API connections and api sources", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-    const h = await host();
+    const h = await host({ secrets });
     const added = await h.rpc("connection_add", { name: "shop-api", config: { kind: "api", url, secretHeaders: ["X-Shop-Key"] }, secrets: { token: TOKEN, "header.X-Shop-Key": KEY } });
     expect(added.ok).toBe(true);
     return { ...h, url, requests, close: () => new Promise((resolve) => server.close(resolve)), connection: added.id as string };
   }
   const program = `root = Dashboard([main])\nissues = Query("issues", {state: "open"}, [])\nmain = Section("Issues", [Kpis([Kpi("Open", @Count(issues), "number")])])`;
   const source = { name: "issues", kind: "api", connection: "shop-api", path: "/issues", query: { state: "open", per_page: 50 }, overridable: ["state"] };
+
+  test("answers fetched during a secret update are discarded with the old connection settings", async () => {
+    const secrets = memorySecrets();
+    const api = await shopApi(secrets);
+    try {
+      const { id } = await api.save({ title: "Issues", program, sources: [source] });
+      const input = { id, version: 1, source: "issues", args: {} };
+      const gate = deferred();
+      const started = deferred();
+      const set = secrets.set;
+      secrets.set = async (...args) => {
+        started.resolve();
+        await gate.promise;
+        await set(...args);
+      };
+      const writing = api.rpc("connection_secret", { id: api.connection, slot: "token", value: "changed" });
+      await started.promise;
+      expect((await api.run(input)).ok).toBe(true);
+      gate.resolve();
+      expect((await writing).ok).toBe(true);
+      expect(await api.rpc("source_last", input)).toBeNull();
+      expect((await api.run(input)).ok).toBe(true);
+      expect(api.requests.at(-1)?.headers.authorization).toBe("Bearer changed");
+      expect(await api.rpc("source_last", input)).not.toBeNull();
+    } finally {
+      await api.close();
+    }
+  });
+
+  test("a response arriving after connection removal cannot repopulate the last answer", async () => {
+    const h = await host();
+    const { id: connection } = await h.rpc("connection_add", { name: "shop-api", config: { kind: "api", url: "https://example.com", secretHeaders: [] } });
+    const { id } = await h.save({ title: "Issues", program, sources: [source] });
+    const input = { id, version: 1, source: "issues", args: {} };
+    const started = deferred();
+    const response = deferred<Response>();
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => {
+      started.resolve();
+      return response.promise;
+    });
+    const pending = h.run(input);
+    await started.promise;
+    expect(await h.rpc("connection_remove", { id: connection })).toEqual({ ok: true });
+    response.resolve(Response.json([{ id: 31 }]));
+    await pending;
+    expect(await h.rpc("source_last", input)).toBeNull();
+  });
 
   test("an api source GETs its path under the connection's address with its token and headers; a Query sets only overridable names", async () => {
     const api = await shopApi();

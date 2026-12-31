@@ -198,10 +198,6 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   }, [id, pinnedVersion]);
 
   useEffect(() => void load(), [load]);
-  // A new version moves a view on the latest forward; a pinned view only learns the newer number.
-  useRealtime(DASHBOARD_SAVED, (payload) => {
-    if (dashboardIdFrom(payload) === id) void load();
-  });
   const connection = useRealtimeConnectionState();
   const lastConnection = useRef(connection);
   useEffect(() => {
@@ -284,6 +280,14 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     const waiting = waitingQueries(queries, sources, live.states);
     return waiting && { root, waiting };
   }, [queries, sources, live.states, root]);
+  useRealtime(DASHBOARD_SAVED, (payload) => {
+    if (dashboardIdFrom(payload) !== id) return;
+    void load();
+    // Undo can restore the same version without rendering Trash. A renewed watch only sees future changes.
+    if (typeof payload === "object" && payload !== null && "restored" in payload && payload.restored === true) {
+      dataStored(sources.filter((s) => s.kind === "file").map((s) => s.name));
+    }
+  });
   useRealtime(DASHBOARD_DATA, (payload) => {
     const stored = typeof payload === "object" && payload !== null && "sources" in payload && Array.isArray(payload.sources) ? payload.sources.filter((s) => typeof s === "string") : [];
     if (dashboardIdFrom(payload) === id) dataStored(stored);
