@@ -131,6 +131,21 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     expect(watched()).toHaveLength(2); // hidden: no renewal
   });
 
+  test("undo renews a file watch even if the panel never saw Trash", async () => {
+    const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc: () => ({ ok: true }) });
+    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, (input: unknown) => host.rpc(m, input)])) as never;
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
+    expect(watched()).toHaveLength(1);
+    await host.rpc("delete", { id });
+    await host.rpc("undelete", { id });
+    const undo = host.harness.realtimeSignals.at(-1)!;
+    await slot.behavior.emitRealtime(undo.channel, undo.payload);
+    await waitFor(() => expect(watched()).toHaveLength(2));
+  });
+
   test("mounted hidden, it fetches nothing until shown, then once", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Orders", program: program(", 30"), sources: FILE });

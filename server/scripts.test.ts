@@ -525,7 +525,7 @@ test("approval rechecks the script after a save during the folder lookup", async
   expect((await h.rpc("scripts", { id })).approved).toEqual([]);
 });
 
-test.each(["restored", "kept"])("a pending approval and watch survive only a failed deletion (%s)", async (outcome) => {
+test.each(["restored", "kept", "cancelled"])("a pending approval and watch respect withdrawal, unwatch and deletion (%s)", async (outcome) => {
   const secrets = memorySecrets();
   const watching = deferred<void>();
   const registered = deferred<{ ok: true }>();
@@ -552,7 +552,10 @@ test.each(["restored", "kept"])("a pending approval and watch survive only a fai
   }) as never);
   const approval = h.rpc("script_approve", { id, source: "jobs", hash });
   await started.promise;
-  if (outcome === "kept") {
+  if (outcome === "cancelled") {
+    expect(await h.rpc("files_unwatch", { id, view: "panel" })).toEqual({ ok: true });
+    expect(await h.rpc("script_withdraw", { id, source: "jobs" })).toEqual({ ok: true });
+  } else if (outcome === "kept") {
     secrets.delete = vi.fn().mockRejectedValue(new Error("locked"));
     await expect(h.rpc("delete", { id })).rejects.toThrow(/kept/);
   } else {
@@ -567,6 +570,26 @@ test.each(["restored", "kept"])("a pending approval and watch survive only a fai
 });
 
 describe("script secrets", () => {
+  test("dashboard_save reports a dashboard deleted while restoring a version", async () => {
+    const secrets = memorySecrets();
+    const h = await host({ secrets });
+    const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_NAME"] })] });
+    await h.rpc("script_secret", { id, name: "QUEUE_NAME", value: "invented" });
+    const started = deferred();
+    const gate = deferred();
+    secrets.delete = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    const deleting = h.rpc("delete", { id });
+    await started.promise;
+    const restoring = h.save({ id, restore: 1 });
+    await vi.waitFor(async () => expect((await h.rpc("read", { id })).dashboard.version).toBe(2));
+    gate.resolve();
+    await deleting;
+    expect(await restoring).toMatchObject({ error: true, text: expect.stringContaining("There is no dashboard") });
+  });
+
   test.each(["delete", "save", "redeclared"])("%s waits for a pending secret write before pruning", async (action) => {
     const secrets = memorySecrets();
     const h = await host({ secrets });

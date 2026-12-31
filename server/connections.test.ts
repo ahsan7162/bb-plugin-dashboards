@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { createPlugin, type PluginOptions } from "../server";
-import { FIXTURE, TEST_PATH, clearTestService, memorySecrets, startHost } from "../test/host";
+import { deferred, FIXTURE, TEST_PATH, clearTestService, memorySecrets, startHost } from "../test/host";
 import { MAX_RESULT_BYTES, encryptedOrLocal, under } from "./connections";
 import { createSecretStore, type SecretStore } from "./secrets";
 import { MAX_OUTPUT_CHARS } from "./tools";
@@ -52,6 +52,33 @@ async function host(options: PluginOptions = {}) {
   hosts.push(started);
   return started;
 }
+
+test.each(["save", "remove", "edit"])("a connection secret write finishes before a concurrent %s", async (action) => {
+  const secrets = memorySecrets();
+  const h = await host({ secrets });
+  const config = { kind: "api", url: "https://example.com", secretHeaders: ["X-Key"] };
+  const { id } = await h.rpc("connection_add", { name: "shop", config });
+  const gate = deferred();
+  const started = deferred();
+  const set = secrets.set;
+  secrets.set = async (name, value) => {
+    started.resolve();
+    await gate.promise;
+    await set(name, value);
+  };
+  const write = h.rpc("connection_secret", { id, slot: "header.X-Key", value: "invented" });
+  await started.promise;
+  const next = action === "save" ? h.rpc("connection_secret", { id, slot: "token", value: TOKEN })
+    : action === "remove" ? h.rpc("connection_remove", { id })
+    : h.rpc("connection_edit", { id, config: { ...config, secretHeaders: [] } });
+  await new Promise((resolve) => setImmediate(resolve));
+  gate.resolve();
+  expect(await write).toMatchObject({ ok: true });
+  expect(await next).toMatchObject({ ok: true });
+  const { connections } = await h.rpc("connections_list");
+  if (action === "save") expect(connections[0].secrets).toMatchObject([{ set: true }, { set: true }]);
+  else expect(secrets.entries.size).toBe(0);
+});
 
 /** A host with the fixture added as "widget-shop" (its token set), and its tools confirmed when asked. */
 async function shop(options: { env?: Record<string, string>; timeouts?: PluginOptions["timeouts"]; secrets?: SecretStore; confirm?: string[] } = {}) {

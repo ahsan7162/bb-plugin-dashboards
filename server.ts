@@ -337,9 +337,19 @@ export function createPlugin(options: PluginOptions = {}) {
       return succeeded;
     };
     // An immediate restore makes the dashboard visible again, but cannot revive an old request.
-    const pending = new Set<{ id: string; cancelled: boolean }>();
-    async function whileActive<T>(id: string, work: (cancelled: () => boolean) => Promise<T>) {
-      const request = { id, cancelled: false };
+    type Target = { id: string; view: string } | { id: string; source: string };
+    const pending = new Set<Target & { cancelled: boolean }>();
+    function cancel(id: string, matches: (target: Target) => boolean = () => true) {
+      let found = false;
+      for (const request of pending) {
+        if (request.id !== id || request.cancelled || !matches(request)) continue;
+        request.cancelled = true;
+        found = true;
+      }
+      return found;
+    }
+    async function whileActive<T>(target: Target, work: (cancelled: () => boolean) => Promise<T>) {
+      const request = { ...target, cancelled: false };
       pending.add(request);
       try {
         return await work(() => request.cancelled);
@@ -444,7 +454,7 @@ export function createPlugin(options: PluginOptions = {}) {
         scripts.keepApprovals(id, []); // a restored one asks again
         store.dropAnswers(id);
         if (deleted) {
-          for (const request of pending) if (request.id === id) request.cancelled = true;
+          cancel(id);
           watches.forget(id);
           changed(id);
         }
@@ -456,8 +466,12 @@ export function createPlugin(options: PluginOptions = {}) {
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
-      files_watch: ({ id, version, view }) => whileActive(id, (cancelled) => watches.watch(id, version, view, cancelled)),
-      files_unwatch: async ({ id, view }) => (await watches.unwatch(id, view), { ok: true as const }),
+      files_watch: ({ id, version, view }) => whileActive({ id, view }, (cancelled) => watches.watch(id, version, view, cancelled)),
+      async files_unwatch({ id, view }) {
+        cancel(id, (target) => "view" in target && target.view === view);
+        await watches.unwatch(id, view);
+        return succeeded;
+      },
       async scripts({ id, version }) {
         const dashboard = store.get(id, version);
         const latest = store.get(id);
@@ -481,7 +495,7 @@ export function createPlugin(options: PluginOptions = {}) {
           approved: approvals.map((a) => ({ source: a.source, runner: a.runner, code: a.code, secrets: states(a.secrets), approvedAt: a.approvedAt })),
         };
       },
-      script_approve: ({ id, source, hash }) => whileActive(id, async (cancelled) => {
+      script_approve: ({ id, source, hash }) => whileActive({ id, source }, async (cancelled) => {
         const found = latestScript(id, source);
         if (found === null) return failed(`"${source}" is not a script source of this dashboard's latest version.`);
         if (scriptHash(found.script) !== hash) return failed("The script changed since you opened it. Review it again.");
@@ -494,7 +508,8 @@ export function createPlugin(options: PluginOptions = {}) {
       }),
       script_withdraw({ id, source }) {
         store.dropAnswers(id, source);
-        return scripts.withdraw(id, source) ? succeeded : failed(`"${source}" has no approval to withdraw.`);
+        const cancelled = cancel(id, (target) => "source" in target && target.source === source);
+        return scripts.withdraw(id, source) || cancelled ? succeeded : failed(`"${source}" has no approval to withdraw.`);
       },
       script_secret: ({ id, name, value }) => scripts.withSecrets(id, async () => {
         const dashboard = store.get(id);

@@ -297,7 +297,7 @@ describe("agent source", () => {
 });
 
 describe("file watching", () => {
-  test.each(["late", "rejected", "renewed", "overlapping"])("trash during watch registration (%s)", async (outcome) => {
+  test.each(["late", "rejected", "renewed", "overlapping", "unwatch"])("cancellation during watch registration (%s)", async (outcome) => {
     const gate = deferred<{ ok: true }>();
     const started = deferred<void>();
     const calls: string[] = [];
@@ -314,7 +314,8 @@ describe("file watching", () => {
     const watch = () => host.rpc("files_watch", { id, version: 1, view: "panel" });
     const registering = watch();
     await started.promise;
-    await host.rpc("delete", { id });
+    if (outcome === "unwatch") await host.rpc("files_unwatch", { id, view: "panel" });
+    else await host.rpc("delete", { id });
     const restored = outcome === "renewed" || outcome === "overlapping";
     let renewed;
     if (restored) {

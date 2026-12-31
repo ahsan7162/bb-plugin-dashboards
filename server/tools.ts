@@ -422,7 +422,8 @@ export function registerTools(bb: BbPluginApi, store: Store, connections: Pick<C
         if (input.id === undefined || [input.program, input.patch, input.title, input.theme, input.sources, input.sourcePatch, input.data].some((v) => v !== undefined)) return fail(["To restore an old version give only id and restore."]);
         const restored = await restoreVersion(bb, store, connections, scripts, input.id, input.restore);
         if (!restored.ok) return fail([restored.error]);
-        const after = store.get(input.id)!;
+        const after = store.get(input.id);
+        if (after === null) return fail([`There is no dashboard ${input.id}. It was deleted during the restore.`]);
         return `Saved version ${input.restore} of "${after.title}" again as dashboard ${after.id}, version ${restored.version}. Put this block in your reply exactly as written; it shows a card that opens the dashboard:\n\n${cardBlock(after.id)}${await scriptNote(after.id, after.origin, after.sources, scripts)}`;
       }
       if (input.sourcePatch !== undefined && (input.id === undefined || input.sources !== undefined)) {

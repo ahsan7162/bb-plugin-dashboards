@@ -54,6 +54,7 @@ const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
+const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); // randomUUID needs a secure context
 
 type Values = Record<string, unknown>;
 type Version = { version: number; createdAt: number; byHand?: true };
@@ -238,17 +239,20 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   // While shown, the server watches the shown version's files for this view and pings it on a change
   // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
   const hasFiles = (dashboard?.sources ?? []).some((s) => s.kind === "file");
-  const [viewKey] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("")); // randomUUID needs a secure context
+  const [viewKey] = useState(randomKey);
+  // A quick undo can reload the same version without ever rendering the deleted state.
+  // Give each registration its own key so a late unwatch cannot stop its replacement.
   useEffect(() => {
     if (!visible || !hasFiles || shownVersion === undefined) return;
-    const watch = () => void rpc.current.call("files_watch", { id, version: shownVersion, view: viewKey }).catch(() => {}); // the timer still refreshes
+    const watchKey = randomKey();
+    const watch = () => void rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey }).catch(() => {}); // the timer still refreshes
     watch();
     const renew = setInterval(watch, WATCH_RENEW_MS);
     return () => {
       clearInterval(renew);
-      void rpc.current.call("files_unwatch", { id, view: viewKey }).catch(() => {});
+      void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
     };
-  }, [id, visible, hasFiles, shownVersion, viewKey]);
+  }, [id, visible, hasFiles, shownVersion, dashboard]);
   const view = scripts !== null && scripts.version === shownVersion ? scripts.view : null;
   // Until its approval is known, a script source counts as waiting: nothing runs that the user has not approved.
   const sources = useMemo<SourceInfo[]>(
