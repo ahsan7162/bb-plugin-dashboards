@@ -36,7 +36,8 @@ export function ConnectionsSection() {
   const client = useRpc<typeof rpcContract>();
   const rpc = useRef(client); // the SDK does not promise a stable client
   rpc.current = client;
-  const [data, setData] = useState<{ store: { label: string; unavailable: string | null }; connections: ConnectionView[] } | undefined>(undefined);
+  const [data, setData] = useState<{ store: { label: string; unavailable: string | null; encrypted?: boolean; locked?: boolean }; connections: ConnectionView[] } | undefined>(undefined);
+  const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Per connection: its listed tools to confirm, or a sentence (in progress, or why listing failed).
   const [checks, setChecks] = useState<Record<string, Check | string>>({});
@@ -50,6 +51,13 @@ export function ConnectionsSection() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+
+  const reset = async () => {
+    const result = await rpc.current.call("encrypted_secrets_reset", { confirm: true }).catch(failed);
+    setResetting(false);
+    await load();
+    if (!result.ok) setError(result.error);
+  };
 
   const check = async (id: string) => {
     setChecks((c) => ({ ...c, [id]: "Listing the server's tools…" }));
@@ -65,14 +73,30 @@ export function ConnectionsSection() {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground">
-        MCP servers and web APIs this plugin reaches by itself, so a dashboard refreshes without the agent. Only MCP tools the server marks read-only and you confirm here can be called; a web API gets only GET requests under its address. Secrets are kept in{" "}
-        {data.store.label}, never in the plugin's database.
+        MCP servers and web APIs this plugin reaches by itself, so a dashboard refreshes without the agent. Only MCP tools the server marks read-only and you confirm here can be called; a web API gets only GET requests under its address.{" "}
+        {data.store.encrypted || data.store.locked
+          ? `New secrets go to ${data.store.label}. Existing secrets stay in their original store.`
+          : `Secrets are kept in ${data.store.label}, never in the plugin's database.`}
       </p>
       <div role="note" className="bbd-ui-note items-start! px-3.5! py-3!">
         <ShieldAlert aria-hidden="true" className="mt-0.5" />
         <p className="text-xs text-muted-foreground">{CONNECTIONS_LIMIT}</p>
       </div>
-      {data.store.unavailable && (
+      {data.store.locked && (
+        <Note bad role="alert">
+          Can’t unlock saved secrets. Restore the original key or{" "}
+          {resetting ? (
+            <span role="group" aria-label="Confirm reset">
+              permanently clear all encrypted connection and script secrets? You’ll need to enter them again. OS keyring entries will stay.
+              <button type="button" className="bbd-ui-btn bbd-ui-danger" data-sure="" onClick={() => void reset()}>Reset encrypted secrets</button>
+              <button type="button" className="bbd-ui-btn" onClick={() => setResetting(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button type="button" className={button} onClick={() => setResetting(true)}>Reset encrypted secrets…</button>
+          )}
+        </Note>
+      )}
+      {data.store.unavailable && !(data.store.locked && data.store.encrypted) && (
         <Note bad>The secure store is not available on this machine: {data.store.unavailable} Connections that need a token or other secret cannot be added here.</Note>
       )}
       {error && <Note bad role="alert">{error}</Note>}

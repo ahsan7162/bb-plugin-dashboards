@@ -71,7 +71,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
       dashboard_id TEXT NOT NULL REFERENCES dashboards(id), source TEXT NOT NULL, hash TEXT NOT NULL,
       runner TEXT NOT NULL, code TEXT NOT NULL, secrets TEXT NOT NULL, approved_at INTEGER NOT NULL,
       PRIMARY KEY (dashboard_id, source))`,
-    // Which script secrets the user set for a dashboard. Never a value: those are in the OS secure store.
+    // Which script secrets the user set for a dashboard. Values live separately.
     `CREATE TABLE script_secrets (
       dashboard_id TEXT NOT NULL REFERENCES dashboards(id), name TEXT NOT NULL,
       PRIMARY KEY (dashboard_id, name))`,
@@ -108,6 +108,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage">) {
     `ALTER TABLE versions ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0`,
     // theme.parts, the sizes and text styles of its parts. Not in the theme's own column: 0.4.0 refuses a whole theme that has a key it does not know.
     `ALTER TABLE versions ADD COLUMN parts TEXT`,
+    // Only for the Linux owner opt-in. No key material is stored here.
+    `CREATE TABLE encrypted_secrets (
+      account TEXT PRIMARY KEY, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, tag BLOB NOT NULL)`,
   ]);
 
   const select = `SELECT a.*, v.number, v.program, v.theme, v.parts, v.sources FROM dashboards a JOIN versions v ON v.dashboard_id = a.id AND a.deleted_at IS NULL`;

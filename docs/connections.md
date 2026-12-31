@@ -1,6 +1,6 @@
 # Connections: the plugin's own MCP servers
 
-A dashboard can refresh data from an outside system with no model call when the plugin itself can reach that system. For that, the plugin keeps its own MCP connections, which you add in the Connections section of the Dashboards page. bb gives plugins no access to the agent's own MCP connectors, so the plugin cannot borrow them, and a sign-in the agent holds is never copied. Only tools that the server marks read-only and that you confirm can ever be called. Tokens and other secrets go from the page straight to the operating system's secure store. This page covers adding and importing connections, confirming tools, what is and is not supported, and where secrets live.
+A dashboard can refresh data from an outside system with no model call when the plugin itself can reach that system. For that, the plugin keeps its own MCP connections, which you add in the Connections section of the Dashboards page. bb gives plugins no access to the agent's own MCP connectors, so the plugin cannot borrow them, and a sign-in the agent holds is never copied. Only tools that the server marks read-only and that you confirm can ever be called. Tokens and other secrets go from the page straight to the configured secret store. This page covers adding and importing connections, confirming tools, what is and is not supported, and where secrets live.
 
 <img width="3200" height="2000" alt="The Connections section with a help desk server, three read-only tools confirmed, and a web API" src="screenshots/connections.webp" />
 
@@ -98,10 +98,11 @@ The agent cannot add, change or remove a connection, or confirm a tool. Details 
 
 ## Where tokens live
 
-- In the operating system's secure store on the machine bb's server runs on, under the service name `bb-dashboards`: the macOS Keychain, Windows Credential Manager or the Linux Secret Service keyring. Only macOS has been tested on a real system.
+- By default, in the operating system's secure store on the machine bb's server runs on, under the service name `bb-dashboards`: the macOS Keychain, Windows Credential Manager or the Linux Secret Service keyring. Only macOS has been tested on a real system.
 - The plugin talks to each store through the system's own tool (`security` on macOS, Windows PowerShell's Credential Manager vault, `secret-tool` on Linux). A secret is passed on standard input, never on a command line where other programs could see it.
-- The plugin's database records only which secrets are set, never a value. A value never appears in a dashboard, a log, the page or anything the agent sees, and known secret values are replaced by `[secret]` in error messages.
-- If the machine has no working secure store, connections that need a secret cannot be added, and the page says why. There is no fallback to a file.
+- By default the plugin's database records only which secrets are set, never a value. A value never appears in a dashboard, a log, the page or anything the agent sees, and known secret values are replaced by `[secret]` in error messages.
+- If the machine has no working secure store, connections that need a secret cannot be added, and the page says why. There is no automatic fallback.
+- On a headless server, the owner can enable the [Linux encrypted store](security-and-privacy.md#headless-linux). Connections offers a reset if the key is lost. This clears encrypted script secrets too.
 
 ## What this page cannot stop
 

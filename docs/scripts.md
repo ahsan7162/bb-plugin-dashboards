@@ -79,7 +79,7 @@ Each line is checked against patterns for things a read-only script should not n
 ## Secrets for scripts
 
 - When a script of the latest version names secret variables, the panel shows a write-only field for each one that is not set yet; an approved script with a missing value says it needs that value before it runs. After Save the field empties and shows only "set".
-- Values go to the operating system's secure store (service `bb-dashboards`), one entry per dashboard and variable name, and are passed to the script as environment variables on each run.
+- Values go to the operating system's secure store (service `bb-dashboards`) or the optional [Linux encrypted store](security-and-privacy.md#headless-linux), one entry per dashboard and variable name, and are passed to the script as environment variables on each run.
 - Changing a value keeps the approval, because the value is not part of what you approved.
 - A value is removed when no script of the dashboard's latest version names it any more, and when the dashboard is deleted.
 

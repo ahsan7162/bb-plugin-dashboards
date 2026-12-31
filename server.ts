@@ -3,7 +3,7 @@
 // over RPC and redraws on the realtime ping each save publishes. Live data reaches the browser only
 // through source_run (server/run.ts), which runs a source the dashboard version declared. The plugin's
 // own MCP connections (server/connections.ts) are managed from the Connections page; their secrets go
-// from the page straight to the OS secure store and are never sent back. Script sources (server/scripts.ts)
+// from the page straight to the selected secret store and are never sent back. Script sources (server/scripts.ts)
 // run only after the user approved them in the panel.
 // Every method refuses another plugin as its caller, reads included. The SDK reports bb's app, its
 // command line and agents alike as "client", so those cannot be told apart and are all accepted:
@@ -25,6 +25,7 @@ import { configSchema, connectionName, createConnections, slotsOf, type Connecti
 import { discover, draftFor } from "./server/discover";
 import { hostPath } from "./server/mcp";
 import { createSourceRun } from "./server/run";
+import { storedSecrets } from "./server/stored-secrets";
 import { createSecretStore, MAX_SECRET_BYTES, type SecretStore } from "./server/secrets";
 import { createScripts, scriptHash, type ScriptSource } from "./server/scripts";
 import { KINDS, secretName, type Source, originOf } from "./server/sources";
@@ -236,7 +237,11 @@ export const rpcContract = defineRpcContract({
   /** The plugin's connections, and whether this machine's secure store works. */
   connections_list: {
     input: z.null(),
-    output: z.object({ store: z.object({ label: z.string(), unavailable: z.string().nullable() }), connections: z.array(connectionView) }),
+    output: z.object({ store: z.object({ label: z.string(), unavailable: z.string().nullable(), encrypted: z.boolean().optional(), locked: z.boolean().optional() }), connections: z.array(connectionView) }),
+  },
+  encrypted_secrets_reset: {
+    input: z.object({ confirm: z.literal(true) }).strict(),
+    output: done,
   },
   /** Adds a connection; secrets given go straight to the secure store. Its tools are confirmed next. */
   connection_add: {
@@ -312,7 +317,7 @@ export function createPlugin(options: PluginOptions = {}) {
   return function plugin(bb: BbPluginApi) {
     const store = openStore(bb);
     // Nothing here touches the secure store or any config file until a request needs it.
-    const secrets = options.secrets ?? createSecretStore();
+    const secrets = storedSecrets(store.db, options.secrets ?? createSecretStore(), bb.server.experimental_dataDir, process.env.BB_DASHBOARDS_KEY_FILE, options.platform);
     const connections = createConnections({ db: store.db, secrets, toolPath: options.toolPath ?? hostPath, timeouts: options.timeouts });
     /** A script source of the latest version, or why there is none. */
     const latestScript = (id: string, source: string) => {
@@ -486,7 +491,19 @@ export function createPlugin(options: PluginOptions = {}) {
         if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
         return scripts.setSecret(id, name, value);
       },
-      connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
+      connections_list: async () => ({ store: await secrets.status(), connections: connections.list().map(view) }),
+      async encrypted_secrets_reset() {
+        const removed = secrets.reset();
+        if (removed === null) return failed("There are no locked secrets to reset. Refresh Connections.");
+        for (const id of removed.dashboards) {
+          scripts.stopRuns(id);
+          store.dropAnswers(id);
+          changed(id);
+        }
+        for (const id of removed.connections) forgetConnection(id);
+        await Promise.all([...removed.connections].map(connections.close));
+        return succeeded;
+      },
       connection_add: (input) => connections.add(input),
       connection_edit({ id, config }) {
         forgetConnection(id);

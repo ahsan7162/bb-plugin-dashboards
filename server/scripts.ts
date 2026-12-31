@@ -132,8 +132,6 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
   );
   const removeApproval = db.prepare(`DELETE FROM script_approvals WHERE dashboard_id = ? AND source = ?`);
   const secretsOf = db.prepare(`SELECT name FROM script_secrets WHERE dashboard_id = ? ORDER BY name`);
-  const addSecret = db.prepare(`INSERT OR IGNORE INTO script_secrets (dashboard_id, name) VALUES (?, ?)`);
-  const removeSecret = db.prepare(`DELETE FROM script_secrets WHERE dashboard_id = ? AND name = ?`);
 
   const toApproval = (r: ApprovalRow): Approval => ({ source: r.source, hash: r.hash, runner: r.runner, code: r.code, secrets: JSON.parse(r.secrets) as string[], approvedAt: r.approved_at });
   const approval = (id: string, source: string) => {
@@ -143,10 +141,7 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
   const isApproved = (id: string, s: ScriptSource) => approval(id, s.name)?.hash === scriptHash(s);
   const account = (id: string, name: string) => `dashboard.${id}.${name}`;
   const secretsSet = (id: string) => (secretsOf.all(id) as { name: string }[]).map((r) => r.name);
-  const forgetSecret = async (id: string, name: string) => {
-    await secrets.delete(account(id, name));
-    removeSecret.run(id, name);
-  };
+  const forgetSecret = (id: string, name: string) => secrets.delete(account(id, name));
 
   /** The folder this dashboard's scripts run in, or why scripts cannot run for it (then approval is never offered). */
   async function folder(origin: Origin): Promise<{ ok: true; path: string } | Failure> {
@@ -200,7 +195,6 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
           await forgetSecret(id, name);
         } else {
           await secrets.set(account(id, name), value);
-          addSecret.run(id, name);
         }
         return { ok: true };
       } catch (cause) {

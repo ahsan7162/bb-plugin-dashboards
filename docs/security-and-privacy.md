@@ -1,6 +1,6 @@
 # Security and privacy
 
-bb Dashboards is read-only by design: a dashboard can show data but has no way to write anywhere, and each path data can take is limited by something specific, listed below. Programs are data, parsed and checked, never run as JavaScript; the only free code a dashboard can hold runs in a sandboxed frame with no network. Secrets live in the operating system's secure store and are never shown to the page or the agent. Scripts are the exception to "the plugin enforces it": an approved script can do whatever its text says, and this page says so plainly. Everything the plugin keeps stays on your machine, and the plugin has no telemetry of its own. This page covers each path, what is stored where, who can call the plugin, outside network calls, and the limits.
+bb Dashboards is read-only by design: a dashboard can show data but has no way to write anywhere, and each path data can take is limited by something specific, listed below. Programs are data, parsed and checked, never run as JavaScript; the only free code a dashboard can hold runs in a sandboxed frame with no network. By default secrets live in the operating system's secure store and are never shown to the page or the agent. Scripts are the exception to "the plugin enforces it": an approved script can do whatever its text says, and this page says so plainly. Everything the plugin keeps stays on your machine, and the plugin has no telemetry of its own. This page covers each path, what is stored where, who can call the plugin, outside network calls, and the limits.
 
 ## The read-only model
 
@@ -39,14 +39,26 @@ This was tested in a real browser: a test dashboard whose frame tries to leave m
 
 ## Secrets
 
-- Connection tokens, secret variables, secret headers and script secrets are stored only in the operating system's secure store on the bb server's machine, under the service name `bb-dashboards`: the macOS Keychain (tested), Windows Credential Manager or the Linux Secret Service keyring (both untested on a real system).
+- Connection tokens, secret variables, secret headers and script secrets are stored by default in the operating system's secure store on the bb server's machine, under the service name `bb-dashboards`: the macOS Keychain (tested), Windows Credential Manager or the Linux Secret Service keyring (both untested on a real system).
 - The plugin reaches the store through the system's own tool. A secret is passed on standard input, base64-encoded, never on a command line where other programs could see it. Error messages from the store are fixed sentences, so no tool output can carry a secret along.
-- The plugin's database holds only which secrets are set, never a value. A value is never sent to the browser, never put in a dashboard, a log or anything the agent sees. Known secret values are replaced by `[secret]` in error messages from servers and scripts.
+- Unless the owner opts in on Linux, secret values are never in the database. The plugin records only which secrets are set. A value is never sent to the browser, never put in a dashboard, a log or anything the agent sees. Known secret values are replaced by `[secret]` in error messages from servers and scripts.
 - Secret fields on the page are write-only: they empty after saving and show only "set" or "not set".
 - At run time the server reads the secret and passes it to that one call: as a request header to a web connection, or as an environment variable to a local server or a script.
 - A web connection's address must use `https`; plain `http` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`). This is checked when a connection is added, when one is imported and again before each use, before its secrets are read, so a token never travels unencrypted to another machine.
 - Each secret is at most 2,048 bytes. When the machine has no working secure store, connections that need a secret cannot be added. There is no fallback to a file.
 - Removing a connection deletes its secrets. Deleting a dashboard deletes its script secrets and approvals at once, and from then on nothing of it runs or can be read. The rest of it stays in the plugin's database for 30 days so that it can be restored, or until you choose "Remove for good". A script secret is deleted by the save that stops naming it.
+
+### Headless Linux
+
+Only the bb server owner can opt in. On Linux, set `BB_DASHBOARDS_KEY_FILE` in the **server process** environment to the absolute path of an existing file containing exactly 32 random bytes in binary form. For example, mount a read-only Docker secret at `/run/secrets/bb-dashboards` or use a systemd credential. Keep the file outside bb’s data directory, including after resolving symlinks. Limit access to the server account and back it up separately. Restart the server with the new environment. The plugin never creates or overwrites the key. Other operating systems ignore the variable.
+
+New connection and script secrets then go into SQLite. Each secret has one AES-256-GCM row with a fresh 12-byte nonce per write. The service and account name are authenticated. The row and its “set” marker change in one transaction. The plugin never stores plaintext secret values in SQLite.
+
+Existing secrets stay where they were saved, even when you update them. To move one, clear it and enter it again with the destination store enabled. Unsetting the variable makes the OS store the default again. It leaves encrypted rows in place until you remove them.
+
+If the key is missing or wrong, restore the original file and reopen Connections. You can still remove individual encrypted secrets without the key. If the key is lost, choose **Reset encrypted secrets…** and confirm to clear **all** encrypted connection and script secrets. Keyring entries stay intact. Supply a valid key before entering new encrypted values.
+
+Anyone running programs as the bb server user can still read the key and secrets. A copy of the database alone does not include the key. Old encrypted values can remain in bb’s database backups after a change, reset or deletion. Protect those backups and the corresponding keys.
 
 ## What is stored where
 
@@ -64,19 +76,20 @@ The plugin's own database (bb's per-plugin SQLite database):
 | `connections` | Each connection's name, its command, arguments and plain variables or its address, which of its secrets are set (never the values), and its confirmed tools with their descriptions and input schemas |
 | `script_approvals` | Each approval: dashboard, source name, hash, runner, script text, secret names and time |
 | `script_secrets` | Which script secret names have a value set, per dashboard (never the values) |
+| `encrypted_secrets` | Linux opt-in only. Each account’s nonce, ciphertext and authentication tag |
 
 The browser's local storage, on the device where you use bb:
 
 - the `$variable` values you changed (filter, tab and selection choices), one entry per dashboard;
 - your Colours choices, one entry per dashboard.
 
-The operating system's secure store: the secret values described above.
+The operating system's secure store holds the default secret entries.
 
 Elsewhere: messages the panel sends (AskAgent, agent refresh, Edit mode) become ordinary messages in a bb thread.
 
 Nothing ships with the plugin: no connection, source, dashboard or token is built in, and the plugin declares no settings.
 
-"Find existing servers" reads Claude Code's user config file and a folder's `.mcp.json` only when you click it, and shows only names and kinds. Values are read only when you import one server, on the server side, and secret values go straight to the secure store. Nothing it reads is written into the plugin's files.
+"Find existing servers" reads Claude Code's user config file and a folder's `.mcp.json` only when you click it, and shows only names and kinds. Values are read only when you import one server, on the server side, and secret values go straight to the secure store. The plugin keeps the imported settings and the chosen store keeps their secrets.
 
 ## Who can call the plugin's functions
 

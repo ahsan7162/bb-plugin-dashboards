@@ -15,10 +15,11 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 - Script sources are not supported on Windows. On Linux they are supported by the code but have not been run.
 - Script sources run only on the machine bb's server runs on. A dashboard made in a thread whose environment is on another machine cannot run scripts, and approval is not offered for it.
-- Secrets (connection tokens, secret variables, script secrets) need the operating system's secure store. There is no fallback to a file.
+- Secrets (connection tokens, secret variables, script secrets) use the operating system's secure store by default. There is no automatic fallback.
   - macOS Keychain: tested for real, by the test suite and in the real app.
   - Windows Credential Manager: untested on a real system. The tests only check the exact commands the plugin would run.
   - Linux Secret Service: untested on a real system, checked the same way. It needs `secret-tool` (from libsecret) and a running keyring such as GNOME Keyring or KWallet.
+  - Headless Linux owners can enable the [Linux encrypted store](security-and-privacy.md#headless-linux) with an external key file. Programs running as the same user can still read secrets. Old encrypted values may remain in database backups.
   - Any other system: no secure store, so connections that need a secret cannot be added there.
 
 ## Not supported in this version
