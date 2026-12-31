@@ -511,13 +511,15 @@ export function createPlugin(options: PluginOptions = {}) {
         const cancelled = cancel(id, (target) => "source" in target && target.source === source);
         return scripts.withdraw(id, source) || cancelled ? succeeded : failed(`"${source}" has no approval to withdraw.`);
       },
-      script_secret: ({ id, name, value }) => scripts.withSecrets(id, async () => {
-        const dashboard = store.get(id);
-        if (dashboard === null) return failed("There is no such dashboard.");
-        const declared = dashboard.sources.filter(isScript).some((s) => s.secrets?.includes(name));
-        if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
-        return scripts.setSecret(id, name, value);
-      }),
+      script_secret({ id, name, value }) {
+        return scripts.withSecrets(id, async () => {
+          const dashboard = store.get(id);
+          if (dashboard === null) return failed("There is no such dashboard.");
+          const declared = dashboard.sources.filter(isScript).some((s) => s.secrets?.includes(name));
+          if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
+          return scripts.setSecret(id, name, value);
+        });
+      },
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
       connection_edit({ id, config }) {
