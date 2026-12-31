@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-dashboards",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "license": "MIT",
   "description": "Ask an agent in bb for a dashboard once and keep it: it refreshes its own data, answers your clicks, and changes by hand or by asking.",
