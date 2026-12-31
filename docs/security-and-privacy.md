@@ -123,7 +123,7 @@ The plugin itself never sets any of these variables.
 - An agent you allow to run shell commands can approve scripts, add connections and set secrets through bb's command line, without the dialog or the page. It can also run commands directly.
 - An MCP server's read-only mark is its own claim.
 - An AskAgent button shows its label, while the message it sends was written by the agent that built the dashboard; you see the message once it is in the thread.
-- Windows and Linux secure stores are untested on real systems.
+- Windows Credential Manager and Linux Secret Service are untested on real systems. The optional encrypted store was checked on a Linux bb server.
 - See [limits.md](limits.md) for every other limit.
 
 ## Related pages

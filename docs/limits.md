@@ -4,7 +4,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Where it was tested
 
-- Every check in the real bb app was made on macOS, with the Claude Code provider. Windows and Linux were not tried in the real app.
+- Desktop checks used macOS with the Claude Code provider. A separate Linux bb server was tested through the plugin RPCs for restore, Trash, Undo, encrypted saves, key loss, reset and recovery. Windows and Linux desktop checks are still outstanding.
 - Only the Claude Code provider was used. Other agent providers are untested, including whether their models write programs that pass the save check.
 - Installed from a folder into a clean, separate bb profile (bb 0.52.1), where an agent built a live dashboard, and it opened, refreshed and kept a sorted table's place. A clean copy of the repository, installed with install scripts off and development dependencies left out, builds the same files. Installing through bb's marketplace was not done by hand.
 - Restoring an old version and the refusal of a remote `http://` address when adding a connection were checked in the real app. Keeping the newest 100 versions, the `https` rule at import and at call time, refusing other plugins and stopping a run when its approval is withdrawn are covered by the test suite only.
@@ -13,7 +13,7 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Platforms
 
-- Script sources are not supported on Windows. On Linux they are supported by the code but have not been run.
+- Script sources are not supported on Windows. On Linux the test suite runs real scripts in temporary folders.
 - Script sources run only on the machine bb's server runs on. A dashboard made in a thread whose environment is on another machine cannot run scripts, and approval is not offered for it.
 - Secrets (connection tokens, secret variables, script secrets) use the operating system's secure store by default. There is no automatic fallback.
   - macOS Keychain: tested for real, by the test suite and in the real app.
