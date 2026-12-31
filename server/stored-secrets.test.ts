@@ -69,6 +69,7 @@ test("no automatic fallback or key creation, including a key reached through a l
   for (const path of [inside, h.file, "relative", ""]) {
     expect(await h.open(path).unavailable()).toMatch(/32-byte/);
   }
+  if (process.platform !== "win32") unlinkSync(h.file);
   writeFileSync(h.file, "short");
   expect((await h.write(token)).ok).toBe(false);
   expect(readFileSync(h.file, "utf8")).toBe("short");
@@ -145,4 +146,19 @@ test("reset clears only encrypted connection and script values and their markers
   expect(h.os.entries.size).toBe(2);
   expect((await h.rpc("connections_list")).connections[0].secrets).toMatchObject([{ set: false }, { set: true }]);
   expect((await h.rpc("scripts", { id })).sources[0].secrets).toEqual([{ name: "REGION", set: true }, { name: "TOKEN", set: false }]);
+});
+
+test("editing a connection and trashing a dashboard remove encrypted values without a key", async () => {
+  const h = await setup();
+  const sources = [{ name: "jobs", kind: "script", runner: "sh", code: "echo '{}'", why: "Test", secrets: ["TOKEN"] }];
+  const { id } = await h.save({ title: "Jobs", program: PROGRAM, sources });
+  await h.rpc("script_secret", { id, name: "TOKEN", value: token });
+  await h.rpc("connection_secret", { id: h.id, slot: "header.X-Shop", value: token });
+  expect(h.rows()).toHaveLength(2);
+  unlinkSync(h.file);
+  expect((await h.rpc("connection_edit", { id: h.id, config: { ...config, secretHeaders: [] } })).ok).toBe(true);
+  expect(h.rows()).toHaveLength(1);
+  expect(await h.rpc("delete", { id })).toEqual({ deleted: true });
+  expect(h.rows()).toEqual([]);
+  expect(existsSync(h.file)).toBe(false);
 });

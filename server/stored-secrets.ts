@@ -137,9 +137,12 @@ export function storedSecrets(db: Db, os: SecretStore, dataDir: string, keyFile:
     },
     async delete(account: string) {
       if (row.get(account)) erase(account);
-      else if (marker(account).set || file === undefined) {
+      else if (marker(account).set) {
         await os.delete(account);
         marker(account).mark(false);
+      } else if (file === undefined && (await os.unavailable()) === null) {
+        // Preserve the keyring cleanup for a write interrupted before its marker was saved.
+        await os.delete(account);
       }
     },
     reset: db.transaction(() => {

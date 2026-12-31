@@ -258,7 +258,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     if (c === null) return fail("There is no such connection.");
     await close(id);
     try {
-      for (const slot of c.secretsSet) await secrets.delete(`${id}.${slot}`);
+      for (const { slot } of slotsOf(c.config)) await secrets.delete(`${id}.${slot}`);
     } catch (cause) {
       return fail(`${message(cause)} The connection is kept so that its secrets can be removed later.`);
     }
@@ -322,7 +322,8 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       try {
         for (const slot of dropped) await secrets.delete(`${id}.${slot}`);
       } catch (cause) {
-        return fail(`${message(cause)} Nothing was changed.`);
+        await close(id);
+        return fail(`${message(cause)} The settings were kept. Some secrets may already have been removed.`);
       }
       const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
       const reconfirm = target(config) !== target(c.config);
