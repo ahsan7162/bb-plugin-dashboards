@@ -54,9 +54,9 @@ Only the bb server owner can opt in. On Linux, set `BB_DASHBOARDS_KEY_FILE` in t
 
 New connection and script secrets then go into SQLite. Each secret has one AES-256-GCM row with a fresh 12-byte nonce per write. The service and account name are authenticated. The row and its “set” marker change in one transaction. The plugin never stores plaintext secret values in SQLite.
 
-Existing secrets stay where they were saved, even when you update them. To move one, clear it and enter it again with the destination store enabled. Unsetting the variable makes the OS store the default again. It leaves encrypted rows in place until you remove them.
+Existing secrets stay where they were saved, even when you update them. To move one, clear it and enter it again with the destination store enabled. Clearing a keyring entry requires access to the original keyring. If it is unavailable, restore access or add the connection under a new name and update its dashboards. Unsetting the variable makes the OS store the default again. It leaves encrypted rows in place until you remove them.
 
-If the key is missing or wrong, restore the original file and reopen Connections. You can still remove individual encrypted secrets without the key. If the key is lost, choose **Reset encrypted secrets…** and confirm to clear **all** encrypted connection and script secrets. Keyring entries stay intact. Supply a valid key before entering new encrypted values.
+If the key is missing or wrong, restore the original file and reopen Connections. You can still remove individual encrypted secrets without the key. A single damaged row can block all encrypted writes. If you know which value is damaged, remove it individually and enter it again. If the key is lost, choose **Reset encrypted secrets…** and confirm to clear **all** encrypted connection and script secrets. Keyring entries stay intact. Supply a valid key before entering new encrypted values.
 
 Anyone running programs as the bb server user can still read the key and secrets. A copy of the database alone does not include the key. Old encrypted values can remain in bb’s database backups after a change, reset or deletion. Protect those backups and the corresponding keys.
 

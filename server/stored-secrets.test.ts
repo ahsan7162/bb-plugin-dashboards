@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { createPlugin } from "../server";
-import { memorySecrets, PROGRAM, startHost } from "../test/host";
+import { memorySecrets, PROGRAM, startHost, TEST_PATH } from "../test/host";
 import { storedSecrets } from "./stored-secrets";
 
 const config = { kind: "api", url: "https://example.com", secretHeaders: ["X-Shop"] };
@@ -24,7 +24,7 @@ async function setup() {
   writeFileSync(file, key);
   vi.stubEnv("BB_DASHBOARDS_KEY_FILE", file);
   const os = memorySecrets();
-  const h = await startHost(async () => createPlugin({ secrets: os, platform: "linux" }), {}, { dataDir });
+  const h = await startHost(async () => createPlugin({ secrets: os, platform: "linux", toolPath: async () => TEST_PATH }), {}, { dataDir, folder: dir });
   cleanup.push(async () => {
     await h.harness.lifecycle.dispose();
     rmSync(dir, { recursive: true, force: true });
@@ -34,7 +34,7 @@ async function setup() {
   const rows = () => db.prepare("SELECT * FROM encrypted_secrets").all() as { account: string; nonce: Buffer; ciphertext: Buffer }[];
   const { id } = await h.rpc("connection_add", { name: "shop", config });
   const write = (value: string | null) => h.rpc("connection_secret", { id, slot: "token", value });
-  return { ...h, db, rows, file, key, dataDir, os, open, id, write };
+  return { ...h, dir, db, rows, file, key, dataDir, os, open, id, write };
 }
 
 test("fresh nonces, authenticated names, and no plaintext or key in the saved rows", async () => {
@@ -161,4 +161,114 @@ test("editing a connection and trashing a dashboard remove encrypted values with
   expect(await h.rpc("delete", { id })).toEqual({ deleted: true });
   expect(h.rows()).toEqual([]);
   expect(existsSync(h.file)).toBe(false);
+});
+
+const jobs = { name: "jobs", kind: "script", runner: "sh", code: "echo '{}'", why: "Test", secrets: ["TOKEN"] };
+
+test("missing keyring values are reported correctly after opting in", async () => {
+  const h = await setup();
+  const { id } = await h.save({ title: "Jobs", program: PROGRAM, sources: [jobs] });
+  const os = h.open(undefined);
+  await os.set(`${h.id}.token`, token);
+  await os.set(`dashboard.${id}.TOKEN`, token);
+  h.os.entries.clear();
+  const api = await h.call("dashboard_sources", { connection: "shop", path: "/report" });
+  expect(api.text).toContain("no longer in its secret store");
+  const { sources } = await h.rpc("scripts", { id });
+  await h.rpc("script_approve", { id, source: jobs.name, hash: sources[0].hash });
+  expect((await h.run({ id, version: 1, source: jobs.name, args: {} })).error).toContain("no longer in its secret store");
+});
+
+test.skipIf(process.platform === "win32")("reset stops only scripts using the cleared values and explains why", async () => {
+  const h = await setup();
+  const sources = [
+    { ...jobs, code: `[ "$TOKEN" = "${token}" ] || exit 1; touch started; sleep 10` },
+    { ...jobs, name: "other", secrets: [], code: "touch other; while [ ! -f done ]; do sleep 0.05; done; echo 42" },
+    { ...jobs, name: "completed", code: "echo 1" },
+  ];
+  const { id } = await h.save({ title: "Jobs", program: PROGRAM, sources });
+  await h.rpc("script_secret", { id, name: "TOKEN", value: token });
+  for (const s of (await h.rpc("scripts", { id })).sources) {
+    expect(await h.rpc("script_approve", { id, source: s.name, hash: s.hash })).toEqual({ ok: true });
+  }
+  const input = (source: string) => ({ id, version: 1, source, args: {} });
+  expect(await h.run(input("completed"))).toMatchObject({ ok: true, data: 1 });
+  expect(await h.rpc("source_last", input("completed"))).toMatchObject({ data: 1 });
+  const running = h.run(input("jobs"));
+  const other = h.run(input("other"));
+  await vi.waitFor(() => {
+    expect(existsSync(join(h.dir, "started"))).toBe(true);
+    expect(existsSync(join(h.dir, "other"))).toBe(true);
+  });
+  unlinkSync(h.file);
+  expect(await h.rpc("encrypted_secrets_reset", { confirm: true })).toEqual({ ok: true });
+  writeFileSync(join(h.dir, "done"), "");
+  expect(await running).toMatchObject({ ok: false, error: expect.stringContaining("reset") });
+  expect(await other).toMatchObject({ ok: true, data: 42 });
+  expect(await h.rpc("source_last", input("completed"))).toBeNull();
+  expect((await h.run(input("completed"))).error).toContain("not set");
+});
+
+test("a partial edit keeps settings and marks only the secrets that remain", async () => {
+  const h = await setup();
+  const headers = ["X-Shop", "X-Other"];
+  await h.rpc("connection_edit", { id: h.id, config: { ...config, secretHeaders: headers } });
+  await h.rpc("connection_secret", { id: h.id, slot: "header.X-Shop", value: token });
+  await h.open(undefined).set(`${h.id}.header.X-Other`, "original");
+  vi.spyOn(h.os, "delete").mockRejectedValueOnce(new Error("Keyring offline."));
+  const edit = await h.rpc("connection_edit", { id: h.id, config: { ...config, secretHeaders: [] } });
+  expect(edit).toMatchObject({ ok: false, error: expect.stringContaining("Some secrets may already have been removed") });
+  expect(h.rows()).toEqual([]);
+  expect((await h.rpc("connections_list")).connections[0].secrets).toMatchObject([{ set: false }, { set: false }, { set: true }]);
+});
+
+test("a save during keyring cleanup cannot strand an encrypted row after permanent deletion", async () => {
+  const h = await setup();
+  const { id } = await h.save({ title: "Jobs", program: PROGRAM, sources: [{ ...jobs, secrets: ["REGION", "TOKEN"] }] });
+  await h.open(undefined).set(`dashboard.${id}.REGION`, "original");
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const remove = vi.spyOn(h.os, "delete").mockImplementationOnce(async (account) => {
+    await wait;
+    h.os.entries.delete(account);
+  });
+  const deleting = h.rpc("delete", { id });
+  await vi.waitFor(() => expect(remove).toHaveBeenCalled());
+  const saving = h.rpc("script_secret", { id, name: "TOKEN", value: token });
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  const [result, saved] = await Promise.allSettled([deleting, saving]);
+  if (result.status === "rejected") {
+    expect(String(result.reason)).toMatch(/try again/i);
+    expect(saved).toMatchObject({ status: "fulfilled", value: { ok: true } });
+    expect(await h.rpc("delete", { id })).toEqual({ deleted: true });
+  } else {
+    expect(result.value).toEqual({ deleted: true });
+    expect(saved).toMatchObject({ status: "fulfilled", value: { ok: false } });
+  }
+  expect(await h.rpc("delete_forever", { id })).toEqual({ ok: true });
+  expect(h.rows()).toEqual([]);
+  expect(h.os.entries.size).toBe(0);
+});
+
+test("reset discards both cached and saved API answers from the old headers", async () => {
+  const h = await setup();
+  const request = vi.fn(async () => Response.json({ count: 3 }));
+  vi.stubGlobal("fetch", request);
+  try {
+    await h.rpc("connection_secret", { id: h.id, slot: "header.X-Shop", value: token });
+    const sources = [{ name: "orders", kind: "api", connection: "shop", path: "/orders" }];
+    const { id } = await h.save({ title: "Orders", program: PROGRAM, sources });
+    const input = { id, version: 1, source: "orders", args: {} };
+    expect(await h.run(input)).toMatchObject({ ok: true, data: { count: 3 } });
+    expect(request).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ headers: expect.objectContaining({ "X-Shop": token }) }));
+    expect(await h.rpc("source_last", input)).toMatchObject({ data: { count: 3 } });
+    unlinkSync(h.file);
+    expect(await h.rpc("encrypted_secrets_reset", { confirm: true })).toEqual({ ok: true });
+    expect(await h.rpc("source_last", input)).toBeNull();
+    expect((await h.run(input)).error).toContain("not set");
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

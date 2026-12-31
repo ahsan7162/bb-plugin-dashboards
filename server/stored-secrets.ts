@@ -148,12 +148,15 @@ export function storedSecrets(db: Db, os: SecretStore, dataDir: string, keyFile:
     reset: db.transaction(() => {
       const rows = all.all() as Row[];
       if (!rows.length || problem(rows) === null) return null;
-      const dashboards = new Set<string>();
+      const dashboards = new Map<string, Set<string>>();
       const connections = new Set<string>();
       for (const { account } of rows) {
-        const [owner, id] = account.split(".");
-        if (owner === "dashboard") dashboards.add(id);
-        else connections.add(owner);
+        const [owner, id, name] = account.split(".");
+        if (owner === "dashboard") {
+          const names = dashboards.get(id) ?? new Set<string>();
+          names.add(name);
+          dashboards.set(id, names);
+        } else connections.add(owner);
         erase(account);
       }
       return { dashboards, connections };

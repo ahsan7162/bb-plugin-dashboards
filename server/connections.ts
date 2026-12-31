@@ -177,7 +177,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       const value = await secrets.get(`${c.id}.${slot}`).catch((cause: unknown) => {
         throw new Refused(message(cause));
       });
-      if (value === null) throw new Refused(`${label} of "${c.name}" is no longer in ${secrets.label}. Set it again on the Connections page.`);
+      if (value === null) throw new Refused(`${label} of "${c.name}" is no longer in its secret store. Set it again on the Connections page.`);
       values[slot] = value;
     }
     return values;

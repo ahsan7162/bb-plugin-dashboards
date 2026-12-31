@@ -109,6 +109,7 @@ export function runScript(o: RunOptions): Promise<Answer> {
 
 /** Why a run in progress was stopped, as the user reads it after "The script ". */
 const WITHDRAWN = "was stopped with everything it started, because its approval was withdrawn";
+const RESET = "was stopped with everything it started because one of its secrets was reset";
 const DELETED = "was stopped with everything it started, because its dashboard was deleted";
 
 type ApprovalRow = { source: string; hash: string; runner: Runner; code: string; secrets: string; approved_at: number };
@@ -119,10 +120,10 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
   const { db, sdk, secrets } = o;
   const platform = o.platform ?? process.platform;
   const unload = new AbortController(); // the plugin's dispose stops every script still running
-  const runs = new Map<string, AbortController>(); // runs in progress, by `${dashboard id}\0${source name}`
+  const runs = new Map<string, { controller: AbortController; names: string[] }>(); // runs in progress, by `${dashboard id}\0${source name}`
   /** Stops the dashboard's run in progress of that source, or of every source when source is null. */
   const halt = (id: string, source: string | null, why: string) => {
-    for (const [key, run] of runs) if (source === null ? key.startsWith(`${id}\0`) : key === `${id}\0${source}`) run.abort(why);
+    for (const [key, run] of runs) if (source === null ? key.startsWith(`${id}\0`) : key === `${id}\0${source}`) run.controller.abort(why);
   };
   const approvalOf = db.prepare(`SELECT * FROM script_approvals WHERE dashboard_id = ? AND source = ?`);
   const approvalsOf = db.prepare(`SELECT * FROM script_approvals WHERE dashboard_id = ? ORDER BY source`);
@@ -186,6 +187,11 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
     },
     /** Stops every run in progress of a dashboard that was deleted. */
     stopRuns: (id: string) => halt(id, null, DELETED),
+    stopUsing(id: string, names: ReadonlySet<string>) {
+      for (const [key, run] of runs) {
+        if (key.startsWith(`${id}\0`) && run.names.some((name) => names.has(name))) run.controller.abort(RESET);
+      }
+    },
     /** Names of the dashboard's script secrets that have a value; never a value. */
     secretsSet,
     /** Sets (or with null removes) one secret's value in the secure store; write-only. */
@@ -218,22 +224,22 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
       const set = secretsSet(id);
       const missing = secretNames(s).filter((n) => !set.includes(n));
       if (missing.length > 0) return fail(`The script needs ${missing.join(", ")}, which ${missing.length === 1 ? "is" : "are"} not set. Enter ${missing.length === 1 ? "it" : "them"} in the panel.`);
-      const values: Record<string, string> = {};
-      for (const name of secretNames(s)) {
-        const value = await secrets.get(account(id, name)).catch((cause: unknown) => fail(message(cause)));
-        if (value === null) return fail(`${name} is no longer in ${secrets.label}. Enter it again in the panel.`);
-        if (typeof value !== "string") return value;
-        values[name] = value;
-      }
-      const path = await o.toolPath();
-      // Checked again with no await before the spawn: an approval withdrawn (or a dashboard deleted) while
-      // the secrets were read means it does not start; from here on, either stops it.
-      if (!isApproved(id, s)) return fail(`The script "${s.name}" is waiting for your approval.`);
+      // Register before reading secrets so reset also cancels a pending start.
       const key = `${id}\0${s.name}`;
-      const run = new AbortController();
+      const run = { controller: new AbortController(), names: secretNames(s) };
       runs.set(key, run);
       try {
-        return await runScript({ runner: s.runner, code: s.code, cwd: where.path, env: { PATH: path, ...values }, input: args, timeoutMs: o.timeoutMs, hidden: Object.values(values), signal: AbortSignal.any([unload.signal, run.signal]) });
+        const values: Record<string, string> = {};
+        for (const name of run.names) {
+          const value = await secrets.get(account(id, name)).catch((cause: unknown) => fail(message(cause)));
+          if (value === null) return fail(`${name} is no longer in its secret store. Enter it again in the panel.`);
+          if (typeof value !== "string") return value;
+          values[name] = value;
+        }
+        const path = await o.toolPath();
+        if (!isApproved(id, s)) return fail(`The script "${s.name}" is waiting for your approval.`);
+        if (run.controller.signal.aborted) return fail("The script was cancelled before it started.");
+        return await runScript({ runner: s.runner, code: s.code, cwd: where.path, env: { PATH: path, ...values }, input: args, timeoutMs: o.timeoutMs, hidden: Object.values(values), signal: AbortSignal.any([unload.signal, run.controller.signal]) });
       } finally {
         if (runs.get(key) === run) runs.delete(key);
       }

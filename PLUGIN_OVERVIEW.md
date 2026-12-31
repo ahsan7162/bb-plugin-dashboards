@@ -22,7 +22,7 @@
 
 - bb 0.49 or later. No account and no outside service of the plugin's own: the plugin itself contacts only the web MCP servers and web APIs you add. Pull request data comes through bb's built-in GitHub pull request plugin, and an approved script reaches whatever its text reaches.
 - Viewing, filtering and refreshing cost no model call. Each change, Edit request, AskAgent click or agent-source refresh is one agent turn.
-- Scripts need macOS or Linux. Linux supports `secret-tool` with a keyring or the [headless setup](docs/security-and-privacy.md#headless-linux).
+- Scripts need macOS or Linux. Only the macOS keyring has been tested on a real system. Windows and Linux keyrings are untested. See [headless Linux](docs/security-and-privacy.md#headless-linux).
 - No telemetry of its own. OpenUI's runtime usage report stays off unless `OPENUI_RUNTIME_TELEMETRY_ENABLED` is set.
 
 Built on OpenUI Lang and OpenUI's dashboard component library: [openui.com](https://www.openui.com).

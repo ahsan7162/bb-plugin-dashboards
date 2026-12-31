@@ -102,7 +102,7 @@ The agent cannot add, change or remove a connection, or confirm a tool. Details 
 - The plugin talks to each store through the system's own tool (`security` on macOS, Windows PowerShell's Credential Manager vault, `secret-tool` on Linux). A secret is passed on standard input, never on a command line where other programs could see it.
 - By default the plugin's database records only which secrets are set, never a value. A value never appears in a dashboard, a log, the page or anything the agent sees, and known secret values are replaced by `[secret]` in error messages.
 - If the machine has no working secure store, connections that need a secret cannot be added, and the page says why. There is no automatic fallback.
-- On a headless server, the owner can enable the [Linux encrypted store](security-and-privacy.md#headless-linux). Connections offers a reset if the key is lost. This clears encrypted script secrets too.
+- On a headless server, the owner can enable the [Linux encrypted store](security-and-privacy.md#headless-linux). Connections offers a reset if the key is lost. This clears encrypted script secrets too. It leaves keyring entries intact. To move an existing keyring secret, clear it while the keyring is reachable and re-enter it with encryption enabled.
 
 ## What this page cannot stop
 

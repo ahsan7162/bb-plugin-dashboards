@@ -346,8 +346,9 @@ export function createPlugin(options: PluginOptions = {}) {
     };
     /** The answers kept from a connection's data go when it, its secrets or its confirmed tools change: they may be what it no longer gives. */
     const forgetConnection = (id: string) => {
-      const found = connections.list().find((c) => c.id === id);
-      if (found) store.dropConnectionAnswers(found.name);
+      const name = connections.get(id)?.name;
+      if (name) sourceRun.forgetConnection(name);
+      return name;
     };
     emptyTrash(); // on every start too, so the page need not be opened for it
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
@@ -433,6 +434,8 @@ export function createPlugin(options: PluginOptions = {}) {
       async delete({ id }) {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known
         if (!removed.ok) throw refuse("conflict", `${removed.error} The dashboard is kept so that its script secrets can be removed later.`);
+        // A new secret may have been saved while the keyring was removing an older one.
+        if (scripts.secretsSet(id).length) throw refuse("conflict", "Script secrets changed during deletion. Try again.");
         const deleted = store.trash(id, Date.now());
         scripts.stopRuns(id); // a run in progress; no new one starts, because nothing finds the dashboard now
         scripts.keepApprovals(id, []); // a restored one asks again
@@ -495,9 +498,10 @@ export function createPlugin(options: PluginOptions = {}) {
       async encrypted_secrets_reset() {
         const removed = secrets.reset();
         if (removed === null) return failed("There are no locked secrets to reset. Refresh Connections.");
-        for (const id of removed.dashboards) {
-          scripts.stopRuns(id);
-          store.dropAnswers(id);
+        for (const [id, names] of removed.dashboards) {
+          scripts.stopUsing(id, names);
+          const affected = scripts.approvals(id).filter((a) => a.secrets.some((name) => names.has(name)));
+          sourceRun.forgetScriptAnswers(id, new Set(affected.map((a) => a.source)));
           changed(id);
         }
         for (const id of removed.connections) forgetConnection(id);
