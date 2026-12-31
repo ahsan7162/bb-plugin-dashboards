@@ -137,7 +137,7 @@ Some bb plugins let an agent draw UI inline in its reply, for example as `openui
 
 Checked in real threads with both kinds of plugin installed (Claude Code provider, with an earlier and longer skill description): a request for "something I can come back to next week and change" became a dashboard; a helper thread built a tracker as a dashboard; "a quick bar chart" stayed inline; a request for both gave an inline table and a dashboard card in one reply; "change Feb to 140" and "mark the third task Done" each changed the saved dashboard as version 2, with no new inline chart.
 
-<!-- SCREENSHOT inline-and-dashboard-dark.png (the picture is ready at screenshots/inline-and-dashboard-dark.png): one agent reply, dark mode, holding both an inline table drawn in the reply and a dashboard card. The dashboard is not open beside it. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![One reply with an inline table and a dashboard card](screenshots/inline-and-dashboard-dark.png) and, if you want it, this caption on its own line: *An inline table answers the question; the card keeps the dashboard.* -->
+<img width="3200" height="2000" alt="A reply about a kept dashboard: its card with four numbers, and what stands out in two sentences" src="screenshots/in-a-reply.webp" />
 
 ## Related pages
 

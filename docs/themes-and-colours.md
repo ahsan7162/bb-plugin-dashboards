@@ -2,9 +2,7 @@
 
 A dashboard's look comes from three layers. By default it follows bb's own theme, in light and dark mode. The agent can give a dashboard its own theme when it saves it, such as "make it dark green", which becomes a new version. And whoever is looking at the dashboard can pick an accent, chart colours and a light or dark look with the Colours button in its header, which is kept in that browser only and costs no model call. Each layer sits on top of the one before. This page explains the three layers and how they combine.
 
-<!-- SCREENSHOT colours-dark.png (the picture is ready at screenshots/colours-dark.png): a dashboard in bb's side panel, dark mode, with the Colours popover open from its header: the Teal accent picked and "Chart colours" on "From the accent", the charts behind it drawn from the teal accent. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![The Colours popover in dark mode with the Teal accent and chart colours from the accent](screenshots/colours-dark.png) and, if you want it, this caption on its own line: *The Colours popover in dark mode: Teal accent, chart colours from the accent.* -->
-
-<!-- SCREENSHOT colours-light.png (the picture is ready at screenshots/colours-light.png): the same dashboard and popover as colours-dark.png in light mode, Teal accent and "From the accent" chart colours. Same rules. To show it, add this line here: ![The Colours popover in light mode with the Teal accent and chart colours from the accent](screenshots/colours-light.png) and, if you want it, this caption on its own line: *The same choices in light mode.* -->
+<img width="3200" height="2000" alt="The Colours popover with a purple accent picked, and the dashboard's charts following it" src="screenshots/colours.webp" />
 
 ## Under every layer: the plugin's skin
 
@@ -74,7 +72,7 @@ The agent can save a theme with the dashboard (`dashboard_save`'s `theme`):
 - `density` is `compact`, `comfortable` (the library's spacing) or `spacious`: it sets the six spacing tokens (`spaceXs` to `space2xl`), which a theme's own tokens still go over.
 - `display` styles section and card titles, the Hero title and big numbers (Kpi values, Stat-card numbers, Tiles, Countdown): `font` (any of the ten), `weight` (100 to 900, in hundreds), `width` (`condensed` 75%, `normal`, `wide` 115%, `extra-wide` 125%, as `font-stretch`, which only fonts with a width axis follow: `archivo`, `bricolage` and the macOS system sans), `case` (`upper` for titles) and `tracking` (`tight`, `normal`, `wide`). A property left out keeps each element's own.
 - `css` is the dashboard's own CSS, up to 20,000 characters, for anything the tokens cannot do. It applies only inside the dashboard's content, never its header, the plugin's controls or bb. See [security-and-privacy.md](security-and-privacy.md#a-dashboards-own-css) for how it is kept there.
-- `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-card-looks-and-presets)).
+- `look` gives every card one of `glass`, `gradient`, `tint`, `edge` or `glow`. A Card's own `look` argument goes over it (see [components.md](components.md#layout-bento-panes-card-looks-and-presets)).
 - `parts` holds the sizes and text styles you set by hand in [Edit mode](editing.md#changing-it-yourself), by statement, class or both. They go over `css`, and stay when a later save leaves them out.
 - Left out of a later save, the current theme is kept. `null` returns the dashboard to bb's theme.
 - A theme change is saved as a new version, like any other change. The agent's guide for this is the `themes` topic (see [agents.md](agents.md)).

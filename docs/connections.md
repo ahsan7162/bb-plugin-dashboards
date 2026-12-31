@@ -2,7 +2,7 @@
 
 A dashboard can refresh data from an outside system with no model call when the plugin itself can reach that system. For that, the plugin keeps its own MCP connections, which you add in the Connections section of the Dashboards page. bb gives plugins no access to the agent's own MCP connectors, so the plugin cannot borrow them, and a sign-in the agent holds is never copied. Only tools that the server marks read-only and that you confirm can ever be called. Tokens and other secrets go from the page straight to the operating system's secure store. This page covers adding and importing connections, confirming tools, what is and is not supported, and where secrets live.
 
-<!-- SCREENSHOT connections-dark.png (the picture is ready at screenshots/connections-dark.png): the Connections section of the Dashboards page, dark mode: the Limits note and one invented local-command connection reading "Ready: 3 read-only tools confirmed", its secret shown as "set", the list of tools the server offers, and "Find existing servers". Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![The Connections section: the Limits note, one connection ready with 3 confirmed read-only tools, its secret set, and Find existing servers](screenshots/connections-dark.png) and, if you want it, this caption on its own line: *The plugin's own MCP connections, on the Dashboards page.* -->
+<img width="3200" height="2000" alt="The Connections section with a help desk server, three read-only tools confirmed, and a web API" src="screenshots/connections.webp" />
 
 ## Kinds of connection
 

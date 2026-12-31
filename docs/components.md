@@ -2,7 +2,7 @@
 
 A dashboard is one [OpenUI Lang](https://www.openui.com) program whose root is `Dashboard`. It can use 104 components: the 45 of OpenUI's dashboard component library (`@openuidev/dashboard-library`, MIT), with their props unchanged except Card's added `look`, and 59 that this plugin adds for tabs, drill-down, search, notes, free-form content, live data, extra charts, trackers, time, stat cards, people and layout. This page lists every one with its signature, as the agent sees it, and a one-line purpose. Signatures here are copied from the plugin's generated file (`server/generated.ts`), which is built from the merged library by `npm run generate`.
 
-<!-- SCREENSHOT components-dark.png (the picture is ready at screenshots/components-dark.png): a support queue dashboard, dark mode: Tabs (Open, Solved), a warning Callout, an AskAgent button, a SearchBox, a Toggle, a RecordList with status Badges and one record picked, and that record's details Drawer with key-values, Markdown notes and a LinkOut. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![A support queue dashboard with tabs, a warning callout, an AskAgent button, search, a toggle, a record list with status badges and the details drawer of the picked record](screenshots/components-dark.png) and, if you want it, this caption on its own line: *The plugin's own components: tabs, a callout, AskAgent, search, a toggle, a record list and the drawer for the picked record.* -->
+<img width="3200" height="2000" alt="Three dashboards with their own layout, type and colours" src="../screenshots/work-in-it.webp" />
 
 How to read a signature:
 
@@ -189,7 +189,7 @@ PointMap(region: "world" | "us", labels: string[], lats: number[], lons: number[
 
 ## The plugin's own components (55)
 
-These were written for this plugin and joined to the library with its `extend` function (`ui/library.tsx`). The first 17 are below; the rest have their own sections: [extras](#extras-charts-trackers-time-and-folds), [stat cards](#stat-cards-big-numbers-rings-tanks-and-meters), [more charts](#more-charts-hierarchies-flows-ranks-and-shapes), [people and content](#people-and-content) and [layout](#layout-bento-card-looks-and-presets). All of them only display data or change what is shown; none can write anywhere. Their animations are short (about 120 to 700 ms) and play once, except LiquidGauge's wave, which runs for under 5 seconds when it appears and again on hover. All motion turns off under the system's reduced-motion setting.
+These were written for this plugin and joined to the library with its `extend` function (`ui/library.tsx`). The first 17 are below; the rest have their own sections: [extras](#extras-charts-trackers-time-and-folds), [stat cards](#stat-cards-big-numbers-rings-tanks-and-meters), [more charts](#more-charts-hierarchies-flows-ranks-and-shapes), [people and content](#people-and-content) and [layout](#layout-bento-panes-card-looks-and-presets). All of them only display data or change what is shown; none can write anywhere. Their animations are short (about 120 to 700 ms) and play once, except LiquidGauge's wave, which runs for under 5 seconds when it appears and again on hover. All motion turns off under the system's reduced-motion setting.
 
 | Component | Purpose |
 | --- | --- |

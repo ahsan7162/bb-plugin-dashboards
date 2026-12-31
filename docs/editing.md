@@ -2,9 +2,7 @@
 
 A dashboard is changed by asking for the change, the same way it was made: "add a chart by region", "make it dark green", "mark the third task Done". The agent sends only the statements that change, the plugin checks the whole result and saves it as a new version, and any open panel redraws. The newest 100 versions stay available to view and to restore. Edit mode lets you point at the part you mean instead of describing it. You click a chart or card, then either change it yourself (its size, the look of its text, its title and place, or taking it out), which needs no agent, or type what should change, and the plugin sends the agent a message that names the part and quotes the piece of the program it comes from. This page covers all of it.
 
-<!-- SCREENSHOT edit-mode-dark.png (the picture is ready at screenshots/edit-mode-dark.png): Edit mode on, dark mode: the revenue chart outlined and selected, and the popover with breadcrumbs (Section › Card › TimeSeries), a typed request, and Cancel and Send. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![Edit mode in dark mode: the revenue chart selected and the change popover with breadcrumbs and a typed request](screenshots/edit-mode-dark.png) and, if you want it, this caption on its own line: *Edit mode: the selected chart, where it sits, and the request to send.* -->
-
-<!-- SCREENSHOT edit-mode-light.png (the picture is ready at screenshots/edit-mode-light.png): the same scene as edit-mode-dark.png in bb's light mode. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![Edit mode in light mode, the same chart selected](screenshots/edit-mode-light.png) and, if you want it, this caption on its own line: *The same in light mode.* -->
+<img width="3200" height="2000" alt="Edit mode: a picked card with its title, order, width and text controls, and a box to ask an agent" src="../screenshots/edit-by-hand.webp" />
 
 ## Changing by prompt
 
@@ -22,6 +20,8 @@ The agent finds a dashboard by its id. The id is in the card block in the reply,
 A save that only stores data for agent sources (`id` and `data`) adds no version.
 
 ## Versions
+
+<img width="3200" height="2000" alt="Version 3 of a dashboard with the parts it added and changed since version 2, and a button to restore it" src="screenshots/versions.webp" />
 
 - Every successful save that changes the program, title, theme or sources adds a version, numbered from 1. The newest 100 are kept: a save past that deletes the oldest, for good. Numbers go on from the highest and are never reused.
 - The header's version list shows "Latest: version N" and every earlier kept version with the time it was saved.

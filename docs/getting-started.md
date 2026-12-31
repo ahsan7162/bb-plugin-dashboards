@@ -41,9 +41,9 @@ After installing, bb shows a Dashboards page in its navigation, and agents in ev
 2. The agent loads the skill, gathers or invents the data as asked, and saves the dashboard with `dashboard_save`. If the save check finds a problem, the agent gets the list, fixes it and saves again; nothing is stored until the program passes.
 3. The reply shows a card with the dashboard's title and an "Open in side panel" button.
 
-<!-- SCREENSHOT card-in-reply-dark.png (the picture is ready at screenshots/card-in-reply-dark.png): the chat column only, dark mode: the user's prompt and the agent's reply ending with the dashboard card and its "Open in side panel" button. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![A prompt and the agent's reply ending with the dashboard card and its Open in side panel button](screenshots/card-in-reply-dark.png) and, if you want it, this caption on its own line: *The card in the reply opens the dashboard in the side panel.* -->
+   <img width="3200" height="2000" alt="A prompt in a thread, and the blueprint dashboard the agent made from it, open beside the chat" src="../screenshots/ask-and-open.webp" />
 
-4. Click "Open in side panel". The dashboard opens in its own tab in the thread's side panel. If bb cannot open the side panel there, the card says so and links to the Dashboards page instead.
+4. Click "Open in side panel". The dashboard opens in its own tab in the thread's side panel. If bb cannot open the side panel there, the card says so and links to the Dashboards page instead. "Full page" in its header opens it full width in bb's main area, where a layout made for a wide screen has room.
 
 What works now with no model call: filters, tabs, search boxes, toggles and sliders; picking an item in a list to open its details; switching versions; the Colours button.
 
@@ -80,9 +80,19 @@ On the page you can also:
 - open "Looks" for eleven samples in very different styles, all with invented data. Open one to try it, add it to your dashboards, or choose "Make one like it": bb's New thread screen opens with a prompt, and the agent reuses that layout and style with your data;
 - start from an idea, under the looks: each opens the New thread screen with a prompt ready to read, change and send.
 
-<!-- SCREENSHOT dashboards-page-dark.png (the picture is ready at screenshots/dashboards-page-dark.png): the Dashboards page, dark mode: the Dashboards / Connections switch and five invented dashboards, each with its last change, number of versions, a link to the thread it was made in, and Delete. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![The Dashboards page listing five dashboards with their last change, versions, thread link and Delete](screenshots/dashboards-page-dark.png) and, if you want it, this caption on its own line: *Every dashboard in one list.* -->
+<img width="3200" height="2000" alt="The Dashboards page: every dashboard shown as it looks" src="../screenshots/dashboards-page.webp" />
 
 Your remembered filter, tab and selection choices come back when you reopen a dashboard in the same browser.
+
+## Prompts to try
+
+Invented examples, each with the prompt you would type.
+
+- **Reviewing your own branch.** "Make a dashboard for this branch: its pull request with checks and review state, the commits since main and the changed files with lines added and removed. Keep it refreshing." The dashboard reads the `pull_request`, `git_commits` and `git_changes` sources and refreshes itself while you work.
+- **A benchmark or test run.** "Read bench/results.json from the last benchmark run and build a dashboard comparing p50 and p95 latency per endpoint with the previous run, worst regressions first." A `file` source; each new run that rewrites the file shows on the next refresh.
+- **Incidents from a connected system.** After adding an invented help-desk server on the Connections page and confirming its read-only tools: "Using the helpdesk connection, build an incident board: open incidents by severity, a list I can click for details, and a link to each one." An `mcp` source refreshes on a timer with no model call; a `RecordList` and a `Drawer` give the drill-down.
+- **A weekly numbers report.** "Each Monday I save the shop's weekly sales to exports/weekly.csv. Build a report with revenue, orders and refunds against the previous week, and a chart by product." A CSV `file` source arrives as rows keyed by the header.
+- **A what-if tool.** "Build a small pricing tool for a café: sliders for the price of a coffee, cups sold per day and monthly rent, showing monthly profit and how many cups a day it takes to break even." No data source at all: `Slider`s set `$variables` and the numbers are computed in the program.
 
 ## Next
 

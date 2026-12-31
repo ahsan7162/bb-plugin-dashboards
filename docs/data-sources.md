@@ -2,7 +2,7 @@
 
 A dashboard can load its data instead of having it written into the program. It declares named, read-only sources when it is saved, and its program reads each one with a `Query` statement. Four kinds read things bb already knows about the thread the dashboard was made in: a JSON or CSV file, the branch's commits, its changed files and its pull request. Three more kinds cover everything else: data the agent fetches and hands over, a read-only tool of an MCP connection you added, and a script you approved. All but the agent kind refresh by themselves, with no model call. This page covers declaring and reading sources, each kind with its limits, refreshing, and what happens when a source fails.
 
-<!-- SCREENSHOT live-data-dark.png (the picture is ready at screenshots/live-data-dark.png): a dashboard over a JSON file, dark mode: the header label "Refreshes itself", KPI tiles, a Freshness line reading "Updated just now · refreshes itself", a Refresh button, a bar chart and a table. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![A dashboard over a JSON file: Refreshes itself in the header, KPI tiles, a Freshness line, a Refresh button, a bar chart and a table](screenshots/live-data-dark.png) and, if you want it, this caption on its own line: *A dashboard that reads a JSON file and refreshes itself.* -->
+<img width="3200" height="2000" alt="A departures board that reads a local file and refreshes by itself" src="../screenshots/live-data.webp" />
 
 ## Declaring sources
 
