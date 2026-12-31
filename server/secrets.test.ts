@@ -6,6 +6,7 @@
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
 import { PassThrough } from "node:stream";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { clearTestService } from "../test/host";
@@ -91,6 +92,8 @@ describe.runIf(process.platform === "darwin")("macOS Keychain, for real, under a
 
 describe("macOS backend, watched", () => {
   test("a refused write reports a fixed sentence, never security's output, and removes what may be left", async () => {
+    const exists = fs.existsSync;
+    vi.spyOn(fs, "existsSync").mockImplementation((path) => path === "/usr/bin/security" || exists(path));
     const store = createSecretStore({ service: SERVICE, platform: "darwin" });
     const secret = invented();
     const spawns = watchSpawns((call) => (call.args[0] === "-i" ? { code: 1, stderr: `security: unknown command "${b64(secret).slice(4)}"` } : { code: 0 }));
@@ -151,6 +154,31 @@ describe("Windows backend (watched only: unverified on a real system)", () => {
 });
 
 describe("Linux backend (watched only: unverified on a real system)", () => {
+  test("a slow failed probe is shared for 30 seconds after it finishes, then a successful retry sticks", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    let locked = true;
+    const spawns = watchSpawns(() => (locked ? { code: 1, stderr: "locked" } : { code: 1 }));
+    const store = createSecretStore({ service: SERVICE, platform: "linux" });
+    const first = store.unavailable();
+    clock.mockReturnValue(10_000); // the first child is still running
+    const second = store.unavailable();
+    const why = await first;
+    expect(why).toMatch(/No Secret Service/);
+    expect(await second).toBe(why);
+    expect(spawns).toHaveLength(1);
+
+    locked = false;
+    clock.mockReturnValue(39_999);
+    expect(await store.unavailable()).toBe(why);
+    expect(spawns).toHaveLength(1);
+    clock.mockReturnValue(40_000);
+    expect(await Promise.all([store.unavailable(), store.unavailable()])).toEqual([null, null]);
+    expect(spawns).toHaveLength(2);
+    clock.mockReturnValue(100_000);
+    expect(await store.unavailable()).toBeNull();
+    expect(spawns).toHaveLength(2);
+  });
+
   test("secret-tool with service and account attributes; the secret only on stdin", async () => {
     const secret = invented();
     let stored: string | null = null;

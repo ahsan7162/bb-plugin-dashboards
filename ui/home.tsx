@@ -25,18 +25,18 @@ export function HomeDashboards() {
     return (
       <p className="text-sm text-muted-foreground">
         None yet. Ask for one in any thread, or{" "}
-        <button type="button" className="underline hover:text-foreground" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path)}>
+        <button type="button" className="bbd-ui-link" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path)}>
           start from an idea
         </button>
         .
       </p>
     );
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid gap-3 sm:grid-cols-2">
       {dashboards.map((d) => (
         <li key={d.id}>
-          <button type="button" className="h-full w-full rounded-md border border-border bg-card p-3 text-left text-sm hover:bg-accent" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: d.id })}>
-            <span className="font-medium text-foreground">{d.title}</span>
+          <button type="button" className="bbd-ui-card" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: d.id })}>
+            <span className="font-semibold">{d.title}</span>
             <Headlines headlines={d.headlines} asOf={d.asOf} />
           </button>
         </li>

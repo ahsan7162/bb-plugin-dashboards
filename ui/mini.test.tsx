@@ -7,6 +7,7 @@ import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { LOOKS } from "../looks";
 import { FOLDER, PROGRAM, startHost } from "../test/host";
 import { DashboardsPage } from "./gallery";
+import { worn } from "./worn";
 
 const app = await loadPluginApp(() => import("../app"));
 const page = { ...app.navPanels[0]!, component: DashboardsPage };
@@ -48,6 +49,20 @@ test("a tile holds the dashboard itself, out of reach of the keyboard and screen
   expect(mini.getAttribute("aria-hidden")).toBe("true");
   expect(mini.hasAttribute("inert")).toBe(true);
   expect(mini.closest("li")!.querySelector(".bbd-tile-open")!.textContent).toBe("Corner shop sales");
+});
+
+test("the sizes and text styles set by hand show in it, without sources too", async () => {
+  const { save, show } = await setup();
+  const { id } = await save({ title: "Sized", program: `root = Dashboard([main])\nmain = Section("S", [Row([one])])\none = Card("One", [Stat(1, "number")])`, theme: { parts: { one: { width: 60 }, ".openui-dashboard-card-title": { size: 31 } } } });
+  expect(id).toBeTruthy();
+  const slot = show();
+  const card = (await slot.findByText("One")).closest(".openui-dashboard-card")!;
+  expect(card.getAttribute("data-bbd-part")).toBe("one");
+  const scope = card.closest("[data-bbd-parts]")!.getAttribute("data-bbd-parts")!;
+  const sheet = Array.from(document.querySelectorAll<HTMLElement>("style[data-bbd-parts-for]")).find((s) => s.dataset.bbdPartsFor === scope)!;
+  expect(sheet.textContent).toContain("font-size:31px");
+  slot.unmount();
+  expect(sheet.isConnected).toBe(false);
 });
 
 test("a source is never run for it: its last kept answer shows, and without one its parts stay grey", async () => {
@@ -103,4 +118,11 @@ test("Looks: a sample opens full width, becomes the user's own, or goes to an ag
   const { dashboards } = (await harness.behavior.callRpc("list", null)) as { dashboards: { id: string; title: string }[] };
   expect(dashboards.map((d) => d.title)).toEqual(["The Weekly Build"]);
   expect(one.inspection.navigateCalls[1]).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: dashboards[0]!.id } });
+});
+
+test("a look with a see-through page and a mode against bb's stands on its own surface: its header can be read", () => {
+  const theme = { mode: "light", light: { page: "transparent", surface: "#ffffff", ink: "#141414" } } as never;
+  const page = (mode: "light" | "dark") => worn(theme, {}, { mode, series: {} }).provider.lightTheme.page;
+  expect(page("dark")).toBe("#ffffff");
+  expect(page("light")).toBe("transparent");
 });

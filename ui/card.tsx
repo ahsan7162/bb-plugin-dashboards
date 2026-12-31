@@ -45,17 +45,21 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
   const title = card?.title;
   if (title === null) {
     return (
-      <p className="my-2 rounded-md border border-border p-3 text-sm text-muted-foreground">
+      <p className="bbd-ui-card my-2 h-auto! text-muted-foreground!">
         {card?.deleted ? "This dashboard was deleted. The Dashboards page can restore it for a while." : `No dashboard with the id ${id}.`}
       </p>
     );
   }
   const open = () => setDeclined(!panel.openTab({ tab: DASHBOARD_TAB, params: { dashboardId: id }, title: title ?? "Dashboard" }));
   return (
-    <div className="my-2 rounded-md border border-border bg-card p-3 text-sm">
+    <div className="bbd-ui-card my-2 h-auto!">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-medium text-foreground">{title ?? "Dashboard"}</span>
-        <button type="button" className="rounded-md border border-border px-2 py-1 hover:bg-accent" onClick={open}>
+        <span className="font-semibold">{title ?? "Dashboard"}</span>
+        <button type="button" className="bbd-ui-btn bbd-ui-lined" onClick={open}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M15 3v18" />
+          </svg>
           Open in side panel
         </button>
       </div>
@@ -63,7 +67,7 @@ export function DashboardCard({ code, status, Original }: ExperimentalCodeFenceR
       {declined && (
         <p role="status" className="pt-2 text-muted-foreground">
           The side panel is not available here. Open it from the{" "}
-          <button type="button" className="underline hover:text-foreground" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: id })}>
+          <button type="button" className="bbd-ui-link" onClick={() => navigate.toPluginPanel(DASHBOARDS_PAGE.path, { subPath: id })}>
             Dashboards page
           </button>
           .

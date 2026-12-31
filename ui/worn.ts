@@ -62,12 +62,13 @@ export function worn(theme: Dashboard["theme"], colours: Choices, bb: { mode: "l
   const display = theme?.display;
   // bb's variables hold bb's own mode, here and in the library's popovers (portals, outside this tree):
   // a look against bb's mode takes the library's colours for that mode instead, and bb's radius.
+  const over = (tokens: Record<string, string | undefined>) => (mode !== bb.mode && tokens.page === "transparent" ? { ...tokens, page: tokens.surface } : tokens); // bb's page would show under the header, dark under dark words
   const base = mode === bb.mode ? { ...BB_THEME, ...bb.series } : { radius: BB_THEME.radius };
   return {
     provider: {
       mode,
-      lightTheme: { ...SKIN.light, ...base, ...preset?.light, ...density, ...theme?.light, ...viewerTokens(colours, "light") },
-      darkTheme: { ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...density, ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") },
+      lightTheme: over({ ...SKIN.light, ...base, ...preset?.light, ...density, ...theme?.light, ...viewerTokens(colours, "light") }),
+      darkTheme: over({ ...SKIN.dark, ...base, ...(preset?.dark ?? preset?.light), ...density, ...(theme?.dark ?? theme?.light), ...viewerTokens(colours, "dark") }),
     },
     // One attribute per display property (styles.css), so a property the theme leaves out keeps each title's own.
     box: {

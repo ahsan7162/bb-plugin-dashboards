@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { createParser, split, tokenize } from "@openuidev/lang-core";
 import { EXAMPLES, ROOT, SCHEMA } from "../server/generated";
 import { validateProgram } from "../server/validate";
-import { move, print, read, remove, rename, setWidth, textOf, widthsOf, type Target } from "./program";
+import { move, nameAll, print, read, remove, rename, setWidth, textOf, widthsOf, type Target } from "./program";
 
 const own = (statement: string, type = "Card"): Target => ({ type, statement, nth: null });
 const nth = (statement: string, type: string, n: number, of: number): Target => ({ type, statement, nth: { n, of } });
@@ -157,5 +157,33 @@ describe("taking out", () => {
     expect(ok(remove(kpi, nth("main", "Kpi", 1, 1)), ["orders"])).not.toContain("Kpis");
     const one = ok(remove(SHOP, own("more", "Section")), ["late"]);
     expect(remove(one, own("main", "Section"))).toBeNull(); // the last one
+  });
+});
+
+describe("a name of its own", () => {
+  const sources = ["orders", "late"];
+  test("a part written inside another gets a statement, in its place; one that has a name keeps it", () => {
+    const named = nameAll(SHOP, [nth("main", "Card", 1, 2), own("two")])!;
+    expect(named.names).toEqual(["card1", "two"]);
+    expect(ok(named.program, sources)).toBe(`${SHOP.replace(/Card\("One.*?"two-thirds"\)/, "card1")}\ncard1 = Card("One (1, 2)", [Markdown("a, [b] \\"c\\"")], "two-thirds")`);
+    expect(nameAll(named.program, [nth("main", "Card", 1, 1)])!.names).toEqual(["card2"]); // a name in use is not taken
+    expect(nameAll(SHOP, [own("two")])).toEqual({ program: SHOP, names: ["two"] });
+  });
+  const LOOP = `root = Dashboard([main])
+rows = [{name: "a", v: 1}]
+main = Section("Rows", [Row([Card("Loop", @Each(rows, "r", Stat(r.v, "number")))]), Row([Card("Inner", [Box("list", @Each(rows, "r", Text("n", r.name)))])])])`;
+  test("not one that a loop around it gives its values; one with a loop inside it can", () => {
+    expect(nameAll(LOOP, [nth("main", "Stat", 1, 1)])).toBeNull();
+    const named = nameAll(LOOP, [nth("main", "Card", 2, 2)])!;
+    expect(ok(named.program)).toContain('card1 = Card("Inner", [Box("list", @Each(rows, "r", Text("n", r.name)))])');
+  });
+  test("one beside a loop is found by its place, though there are more on screen than are written", () => {
+    const program = `root = Dashboard([main])
+rows = [{name: "a"}, {name: "b"}]
+main = Section("", [Box("sheet", [Text("head", "The queue"), Box("list", @Each(rows, "r", Text("n", r.name)))])])`;
+    const head: Target = { ...nth("main", "Text", 1, 3), route: { from: "main", steps: [{ argument: 1 }, { at: 0, of: 1 }, { argument: 1 }, { at: 0, of: 2 }] } };
+    expect(nameAll(program, [{ ...head, route: undefined }])).toBeNull();
+    expect(ok(nameAll(program, [head])!.program)).toContain('text1 = Text("head", "The queue")');
+    expect(nameAll(program, [{ ...head, route: { from: "main", steps: [{ argument: 1 }, { at: 0, of: 1 }, { argument: 1 }, { at: 1, of: 2 }, { argument: 1 }, { at: 0, of: 2 }] } }])).toBeNull(); // in the loop
   });
 });

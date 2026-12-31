@@ -24,6 +24,7 @@ import { Box, Text } from "./components/elements";
 import { Frame } from "./components/frame";
 import { Collapsible, Drawer, Tab, Tabs } from "./components/views";
 import "./components/styles.css";
+import "./chrome.css";
 
 const CARD = ["Card.content", "Drawer.content", "Box.children"]; // inside a card, or a drawer or Box, which hold what a card holds
 const SECTION = ["Section.rows", "Tab.rows", "Collapsible.rows", "Pane.items"]; // full width between Rows, or in a tab, fold or pane, which hold what a section holds

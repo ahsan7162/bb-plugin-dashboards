@@ -388,12 +388,13 @@ describe("bb's series in the view", () => {
   });
 
   test("resolveColour: the variable as the browser computes it, through a canvas; null when it is not defined", () => {
+    const before = document.body.children.length;
     root.setProperty("--primary", "oklch(0.82 0 0)");
     expect(resolveColour(document.body, "--primary")).toEqual(STOCK_DARK);
     expect(resolveColour(document.body, "--no-such-colour")).toBeNull();
     root.setProperty("--primary", "#2f9e44"); // hex in, the computed rgb() is what the canvas reads
     expect(resolveColour(document.body, "--primary")).toEqual(rgb("#2f9e44"));
-    expect(document.body.children).toHaveLength(0); // the probe is gone
+    expect(document.body.children).toHaveLength(before); // the probe is gone
   });
 
   test("a grey bb primary gives series 1 bb's blue accent; a coloured one keeps it; the accent stays bb's primary", async () => {

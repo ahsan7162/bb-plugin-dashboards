@@ -3,6 +3,7 @@
 import { ArrowLeft, Plus, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { LOOKS, type Look } from "../looks";
+import { Note, nth, tip } from "./kit";
 import { Drawing, Miniature } from "./mini";
 import { STARTERS } from "./starters";
 
@@ -11,7 +12,6 @@ const drawn = (look: Look) => ({ id: LOOKS.indexOf(look).toString(16).padStart(1
 const nothing = async () => null;
 const promptFor = ({ name, title }: Look) =>
   `Build me a dashboard in the style of the sample "${title}": read it with dashboard_get, topic "look-${name}", and reuse its layout, theme and CSS with my data instead of its own. What it should show: `;
-const button = "inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 hover:bg-accent disabled:opacity-60";
 
 export function Looks({ chosen, add, open, start }: {
   /** The look shown full width, if any. */
@@ -27,8 +27,8 @@ export function Looks({ chosen, add, open, start }: {
     <div className="space-y-5">
       <p className="text-muted-foreground">Every one is a dashboard this plugin draws, with made-up numbers. Open one to try it, or have an agent make yours like it.</p>
       <ul aria-label="Looks" className="bbd-wall">
-        {LOOKS.map((l) => (
-          <li key={l.name} className="bbd-tile-card">
+        {LOOKS.map((l, i) => (
+          <li key={l.name} className="bbd-tile-card bbd-ui-rise" style={nth(i)}>
             <Miniature load={async () => drawn(l)} stamp={l.name} lastKnown={nothing} />
             <div className="px-0.5 pt-2">
               <button type="button" className="bbd-tile-open max-w-full truncate text-left font-medium text-foreground outline-none" onClick={() => open(`looks/${l.name}`)}>
@@ -40,11 +40,11 @@ export function Looks({ chosen, add, open, start }: {
         ))}
       </ul>
       <section aria-label="Start from an idea" className="space-y-2">
-        <h2 className="font-medium text-foreground">Or start from an idea</h2>
+        <h2 className="font-semibold text-foreground">Or start from an idea</h2>
         <ul className="flex flex-wrap gap-2">
           {STARTERS.map((s) => (
             <li key={s.title}>
-              <button type="button" className={`${button} rounded-full`} title={s.about} onClick={() => start(s.prompt)}>
+              <button type="button" className="bbd-ui-btn bbd-ui-lined bbd-ui-big rounded-full!" {...tip(s.about)} onClick={() => start(s.prompt)}>
                 {s.title}
               </button>
             </li>
@@ -68,24 +68,24 @@ function Sample({ look, add, open, start }: { look: Look } & Omit<Parameters<typ
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={button} onClick={() => open("looks")}>
-          <ArrowLeft size={14} aria-hidden="true" />
+        <button type="button" className="bbd-ui-btn bbd-ui-big -ml-2" onClick={() => open("looks")}>
+          <ArrowLeft aria-hidden="true" />
           All looks
         </button>
         <div className="min-w-40 flex-1">
-          <h2 className="truncate font-medium text-foreground">{look.title}</h2>
+          <h2 className="truncate font-semibold text-foreground">{look.title}</h2>
           <p className="truncate text-xs text-muted-foreground">{look.about}</p>
         </div>
-        <button type="button" className={button} disabled={adding} onClick={() => void own()}>
-          <Plus size={14} aria-hidden="true" />
+        <button type="button" className="bbd-ui-btn bbd-ui-lined bbd-ui-big" disabled={adding} onClick={() => void own()}>
+          <Plus aria-hidden="true" />
           Add to my dashboards
         </button>
-        <button type="button" className={`${button} border-transparent bg-primary text-primary-foreground hover:bg-primary hover:opacity-90`} onClick={() => start(promptFor(look))}>
-          <WandSparkles size={14} aria-hidden="true" />
+        <button type="button" className="bbd-ui-btn bbd-ui-main bbd-ui-big" onClick={() => start(promptFor(look))}>
+          <WandSparkles aria-hidden="true" />
           Make one like it
         </button>
       </div>
-      {error && <p role="alert" className="text-destructive">Could not add it: {error}</p>}
+      {error && <Note bad role="alert">Could not add it: {error}</Note>}
       <Drawing dashboard={drawn(look)} lastKnown={nothing} />
     </div>
   );

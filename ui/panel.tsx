@@ -9,7 +9,7 @@
 // The viewer's own colours (ui/colours.tsx) go over bb's mapping and the dashboard's saved theme.
 // Edit mode (ui/edit.tsx) lets the viewer pick a part of the latest version, change it by hand or send a change
 // request. What was changed by hand shows at once and is saved as one version when the viewer says so.
-import { Download, GitCompareArrows, Maximize2, Pencil, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, Download, GitCompareArrows, History, Maximize2, Pencil, RefreshCw, RotateCcw, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   experimental_saveFile,
@@ -24,18 +24,21 @@ import {
   type JsonValue,
 } from "@get-bb/plugin-sdk/app";
 import { BuiltinActionType, Renderer, type ActionEvent } from "@openuidev/react-lang";
+import { toast } from "sonner";
 import { ThemeProvider } from "../vendor/dashboard-library.mjs";
+import { partFonts, partNames, settle, withParts, type PartStyles } from "../parts";
 import { DASHBOARD_DATA, DASHBOARD_SAVED, UNATTENDED, dashboardIdFrom } from "../shared";
 import type { Dashboard, ScriptsView, rpcContract } from "../server";
 import type { RunInput } from "../server/run";
 import { AnswersContext, waitingQueries } from "./answers";
-import { CONTROL, ICON_CONTROL, ColourControl, coloursKey, loadChoices, saveChoices, type Choices } from "./colours";
-import { EditLayer, PartsContext, createParts, editable, type Draft } from "./edit";
+import { ColourControl, coloursKey, loadChoices, saveChoices, type Choices } from "./colours";
+import { EditLayer, NamesContext, PartsContext, createParts, editable, same, type Draft } from "./edit";
 import { chartFilter } from "./chartfilter";
 import { UpdatedAt, updatedAgo } from "./components/live";
 import { fileName, snapshotHtml } from "./export";
-import { useDashboardCss } from "./css";
+import { useDashboardCss, usePartsCss } from "./css";
 import { useFonts } from "./fonts";
+import { Note, Picker, Tips, tip } from "./kit";
 import { library } from "./library";
 import { CANNOT_RUN, LiveContext, WAITING, useLiveData, type AgentPurpose, type Live, type SourceInfo } from "./live";
 import { deliver, deliveredNotice, helperKey } from "./helper";
@@ -54,8 +57,9 @@ const WATCH_RENEW_MS = 4 * 60_000;
 
 type Values = Record<string, unknown>;
 type Version = { version: number; createdAt: number; byHand?: true };
-/** Changes made by hand and not saved yet, each as the whole program it gave, and the version they began from. */
-type Hand = { base: number; programs: string[] };
+/** Changes made by hand and not saved yet, each as the whole program and the sizes and text styles it gave, and the version they began from. */
+type Hand = { base: number; steps: { program: string; parts: PartStyles; tag?: string }[] };
+const NO_PARTS: PartStyles = {};
 const unsaved = new Map<string, Hand>(); // by dashboard: closing its tab loses none
 
 /** Remembered values stay in this browser's localStorage, one entry per dashboard, at most this many characters. */
@@ -155,7 +159,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   // An old version the user chose, and the latest version number at that moment; null follows the latest.
   const [pinned, setPinned] = useState<{ version: number; latest: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad?: true } | null>(null); // to be read; what only happened is a toast
   // The shown version's script sources and the dashboard's approvals, and the dialog open on one of them.
   const [scripts, setScripts] = useState<{ version: number; view: ScriptsView } | null>(null);
   const [scriptsError, setScriptsError] = useState<string | null>(null);
@@ -181,7 +185,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
         // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
         setPinned(null);
-        setNotice(`Version ${pinnedVersion} is no longer kept, so the latest version is shown.`);
+        setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
         return;
       }
       setDashboard(result.dashboard);
@@ -207,8 +211,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
 
   // On the latest version, what was changed by hand and is not in it yet.
-  const hand = pinned === null && kept !== null && kept.programs.at(-1) !== dashboard?.program ? kept : null;
-  const program = hand?.programs.at(-1) ?? dashboard?.program ?? null;
+  const saved = dashboard?.theme?.parts ?? NO_PARTS;
+  const last = kept?.steps.at(-1);
+  const hand = pinned === null && last !== undefined && (last.program !== dashboard?.program || !same(last.parts, saved)) ? kept : null;
+  const program = (hand && last ? last.program : dashboard?.program) ?? null;
+  const styles = hand && last ? last.parts : saved; // the sizes and text styles of its parts (parts.ts)
   const { declared, queries, root } = useMemo(() => (program === null ? { declared: {} as Values, queries: [], root: null } : parsed(program)), [program]);
   const starts = useRef(declared);
   starts.current = declared;
@@ -291,8 +298,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     live.rerun(queries.filter((q) => was.has(q.source) !== now.has(q.source)).map((q) => q.id));
   }, [waitingKey, live, queries]);
 
-  useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font); // a bundled typeface loads the first time a dashboard names it
+  useFonts(dashboard?.theme?.font, dashboard?.theme?.display?.font, ...partFonts(styles)); // a bundled typeface loads the first time a dashboard names it
   useDashboardCss(id, dashboard?.theme?.css); // scoped to the content element below, never the header or bb's controls
+  const preview = usePartsCss(viewKey, styles);
 
   if (dashboard === null) return <p className="p-3 text-sm" role="alert">There is no dashboard with the id {id}. It may have been deleted, or the card points to one that was never saved.</p>;
   if (dashboard === undefined) {
@@ -315,22 +323,23 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     const result = await rpc.current.call("script_approve", { id, source: source.name, hash: source.hash }).catch(failed);
     if (!result.ok) return result.error;
     setDialog(null);
-    setNotice(`Approved "${source.name}": it runs from now on.`);
+    toast(`Approved "${source.name}": it runs from now on.`);
     await loadScripts();
     return null;
   };
   const withdraw = async (source: string) => {
     const result = await rpc.current.call("script_withdraw", { id, source }).catch(failed);
     setDialog(null);
-    setNotice(result.ok ? `Approval of "${source}" withdrawn: it no longer runs.` : result.error);
+    if (result.ok) toast(`Approval of "${source}" withdrawn: it no longer runs.`);
+    else setNotice({ text: result.error, bad: true });
     await loadScripts();
   };
   /** Saves the pinned old version as a new latest one, then shows the latest. */
   const restore = async (version: number) => {
     const result = await rpc.current.call("restore", { id, version }).catch(failed);
-    if (!result.ok) return setNotice(result.error);
+    if (!result.ok) return setNotice({ text: result.error, bad: true });
     setPinned(null);
-    setNotice(`Version ${version} restored as version ${result.version}.`);
+    toast(`Version ${version} restored as version ${result.version}.`);
   };
   const setHand = (next: Hand | null) => {
     if (next === null) unsaved.delete(id);
@@ -338,31 +347,34 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     setKept(next);
     setHandError(null);
   };
-  const changeByHand = (next: string) => {
-    if (!saving) setHand({ base: hand?.base ?? dashboard.version, programs: [...(hand?.programs ?? []), next] });
+  const changeByHand = (next: string, parts?: PartStyles, tag?: string) => {
+    if (saving) return;
+    const steps = hand?.steps ?? [];
+    const step = { program: next, parts: parts ?? settle(styles, { program: program!, root }, { program: next, root: parsed(next).root }) ?? NO_PARTS, tag };
+    setHand({ base: hand?.base ?? dashboard.version, steps: [...(tag !== undefined && steps.at(-1)?.tag === tag ? steps.slice(0, -1) : steps), step] });
   };
   const undoByHand = () => {
-    if (!saving && hand !== null) setHand(hand.programs.length > 1 ? { ...hand, programs: hand.programs.slice(0, -1) } : null);
+    if (!saving && hand !== null) setHand(hand.steps.length > 1 ? { ...hand, steps: hand.steps.slice(0, -1) } : null);
   };
   /** Saves them as one version; resolves to the latest version, or to why it could not. */
   const saveByHand = async (): Promise<number | string> => {
     if (hand === null) return dashboard.version;
     setSaving(true);
-    const result = await rpc.current.call("save_by_hand", { id, base: dashboard.version, program: program! }).catch(failed);
+    const result = await rpc.current.call("save_by_hand", { id, base: dashboard.version, program: program!, parts: styles }).catch(failed);
     setSaving(false);
     if (!result.ok) {
       setHandError(result.error);
       return result.error;
     }
     setHand(null);
-    setDashboard({ ...dashboard, program: program!, version: result.version });
+    setDashboard({ ...dashboard, program: program!, theme: withParts(dashboard.theme, styles), version: result.version });
     setVersions((all) => (all.some((v) => v.version === result.version) ? all : [{ version: result.version, createdAt: Date.now(), byHand: true }, ...all]));
     void load();
     return result.version;
   };
   const saveSecret = async (name: string, value: string | null) => {
     const result = await rpc.current.call("script_secret", { id, name, value }).catch(failed);
-    setNotice(result.ok ? null : result.error);
+    setNotice(result.ok ? null : { text: result.error, bad: true });
     await loadScripts();
     const using = new Set(view?.sources.filter((x) => x.secrets.some((secret) => secret.name === name)).map((x) => x.name));
     live.rerun(queries.filter((q) => using.has(q.source)).map((q) => q.id));
@@ -399,13 +411,13 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       if (pinned !== null) return "Old versions are read-only. Go back to the latest version to ask the agent.";
       if (threadId === null) return "Not sent: the thread this dashboard was made in no longer exists. Ask in any thread and name the dashboard.";
       try {
-        setNotice(deliveredNotice(await deliver(sdk.threads, { pluginId, id: dashboard.id, title: dashboard.title, thread: threadId, text, purpose }), what));
+        toast(deliveredNotice(await deliver(sdk.threads, { pluginId, id: dashboard.id, title: dashboard.title, thread: threadId, text, purpose }), what), { duration: 6000 });
         return null;
       } catch (cause) {
         return `Not sent: ${cause instanceof Error ? cause.message : String(cause)}`;
       }
     })();
-    if (why !== null && what === "message") setNotice(why); // Edit mode shows its own refusal
+    if (why !== null && what === "message") setNotice({ text: why, bad: true }); // Edit mode shows its own refusal
     return why;
   };
   const toThread = (text: string) => toAgentChat(`About dashboard "${dashboard.title}" (${dashboard.id}): ${text}`, "ask", "message");
@@ -415,7 +427,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const onAction = (event: ActionEvent) => {
     if (event.type === BuiltinActionType.OpenUrl) {
       if (isWebUrl(event.params.url)) navigate.openUrl(event.params.url as string);
-      else setNotice("Only http and https links open from a dashboard.");
+      else toast.error("Only http and https links open from a dashboard.");
       return;
     }
     if (event.type !== BuiltinActionType.ContinueConversation) return;
@@ -430,7 +442,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     if (!box) return;
     const html = snapshotHtml(box, dashboard.title, `Version ${dashboard.version}${hand ? ", with changes not saved yet," : ""} as it looked on ${when(Date.now())}. A static copy: filters, refresh and links to the agent do not work here.`);
     const outcome = await experimental_saveFile({ fileName: fileName(dashboard.title, dashboard.version), blob: new Blob([html], { type: "text/html" }) }).catch(() => "failed");
-    if (outcome === "started") setNotice("Saved a static copy of this version as a web page. For a PDF, open it in a browser and print it."); // on failure bb shows its own message
+    if (outcome === "started") setNotice({ text: "Saved a static copy of this version as a web page. For a PDF, open it in a browser and print it." }); // on failure bb shows its own message
   };
 
   const edit = (on: boolean) => {
@@ -455,8 +467,9 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       onKeyDown={onKeyDown}
     >
       <header className="flex flex-wrap items-center gap-2 pb-2">
-        <div className="min-w-40 flex-1">
-          <h2 className="truncate text-base font-medium text-foreground" title={dashboard.title}>{dashboard.title}</h2>
+        {/* As wide as the line under the title, so the controls go under it before they run over it; a long title is cut. */}
+        <div className="min-w-40 max-w-full flex-[1_0_auto]">
+          <h2 className="w-0 min-w-full truncate text-[15px] font-semibold leading-6 text-foreground" data-tip={dashboard.title}>{dashboard.title}</h2>
           {mode && (
             <LiveContext.Provider value={liveValue}>
               <SourcesControl>
@@ -467,51 +480,53 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
           )}
         </div>
         {/* The controls stay together: to the right of the title, or as one row under it when the panel is narrow. */}
-        <div role="group" aria-label="View controls" className="flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="View controls" className="flex flex-wrap items-center gap-0.5">
           {view && view.approved.length > 0 && (
             <ScriptBadge approved={view.approved} onRead={read} onWithdraw={(source) => void withdraw(source)} saveSecret={saveSecret} />
           )}
           <button
             ref={editButton}
             type="button"
-            className={`${CONTROL} gap-1 aria-pressed:bg-accent`} // pressed changes the fill only, never the box
+            className="bbd-ui-btn bbd-ui-lined"
             aria-pressed={editing}
             disabled={pinned !== null}
-            title={pinned !== null ? "Old versions are read-only: go back to the latest to request a change" : "Pick a part of the dashboard to change it yourself, or to say what should change"}
+            {...tip(pinned !== null ? "Old versions are read-only: go back to the latest to request a change" : "Pick a part of the dashboard to change it yourself, or to say what should change")}
             onClick={() => edit(!editing)}
           >
-            <Pencil size={12} aria-hidden="true" />
+            <Pencil aria-hidden="true" />
             {drafts.length > 0 && !editing ? `Edit (${drafts.length} to send)` : "Edit"}
           </button>
+          <span className="bbd-ui-divider" aria-hidden="true" />
           {free.length > 0 && (
-            <button type="button" className={ICON_CONTROL} aria-label="Refresh this dashboard" title="Read its data again now. It costs no model call." onClick={() => live.rerun(free)}>
-              <RefreshCw size={13} aria-hidden="true" />
+            <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Refresh this dashboard" {...tip("Read its data again now. It costs no model call.")} onClick={() => live.rerun(free)}>
+              <RefreshCw aria-hidden="true" />
             </button>
           )}
           {sources.some((s) => UNATTENDED.includes(s.kind)) && <WatchControl id={id} />}
           <ColourControl choices={colours} onChange={chooseColours} />
           <button
             type="button"
-            className={`${ICON_CONTROL} aria-pressed:bg-accent`}
+            className="bbd-ui-btn bbd-ui-square"
             aria-label="What changed"
             aria-pressed={comparing}
             disabled={before === undefined}
-            title={before === undefined ? "What changed: this is the oldest kept version" : `What version ${dashboard.version} changed from version ${before}`}
+            {...tip(before === undefined ? "What changed: this is the oldest kept version" : `What version ${dashboard.version} changed from version ${before}`)}
             onClick={() => setComparing(!comparing)}
           >
-            <GitCompareArrows size={13} aria-hidden="true" />
+            <GitCompareArrows aria-hidden="true" />
           </button>
-          <button type="button" className={ICON_CONTROL} aria-label="Export" disabled={editing} title="Export: save this version as it looks now as a static web page" onClick={() => void exportPage()}>
-            <Download size={13} aria-hidden="true" />
+          <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Export" disabled={editing} {...tip("Export: save this version as it looks now as a static web page")} onClick={() => void exportPage()}>
+            <Download aria-hidden="true" />
           </button>
           {onFullPage && (
-            <button type="button" className={ICON_CONTROL} aria-label="Full page" title="Open this dashboard full width in bb's main area" onClick={onFullPage}>
-              <Maximize2 size={13} aria-hidden="true" />
+            <button type="button" className="bbd-ui-btn bbd-ui-square" aria-label="Full page" {...tip("Open this dashboard full width in bb's main area")} onClick={onFullPage}>
+              <Maximize2 aria-hidden="true" />
             </button>
           )}
-          <select
+          <Picker
             aria-label="Version"
-            className={`${CONTROL} bg-background text-foreground`} // its own fill: the native list takes it
+            data-tip="Version"
+            className="ml-1 max-w-72"
             value={pinned ? String(pinned.version) : "latest"}
             onChange={(e) => {
               const version = Number(e.target.value);
@@ -529,35 +544,34 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                 {v.byHand && ", by hand"}
               </option>
             ))}
-          </select>
+          </Picker>
         </div>
       </header>
       {pinned && (
-        <div role="status" className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground">
+        <div role="status" className="bbd-ui-note">
+          <History aria-hidden="true" />
           <span>
             Version {pinned.version} of {newest}, read-only.
             {newest > pinned.latest && ` Version ${newest} was saved while you were viewing this one.`}
           </span>
-          <button type="button" className="rounded-md border border-border px-1.5 hover:bg-accent" onClick={() => setPinned(null)}>
+          <button type="button" className="bbd-ui-btn" onClick={() => setPinned(null)}>
             Back to latest
           </button>
-          <button type="button" className="rounded-md border border-border px-1.5 hover:bg-accent" onClick={() => void restore(pinned.version)}>
+          <button type="button" className="bbd-ui-btn bbd-ui-lined" onClick={() => void restore(pinned.version)}>
+            <RotateCcw aria-hidden="true" />
             Restore this version
           </button>
         </div>
       )}
       {comparing && before !== undefined && <VersionChanges key={`${before}-${dashboard.version}`} read={readVersion} before={before} shown={dashboard} />}
-      {error && <p className="pb-2 text-xs text-destructive" role="status">Could not refresh: {error}</p>}
-      {notice && <p className="pb-2 text-xs text-muted-foreground" role="status">{notice}</p>}
+      {error && <Note bad>Could not refresh: {error}</Note>}
+      {notice && <Note bad={notice.bad}>{notice.text}</Note>}
       {/* Always there, so screen readers announce the change when Edit mode starts. */}
-      <p className={editing ? "pb-2 text-xs text-foreground" : "sr-only"} aria-live="polite">
-        {editing ? "Edit mode: click a part of the dashboard, or Tab to it and press Enter, then change it or say what should change. Escape leaves." : ""}
+      <p className={editing ? "bbd-ui-note" : "sr-only"}>
+        {editing && <Pencil aria-hidden="true" />}
+        <span aria-live="polite">{editing ? "Edit mode: click a part of the dashboard, or Tab to it and press Enter, then change it or say what should change. Escape leaves." : ""}</span>
       </p>
-      {scriptsError && (
-        <p className="pb-2 text-xs text-destructive" role="status">
-          Could not load the scripts' approval, so none runs: {scriptsError}
-        </p>
-      )}
+      {scriptsError && <Note bad>Could not load the scripts' approval, so none runs: {scriptsError}</Note>}
       {view && <ScriptNotices view={view} onReview={review} saveSecret={saveSecret} />}
       {dialog?.mode === "approve" && (
         <ScriptDialog
@@ -582,10 +596,10 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
         />
       )}
       {failing.map((f) => (
-        <p key={f.name} className="pb-2 text-xs text-destructive" role="status">
+        <Note key={f.name} bad>
           Source {f.name} did not load: {f.error}
           {f.fetchedAt !== null && ` What shows is its last answer. ${updatedAgo(f.fetchedAt, Date.now())}.`}
-        </p>
+        </Note>
       ))}
       {shown && ready ? (
         // The tree never changes shape: a colour change re-renders the Renderer with the same key and
@@ -598,9 +612,11 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
               inert={editing}
               data-editing={editing ? "" : undefined}
               data-bbd-css={theme?.css ? id : undefined} // the scope of the dashboard's own CSS (ui/css.ts)
+              data-bbd-parts={viewKey} // and of its parts' sizes and text styles
               style={theme?.css ? { contain: "paint", isolation: "isolate" } : undefined} // nothing in it paints outside it
             >
               <PartsContext.Provider value={parts}>
+               <NamesContext.Provider value={partNames(styles)}>
                 <LiveContext.Provider value={liveValue}>
                  <AnswersContext.Provider value={answers}>
                   <Renderer
@@ -614,6 +630,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                   />
                  </AnswersContext.Provider>
                 </LiveContext.Provider>
+               </NamesContext.Provider>
               </PartsContext.Provider>
             </div>
             {editing && (
@@ -621,6 +638,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
                 parts={parts}
                 content={content}
                 dashboard={{ ...dashboard, program: program!, byHand: hand !== null || versions[0]?.byHand === true }}
+                styles={styles}
+                preview={preview}
                 change={changeByHand}
                 undo={undoByHand}
                 save={saveByHand}
@@ -637,7 +656,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
       ) : (
         <Skeleton />
       )}
-      {hand && <HandBar count={hand.programs.length} newer={!saving && hand.base !== dashboard.version ? dashboard.version : null} saving={saving} error={handError} onUndo={undoByHand} onDiscard={() => setHand(null)} onSave={() => void saveByHand()} />}
+      {hand && <HandBar count={hand.steps.length} newer={!saving && hand.base !== dashboard.version ? dashboard.version : null} saving={saving} error={handError} onUndo={undoByHand} onDiscard={() => setHand(null)} onSave={() => void saveByHand()} />}
+      <Tips />
     </div>
     </ThemeProvider>
   );
@@ -646,25 +666,27 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
 /** Changes made by hand and not saved yet: it stays at the bottom of what shows, in and out of Edit mode. */
 function HandBar({ count, newer, saving, error, onUndo, onDiscard, onSave }: { count: number; newer: number | null; saving: boolean; error: string | null; onUndo: () => void; onDiscard: () => void; onSave: () => void }) {
   const [sure, setSure] = useState(false); // Discard asks once more: it cannot be undone
-  const button = "rounded-md border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-50";
   const changes = count === 1 ? "1 change" : `${count} changes`;
   return (
-    <div role="region" aria-label="Changes by hand" data-bbd-hand="" className="sticky bottom-2 mx-auto mt-3 flex w-fit max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-background p-2 text-xs text-foreground shadow-lg" style={{ zIndex: 36 }}>
-      <span role="status">
+    <div role="region" aria-label="Changes by hand" data-bbd-hand="" className="bbd-ui-bar sticky bottom-2 mx-auto mt-3" style={{ zIndex: 36 }}>
+      <span role="status" className="mr-2 min-w-0">
         {changes} by hand, not saved yet.
         {newer !== null && ` Version ${newer} was saved meanwhile: saving yours puts it on top, and that one stays in the version list.`}
       </span>
-      <button type="button" className={button} disabled={saving} onClick={onUndo}>
+      <button type="button" className="bbd-ui-btn" disabled={saving} data-tip="Take the last change back" onClick={onUndo}>
+        <Undo2 aria-hidden="true" />
         Undo
       </button>
-      <button type="button" className={button} disabled={saving} onBlur={() => setSure(false)} onClick={() => (sure ? onDiscard() : setSure(true))}>
+      <button type="button" className="bbd-ui-btn bbd-ui-danger" data-sure={sure ? "" : undefined} disabled={saving} onBlur={() => setSure(false)} onClick={() => (sure ? onDiscard() : setSure(true))}>
+        <Trash2 aria-hidden="true" />
         {sure ? `Discard ${changes}?` : "Discard"}
       </button>
-      <button type="button" className={`${button} font-medium`} disabled={saving} onClick={onSave}>
+      <button type="button" className="bbd-ui-btn bbd-ui-main" disabled={saving} onClick={onSave}>
+        <Check aria-hidden="true" />
         {saving ? "Saving…" : "Save"}
       </button>
       {error && (
-        <p role="alert" className="w-full text-destructive">
+        <p role="alert" className="w-full pb-1 text-destructive">
           {error}
         </p>
       )}
@@ -681,7 +703,7 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
       (cause: unknown) => setOld(failed(cause).error),
     );
   }, [read, before]);
-  const box = "mb-2 space-y-1 rounded-md border border-border px-2 py-1 text-xs text-foreground";
+  const box = "bbd-ui-pop mb-2 space-y-1.5 px-3.5 py-3"; // over a dashboard's look, in bb's own colours
   if (old === undefined) return <p className={box}>Comparing with version {before}…</p>;
   if (typeof old === "string" || old === null) return <p className={box} role="status">Could not compare: {old}</p>;
   const words = changesBetween(old.program, shown.program);
@@ -689,13 +711,14 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
   const names = (d: Dashboard) => d.sources.map((s) => s.name);
   const added = names(shown).filter((n) => !names(old).includes(n));
   const removed = names(old).filter((n) => !names(shown).includes(n));
-  const theme = JSON.stringify(old.theme) !== JSON.stringify(shown.theme);
+  const theme = !same(withParts(old.theme, undefined), withParts(shown.theme, undefined));
+  const styled = !same(old.theme?.parts ?? {}, shown.theme?.parts ?? {});
   return (
     <section aria-label={`What version ${shown.version} changed`} className={box}>
-      <p className="font-medium">
+      <p className="font-semibold">
         Version {shown.version} against version {before}
       </p>
-      {lines.length === 0 && !theme && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
+      {lines.length === 0 && !theme && !styled && added.length === 0 && removed.length === 0 && <p className="text-muted-foreground">No change to the program, theme or sources.</p>}
       {(["added", "removed", "changed"] as const).map(
         (kind) =>
           words[kind].length > 0 && (
@@ -706,12 +729,16 @@ function VersionChanges({ read, before, shown }: { read: (version: number) => Pr
           ),
       )}
       {theme && <p>The theme changed.</p>}
+      {styled && <p>Sizes or text styles of its parts changed.</p>}
       {added.length > 0 && <p>New sources: <span className="font-mono">{added.join(", ")}</span></p>}
       {removed.length > 0 && <p>Sources taken out: <span className="font-mono">{removed.join(", ")}</span></p>}
       {lines.length > 0 && (
-        <details>
-        <summary className="cursor-pointer text-muted-foreground">The program's changed lines</summary>
-        <pre aria-label="Changed statements" className="mt-1 max-h-64 overflow-auto rounded-md border border-border p-2 font-mono">
+        <details className="group">
+        <summary className="bbd-ui-btn -ml-2 list-none">
+          <ChevronRight aria-hidden="true" className="group-open:rotate-90" />
+          The program's changed lines
+        </summary>
+        <pre aria-label="Changed statements" className="bbd-ui-panel mt-1 max-h-64 overflow-auto p-2 font-mono text-xs">
           {lines.map((l) => (
             <div key={l.key} className={l.kind === "+" ? "text-[var(--success)]" : "text-[var(--destructive-text)]"}>
               {l.kind === "+" ? "+ " : "- "}

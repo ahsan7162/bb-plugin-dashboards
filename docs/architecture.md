@@ -56,6 +56,7 @@ RPC functions (35): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 | `ui/card.tsx` | The card in a reply: the dashboard's title, its first numbers (`ui/headlines.tsx`) and "Open in side panel". If bb declines to open the panel, it points to the Dashboards page. |
 | `ui/panel.tsx` | One dashboard's view, shared by the tab and the page: loading, the version list and restoring, theme layers, remembered choices, the two actions a program may raise, script notices and the header controls. |
 | `ui/home.tsx` | The section on bb's home page and the sidebar badge. |
+| `ui/kit.tsx`, `ui/chrome.css` | The plugin's own controls, which look and move like those of its sibling plugins: buttons, a popup under its button, a styled `<select>`, a switch between a few, a number field, tips, notes and empty places. Classes start with `bbd-ui-`, so they never meet a dashboard's own parts. The chat card and the home section use the classes alone, because bb runs those when it starts. |
 | `ui/watch.tsx` | The bell: the timer while closed, and the limits. |
 | `ui/live.tsx` | Live data: one function per declared source, the last known answer while the first one is on its way, the pause while the tab is hidden, and the re-run hook. |
 | `ui/answers.tsx` | What no source has answered yet: works out from the parsed program which values depend on it, and leaves them out at the root. |
@@ -72,13 +73,15 @@ RPC functions (35): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 | `ui/scripts.tsx`, `ui/flags.ts` | The approval dialog, its flagged-line patterns, script notices and the "Runs a script" badge. |
 | `ui/colours.tsx` | The viewer's Colours control and its colour maths. |
 | `ui/edit.tsx` | Edit mode: finding parts, placing them in the program, changing them by hand, and the change message. |
+| `ui/restyle.tsx`, `parts.ts` | Edit mode's grips and text controls; the sizes and text styles they give (`theme.parts`), the style sheet these become, and which of them still hold after the program changed. |
 | `ui/origin.tsx` | Where the numbers come from, for a card and for the whole dashboard. |
 | `ui/chartfilter.ts` | A click on a chart or table cell sets the filter that offers what it names. |
-| `ui/program.ts` | Changes by hand to the program's text (rename, move, width, remove), everything else kept as written. |
+| `ui/program.ts` | Changes by hand to the program's text (rename, move, width, remove, a name for a part), everything else kept as written. |
 
 ## Storage
 
 - The plugin's database is bb's per-plugin SQLite database. Its tables hold dashboards, versions, agent data, sources' last answers, limits, connections, script approvals and script secret names; never a secret value. Migrations are append-only.
+- Sizes and text styles set by hand are `theme.parts`, stored in a column of their own beside the theme: 0.4.0 refuses a theme with a key it does not know, and so still reads the rest.
 - The browser's local storage holds remembered `$variable` values and Colours choices, per dashboard.
 - The operating system's secure store holds secret values, under the service `bb-dashboards`.
 

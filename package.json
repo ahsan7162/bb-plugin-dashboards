@@ -1,16 +1,16 @@
 {
   "name": "bb-plugin-dashboards",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "type": "module",
   "license": "MIT",
-  "description": "BB plugin: dashboards and small tools built by prompting, written in OpenUI Lang, opened in the side panel.",
+  "description": "Ask an agent in bb for a dashboard once and keep it: it refreshes its own data, answers your clicks, and changes by hand or by asking.",
   "engines": {
     "bb": ">=0.49",
     "bbPluginSdk": ">=0.6.132"
   },
   "bb": {
     "name": "bb Dashboards",
-    "description": "Dashboards built by prompting an agent that open in their own side-panel tab, stay interactive, refresh their own data and change when you ask again.",
+    "description": "Ask an agent for a dashboard once and keep it: it refreshes its own data, answers your clicks, and changes by hand or by asking.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -69,6 +69,7 @@
     "jsdom": "31.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sonner": "^1.7.4",
     "typescript": "^5.7.0",
     "vitest": "5.1.0"
   },
@@ -79,7 +80,7 @@
     "charts",
     "kpi",
     "trackers",
-    "side-panel",
+    "alerts",
     "live-data",
     "openui",
     "mcp",

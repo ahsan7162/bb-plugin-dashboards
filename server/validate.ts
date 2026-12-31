@@ -35,6 +35,9 @@ function intervalProblems(result: ParseResult, floors: Readonly<Record<string, n
   });
 }
 
+/** A program's root as it is written, its data not in it. */
+export const rootOf = (program: string): unknown => parser.parse(program).root;
+
 function parseProblems(result: ParseResult): string[] {
   const problems = result.meta.errors.map((e) => `${e.code} in ${e.statementId ?? e.component}${e.path}: ${e.message}`);
   if (result.meta.incomplete) problems.push("The program is cut off: a bracket, parenthesis or string is not closed.");

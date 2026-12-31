@@ -13,7 +13,6 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
 import { FOLDER, TEST_PATH, memorySecrets, startHost } from "../test/host";
 import { POPOVER, QUOTE_CAP, REQUEST_CAP, changeMessage, editable, placePopover } from "./edit";
-import { CONTROL, ICON_CONTROL } from "./colours";
 import { DashboardsPage } from "./gallery";
 import { library } from "./library";
 import { DashboardTab, DashboardView } from "./panel";
@@ -137,11 +136,11 @@ describe("the Edit toggle", () => {
         fireEvent.click(fullPage[0]!);
         expect(slot.inspection.navigateCalls.at(-1)).toEqual({ method: "toPluginPanel", path: "dashboards", options: { subPath: host.id } });
       }
-      for (const control of controls) expect(control.className.startsWith(CONTROL) || control.className.startsWith(ICON_CONTROL)).toBe(true);
+      for (const control of controls) expect(control.className).toMatch(/^bbd-ui-(btn|picker)\b/);
       expect(group.parentElement!.tagName).toBe("HEADER");
       const before = editButton(slot).className;
       fireEvent.click(editButton(slot));
-      expect(editButton(slot).className).toBe(before); // aria-pressed:bg-accent fills it; the box stays
+      expect(editButton(slot).className).toBe(before); // aria-pressed fills it; the box stays
       slot.lifecycle.unmount();
     }
   });
@@ -172,7 +171,7 @@ describe("the Edit toggle", () => {
     await slot.findByText("Version 1 of 2, read-only.");
     expect(editButton(slot)).toHaveProperty("disabled", true);
     expect(editButton(slot).getAttribute("aria-pressed")).toBe("false");
-    expect(editButton(slot).title).toBe("Old versions are read-only: go back to the latest to request a change");
+    expect(editButton(slot).getAttribute("aria-description")).toBe("Old versions are read-only: go back to the latest to request a change");
     expect(slot.container.querySelector(".bbd-spot")).toBeNull();
     fireEvent.click(slot.getByRole("button", { name: "Back to latest" }));
     await slot.findByText("Orders now");
@@ -228,7 +227,7 @@ describe("picking a part", () => {
     expect(pickedName(slot)).toBe('TimeSeries "Revenue"');
     expect(spot(slot, 'TimeSeries "Revenue"').getAttribute("aria-expanded")).toBe("true");
     const crumbs = within(popover(slot)).getByRole("navigation", { name: "Where it is" });
-    expect(Array.from(crumbs.querySelectorAll("li"), (li) => li.textContent)).toEqual(['Section "Trends"', '›Card "Revenue by week"', '›TimeSeries "Revenue"']);
+    expect(Array.from(crumbs.querySelectorAll("li"), (li) => li.textContent)).toEqual(['Section "Trends"', 'Card "Revenue by week"', 'TimeSeries "Revenue"']);
     expect(within(crumbs).getByText('TimeSeries "Revenue"').getAttribute("aria-current")).toBe("location");
     fireEvent.change(slot.getByLabelText("What should change?"), { target: { value: "Compare with last year" } });
     fireEvent.click(within(crumbs).getByRole("button", { name: 'Card "Revenue by week"' }));
@@ -549,18 +548,23 @@ describe("where the popover goes", () => {
   const box = (top: number, height: number, left = 40, width = 300) => ({ top, left, width, height });
 
   test.each([
-    ["fits below the part", box(100, 200), view, { top: 306, left: 40, width: 320, height: 250, maxHeight: 784 }],
-    ["does not fit below: above it", box(500, 200), view, { top: 244, left: 40, width: 320, height: 250, maxHeight: 784 }],
-    ["fits neither (a part taller than the view): inside, at the nearer edge", box(100, 2000), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
-    ["fits neither, the part reaching past the bottom: at the bottom edge", box(-500, 1250), view, { top: 542, left: 40, width: 320, height: 250, maxHeight: 784 }],
-    ["near the right edge: moved left to stay inside", box(100, 200, 700), view, { top: 306, left: 472, width: 320, height: 250, maxHeight: 784 }],
-    ["a narrow panel: narrower than normal, inside both sides", box(100, 200, 1010, 200), { top: 0, left: 1000, width: 280, height: 800 }, { top: 306, left: 1008, width: 264, height: 250, maxHeight: 784 }],
-    ["a short panel: its height capped, its content scrolls", box(20, 30), { top: 0, left: 0, width: 800, height: 200 }, { top: 8, left: 40, width: 320, height: 184, maxHeight: 184 }],
-    ["the part partly scrolled out above: below what is left of it", box(40, 120), { top: 100, left: 0, width: 800, height: 600 }, { top: 166, left: 40, width: 320, height: 250, maxHeight: 584 }],
-    ["the part partly scrolled out below: above it", box(550, 300), { top: 100, left: 0, width: 800, height: 600 }, { top: 294, left: 40, width: 320, height: 250, maxHeight: 584 }],
+    ["fits below the part", box(100, 200), view, { top: 314, left: 40, width: 320, height: 250, maxHeight: 784 }],
+    ["does not fit below: above it", box(500, 200), view, { top: 236, left: 40, width: 320, height: 250, maxHeight: 784 }],
+    ["fits neither: beside it, so what changes shows", box(100, 2000), view, { top: 100, left: 354, width: 320, height: 250, maxHeight: 784 }],
+    ["fits neither, at the right: on its left side", box(100, 2000, 420, 372), view, { top: 100, left: 86, width: 320, height: 250, maxHeight: 784 }],
+    ["a narrow panel, some room under it: as high as that, its content scrolls", box(20, 280), { top: 0, left: 0, width: 400, height: 600 }, { top: 314, left: 40, width: 320, height: 278, maxHeight: 278 }, 400],
+    ["a narrow panel, too little room under it for the request and what is above it: over the part", box(20, 380), { top: 0, left: 0, width: 400, height: 600 }, { top: 192, left: 40, width: 320, height: 400, maxHeight: 584 }, 400],
+    ["a narrow panel, no room: over the part, not over its lower edge, where its grip is", box(20, 500), { top: 0, left: 0, width: 400, height: 600 }, { top: 8, left: 40, width: 320, height: 250, maxHeight: 584 }],
+    ["fits nowhere (a part taller and wider than the view): inside, at the nearer edge", box(100, 2000, 40, 700), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
+    ["fits nowhere, its lower edge in view: at the top, clear of that", box(-500, 1250, 40, 700), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
+    ["near the right edge: moved left to stay inside", box(100, 200, 700), view, { top: 314, left: 472, width: 320, height: 250, maxHeight: 784 }],
+    ["a narrow panel: narrower than normal, inside both sides", box(100, 200, 1010, 200), { top: 0, left: 1000, width: 280, height: 800 }, { top: 314, left: 1008, width: 264, height: 250, maxHeight: 784 }],
+    ["a short panel: its height capped, its content scrolls", box(20, 30, 40, 700), { top: 0, left: 0, width: 800, height: 200 }, { top: 8, left: 40, width: 320, height: 184, maxHeight: 184 }],
+    ["the part partly scrolled out above: below what is left of it", box(40, 120), { top: 100, left: 0, width: 800, height: 600 }, { top: 174, left: 40, width: 320, height: 250, maxHeight: 584 }],
+    ["the part partly scrolled out below: above it", box(550, 300), { top: 100, left: 0, width: 800, height: 600 }, { top: 286, left: 40, width: 320, height: 250, maxHeight: 584 }],
     ["the part scrolled out of view: at the edge it left by", box(-400, 200), view, { top: 8, left: 40, width: 320, height: 250, maxHeight: 784 }],
-  ])("%s", (_, part, visible, expected) => {
-    const at = placePopover(part, size, visible);
+  ])("%s", (_, part, visible, expected, height = size.height) => {
+    const at = placePopover(part, { ...size, height }, visible);
     expect(at).toEqual(expected);
     expect(at.top).toBeGreaterThanOrEqual(visible.top);
     expect(at.top + at.height).toBeLessThanOrEqual(visible.top + visible.height); // Send and Cancel, at its bottom, are in view
@@ -583,7 +587,7 @@ describe("where the popover goes", () => {
       fireEvent.click(spot(slot, 'Card "Refunds"')); // the keyboard path picks with the same click
       const pop = popover(slot);
       const style = () => [pop.style.top, pop.style.left, pop.style.width, pop.style.maxHeight];
-      expect(style()).toEqual(["306px", "8px", "320px", `${innerHeight - 16}px`]); // under the part
+      expect(style()).toEqual(["314px", "8px", "320px", `${innerHeight - 16}px`]); // under the part
 
       layerTop = -400; // the panel scrolled the part up out of view
       fireEvent.scroll(slot.container);
@@ -592,7 +596,7 @@ describe("where the popover goes", () => {
       layerTop = 0;
       Object.defineProperty(window, "innerHeight", { configurable: true, value: 500 });
       fireEvent(window, new Event("resize"));
-      expect(style()).toEqual(["242px", "8px", "320px", "484px"]); // no room under or over: inside, at the bottom edge
+      expect(style()).toEqual(["100px", "314px", "320px", "484px"]); // no room under or over: beside it
     } finally {
       Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
       Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
@@ -763,6 +767,119 @@ describe("changing a part by hand", () => {
     fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(bar(slot)).toBeNull());
     expect((await read(host)).dashboard).toMatchObject({ version: 3, program: expect.stringContaining('Section("Queue"') });
+  });
+
+  const sheet = (slot: Slot) => document.querySelector(`style[data-bbd-parts-for="${content(slot).dataset.bbdParts}"]`)!.textContent!;
+  const marked = (slot: Slot) => Array.from(content(slot).querySelectorAll("[data-bbd-part]"), (el) => `${el.getAttribute("data-bbd-part")} ${el.querySelector("h3, h4")?.textContent ?? ""}`.trim());
+  const saved = async (host: Host) => ((await read(host)).dashboard as unknown as { theme: { parts?: object } | null }).theme;
+  /** A page 1000 px wide; the cards of a row 300 px each, 16 px apart. */
+  const wide = () => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      if (this.classList.contains("openui-dashboard-row")) return new DOMRect(0, 0, 932, 200);
+      const cell = this.closest(".openui-dashboard-cell");
+      return cell === null ? new DOMRect(0, 0, 932, 20) : new DOMRect(316 * Array.from(cell.parentElement!.children).indexOf(cell), 0, 300, 200);
+    });
+    const real = getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = real.call(window, el, pseudo);
+      const own: Record<string, string> = el.classList.contains("openui-dashboard-container") ? { width: "1000px" } : el.classList.contains("openui-dashboard-row") ? { columnGap: "16px" } : {};
+      return new Proxy(style, { get: (s, k) => own[k as string] ?? (k === "getPropertyValue" ? s.getPropertyValue.bind(s) : s[k as never]) });
+    });
+  };
+  const grip = (slot: Slot, side: string) => slot.container.querySelector<HTMLElement>(`.bbd-grip[data-side="${side}"]`)!;
+
+  test("dragging a card's edge gives it the room of the one beside it, as one change; Escape puts it back", async () => {
+    wide();
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Revenue by week"'));
+    expect(grip(slot, "left")).toBeNull(); // nothing beside it there
+    const right = grip(slot, "right");
+    expect(right.getAttribute("aria-valuetext")).toBe("33% wide");
+    const drag = (x: number) => (fireEvent.pointerDown(right, { button: 0, clientX: 300, clientY: 100 }), fireEvent.pointerMove(right, { clientX: 300 + x / 2, clientY: 100 }), fireEvent.pointerMove(right, { clientX: 300 + x, clientY: 100 }));
+    drag(120);
+    expect(sheet(slot)).toContain("* 0.459"); // it follows the pointer: (316 + 120) / 948
+    expect(marked(slot)).toEqual(["card1 Revenue by week", "card2 Refunds", "orders Orders in 7d"]);
+    const pop = slot.container.querySelector<HTMLElement>(".bbd-ui-pop[role=dialog]")!;
+    expect(pop.style.visibility).toBe("hidden");
+    fireEvent.keyDown(right, { key: "Escape" });
+    expect([sheet(slot), marked(slot), bar(slot)]).toEqual(["", [], null]);
+    fireEvent.pointerUp(right);
+    expect(pop.style.visibility).toBe("");
+
+    drag(120);
+    fireEvent.pointerUp(right);
+    expect(bar(slot)!.textContent).toContain("1 change by hand");
+    expect(pickedName(slot)).toBe('Card "Revenue by week"');
+    expect(marked(slot)).toEqual(["card1 Revenue by week", "card2 Refunds", "orders Orders in 7d"]);
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bar(slot)).toBeNull());
+    expect(await saved(host)).toEqual({ parts: { card1: { width: 45.99 }, card2: { width: 20.67 }, orders: { width: 33.33 } } });
+    expect((await read(host)).dashboard.program).toContain('Row([card1, card2, orders])');
+
+    // Its own width list shows the size, and a width chosen there takes its place.
+    const list = within(popover(slot)).getByLabelText<HTMLSelectElement>("Width");
+    expect(list.selectedOptions[0]!.textContent).toBe("46% width");
+    fireEvent.change(list, { target: { value: "half" } });
+    expect(sheet(slot)).toBe("");
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Undo" }));
+    fireEvent.click(within(popover(slot)).getByRole("button", { name: "Reset size" }));
+    expect(sheet(slot)).toBe("");
+  });
+
+  test("the arrow keys size it too: a run of them is one change, and a row has one height", async () => {
+    wide();
+    const slot = await opened(await setup());
+    fireEvent.click(spot(slot, 'Card "Orders in 7d"'));
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) fireEvent.keyDown(grip(slot, "bottom"), { key });
+    expect(bar(slot)!.textContent).toContain("1 change by hand");
+    expect(sheet(slot)).toContain("height:192px"); // the page here never moves: each step is from 200
+    fireEvent.click(within(popover(slot)).getByRole("button", { name: "Close" }));
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    fireEvent.keyDown(grip(slot, "bottom"), { key: "ArrowDown" });
+    expect(sheet(slot)).toContain("height:208px");
+    expect(sheet(slot)).not.toContain("height:192px");
+  });
+
+  test("a text's font, size, weight, place and colour change here or everywhere, and go back", async () => {
+    const host = await setup();
+    const slot = await opened(host);
+    fireEvent.click(spot(slot, 'Card "Refunds"'));
+    const text = () => within(within(popover(slot)).getByRole("group", { name: "Text style" }));
+    expect(text().getByLabelText<HTMLSelectElement>("Text").selectedOptions[0]!.textContent).toBe("Card title: Refunds");
+    const size = text().getByLabelText("Text size in pixels");
+    size.focus();
+    for (const value of ["3", "32"]) fireEvent.change(size, { target: { value } }); // 3 is not a size yet
+    expect(document.activeElement).toBe(size);
+    expect(bar(slot)!.textContent).toContain("1 change by hand");
+    fireEvent.change(text().getByLabelText("Font"), { target: { value: "serif" } });
+    fireEvent.click(text().getByRole("button", { name: "Align center" }));
+    fireEvent.change(text().getByLabelText("Text colour"), { target: { value: "#1f6f43" } });
+    expect(marked(slot)).toEqual(["card1 Refunds"]);
+    fireEvent.click(text().getByLabelText("Everywhere like it"));
+    fireEvent.click(text().getByRole("button", { name: "Bold" }));
+    fireEvent.click(within(bar(slot)!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(bar(slot)).toBeNull());
+    const bold = { ".openui-dashboard-card-title": { weight: expect.any(Number) } };
+    expect(await saved(host)).toEqual({ parts: { "card1.openui-dashboard-card-title": { size: 32, font: "serif", align: "center", color: "#1f6f43" }, ...bold } });
+    fireEvent.click(text().getByLabelText("Only here"));
+    fireEvent.click(text().getByRole("button", { name: "Reset text" }));
+    expect(sheet(slot)).not.toContain("32px");
+    expect(sheet(slot)).toContain("font-weight");
+  });
+
+  test("a text made from data is styled in the nearest part that is written once", async () => {
+    const program = `root = Dashboard([main])\nmain = Section("S", [Row([Card("People", [Box("list", @Each([1, 2], "n", Text("name", "Person " + n)))])])])`;
+    const host = await setup(program, {});
+    const slot = inTab(host);
+    await slot.findByText("Person 1");
+    fireEvent.click(editButton(slot));
+    fireEvent.click(slot.getAllByRole("button", { name: "Text" })[0]!);
+    const text = within(popover(slot));
+    expect(text.queryByLabelText("Only here")).toBeNull();
+    expect(text.getByLabelText("In Box")).toBeTruthy();
+    fireEvent.change(text.getByLabelText("Text size in pixels"), { target: { value: "22" } });
+    expect(sheet(slot)).toContain('[data-bbd-part~="box1"]:not(#_) .bbu-name');
   });
 
   test("a part made from data, and an old version, cannot be changed by hand", async () => {

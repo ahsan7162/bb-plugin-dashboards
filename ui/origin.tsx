@@ -2,10 +2,10 @@
 // dashboard (the header's line). It says what each source reads, when it last answered and how much, or that the
 // numbers are written into the program. All of it comes from the parsed program and the panel's own live state,
 // never from what the program says about itself.
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Database } from "lucide-react";
 import { isObject, partsIn, readsOf, type Known, type Written } from "../ast";
-import { keepInside } from "./colours";
 import { updatedAgo, useTick } from "./components/live";
+import { Pop, tip } from "./kit";
 import { useLive, type QueryInfo, type SourceInfo } from "./live";
 
 /** The sources the card with this title reads: directly, through values worked out from them, or by whether it shows at all; null when no such card is found. */
@@ -40,7 +40,7 @@ export function Origins({ names }: { names: readonly string[] | null }) {
   if (names === null) return <p>This could not be worked out. The line under the dashboard's title lists all its sources.</p>;
   if (names.length === 0) return <p>Written into the dashboard, not read from a source. It stays as it is until you or an agent change it.</p>;
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-3">
       {names.flatMap((name) => {
         const source = sources.find((s) => s.name === name);
         if (!source) return [];
@@ -54,7 +54,7 @@ export function Origins({ names }: { names: readonly string[] | null }) {
         return (
           <li key={name}>
             <p>
-              <span className="font-medium">{name}</span>: {source.reads}
+              <span className="font-semibold">{name}</span>: {source.reads}
             </p>
             <p className="text-muted-foreground">{facts.filter(Boolean).join(" · ")}</p>
             {state?.error && <p className="text-destructive">The last try failed: {state.error}</p>}
@@ -67,33 +67,10 @@ export function Origins({ names }: { names: readonly string[] | null }) {
 
 /** The header's line on how the dashboard refreshes; a click tells where everything comes from. */
 export function SourcesControl({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
   const { sources } = useLive();
-  const box = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !open) return;
-    e.preventDefault(); // bb's own Escape (back to the app) is for when nothing of ours is open
-    e.stopPropagation();
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
-    <div ref={box} className="relative w-fit text-xs text-muted-foreground" onKeyDown={onKeyDown}>
-      <button ref={trigger} type="button" className="text-left hover:text-foreground hover:underline" title="Where the data comes from" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {children}
-      </button>
-      {open && (
-        <div ref={keepInside} role="dialog" aria-label="Where the data comes from" className="bbd-pop absolute left-0 top-full z-40 mt-1 max-h-80 w-80 max-w-[80vw] overflow-y-auto rounded-md border border-border bg-background p-3 text-foreground shadow-lg">
-          <Origins names={sources.map((s) => s.name)} />
-        </div>
-      )}
-    </div>
+    <Pop name="Where the data comes from" side="left" className="max-h-80 w-80 max-w-[80vw] overflow-y-auto p-4" button={{ className: "bbd-ui-btn -ml-1.5 h-6! px-1.5! text-xs! font-normal!", ...tip("Where the data comes from"), children: <>{children}<Database aria-hidden="true" className="size-3!" /></> }}>
+      <Origins names={sources.map((s) => s.name)} />
+    </Pop>
   );
 }

@@ -99,7 +99,11 @@ This page collects every known limit of bb Dashboards and every part that has no
 
 ## Edit mode
 
-- By hand you can change words, place, width and presence, not data, colours or chart types: ask the agent for those. A part made from data, chosen by a condition or used in several places can only be changed by asking.
+- By hand you can change words, place, size, text styles and presence, not data, a chart's colours or its type: ask the agent for those. A part made from data, chosen by a condition or used in several places can only be changed by asking.
+- Not by dragging: placing a part freely on the page (parts stay in their rows and lists), one KPI tile's own width, a card's width in a Bento, and the width of cards made from data. A text part has a text size, not a box size.
+- The words drawn inside a chart (axes, values in the plot) keep their own style. A text made from data is styled together with the others made the same way.
+- Text does not shrink with its card: a big number in a card dragged very narrow can reach past its edge.
+- At most 200 sizes and text styles per dashboard. Going back to version 0.4.0 of the plugin keeps the dashboard and its theme; the sizes and text styles do not show there.
 - Changes by hand that are not saved are lost when bb is closed or reloaded.
 - Two identical parts side by side map to the first of them.
 - Only the latest version can be edited, with at most 10 changes in one message. Changes not sent yet are lost when the dashboard closes.

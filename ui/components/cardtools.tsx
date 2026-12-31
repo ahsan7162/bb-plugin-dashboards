@@ -15,7 +15,7 @@ const SHOWN = 200;
 
 function Tool({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" className="bbd-tool" aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className="bbd-tool" aria-label={label} data-tip={label} onClick={onClick}>
       {children}
     </button>
   );
@@ -84,7 +84,7 @@ export function CardTools({ title: written, content }: { title: string; content:
         <div className="bbd-numbers" role="region" aria-label={`Where ${title} comes from`}>
           <div className="bbd-numbers-head">
             <span>Where it comes from</span>
-            <button type="button" className="bbd-tool" ref={close} aria-label="Close" title="Close" onClick={shut}><X size={13} aria-hidden="true" /></button>
+            <button type="button" className="bbd-tool" ref={close} aria-label="Close" data-tip="Close" onClick={shut}><X size={13} aria-hidden="true" /></button>
           </div>
           <div className="bbd-numbers-body text-xs" tabIndex={0} role="group" aria-label="Sources">
             <Origins names={from(written)} />
@@ -95,7 +95,7 @@ export function CardTools({ title: written, content }: { title: string; content:
         <div className="bbd-numbers" role="region" aria-label={`Numbers of ${title}`}>
           <div className="bbd-numbers-head">
             <span>{numbers.rows.length > SHOWN ? `First ${SHOWN} of ${numbers.rows.length} rows` : `${numbers.rows.length} rows`}</span>
-            <button type="button" className="bbd-tool" ref={close} aria-label="Close the numbers" title="Close the numbers" onClick={shut}><X size={13} aria-hidden="true" /></button>
+            <button type="button" className="bbd-tool" ref={close} aria-label="Close the numbers" data-tip="Close the numbers" onClick={shut}><X size={13} aria-hidden="true" /></button>
           </div>
           <div className="bbd-numbers-body" tabIndex={0} role="group" aria-label="Rows">
             <table>

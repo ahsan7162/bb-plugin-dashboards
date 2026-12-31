@@ -189,6 +189,29 @@ describe.each(builds)("%s", (_, load) => {
     expect((await rpc("read", { id })).dashboard.program).toBe(program);
   });
 
+  test("sizes and text styles by hand stay through an agent's changes, as far as they still fit; it can change or clear them", async () => {
+    const { save, rpc, harness } = await startHost(load);
+    const program = `root = Dashboard([main])\nmain = Section("Orders", [Row([one, two])])\none = Card("One", [Stat(1, "number")])\ntwo = Card("Two", [Stat(2, "number")])`;
+    const { id } = await save({ title: "Shop orders", program, theme: { preset: "pastel" } });
+    const parts = { one: { width: 70 }, two: { width: 30 }, "one.openui-dashboard-card-title": { size: 30, font: "fraunces" } };
+    expect(await rpc("save_by_hand", { id, base: 1, program, parts })).toEqual({ ok: true, version: 2 });
+    const theme = async () => (await rpc("read", { id })).dashboard.theme;
+    expect(await theme()).toEqual({ preset: "pastel", parts });
+    await expect(rpc("save_by_hand", { id, base: 2, program, parts: { "one}": { width: 70 } } })).rejects.toThrow();
+
+    const got = JSON.stringify(await harness.behavior.callAgentTool("dashboard_get", { id }, { threadId: "thread-1", projectId: "project-1" }));
+    expect(got).toContain("theme.parts are sizes and text styles the user set by hand");
+    await save({ id, theme: { preset: "control-room" } });
+    expect(await theme()).toEqual({ preset: "control-room", parts });
+    await save({ id, patch: `two = Card("Two", [Stat(2, "number")], "third")\none = Card("One", [Stat(1, "number")], "two-thirds")` }); // widths asked for later
+    expect(await theme()).toEqual({ preset: "control-room", parts: { "one.openui-dashboard-card-title": { size: 30, font: "fraunces" } } });
+    expect((await save({ id, theme: { parts: { three: { width: 50 } } } })).text).toContain("theme.parts styles three, but the program has no such statement");
+    await save({ id, theme: { preset: "control-room", parts: {} } });
+    expect(await theme()).toEqual({ preset: "control-room" });
+    expect(await rpc("restore", { id, version: 2 })).toMatchObject({ ok: true });
+    expect(await theme()).toEqual({ preset: "pastel", parts });
+  });
+
   test("an agent that has not read what the user changed by hand cannot undo it", async () => {
     const { save, rpc, harness } = await startHost(load);
     const { id } = await save({ title: "Shop orders", program: `${PROGRAM.replace("[main]", "[main, more]")}\nmore = Section("More", [])` });

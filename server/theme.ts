@@ -3,6 +3,7 @@
 // family the panel applies itself (the library has no font token): a system one or a bundled typeface.
 import { z } from "zod";
 import { CARD_LOOKS, DENSITY, DISPLAY_TRACKING, DISPLAY_WIDTHS, FONTS, PRESET_NAMES, type FontChoice } from "../shared";
+import { ALIGNS, LIMITS, MAX_PARTS, PART_KEY } from "../parts";
 import { THEME_TOKENS } from "./generated";
 
 const cssValue = z
@@ -27,6 +28,24 @@ export function cssProblems(css: string): string[] {
   if (atRules.length > 0) problems.push(`only @media, @container, @supports and @keyframes; not @${atRules.join(", @")}`);
   return problems;
 }
+const between = ([min, max]: readonly [number, number]) => z.number().min(min).max(max);
+/** The user's own sizes and text styles (parts.ts). Kept beside the theme in the database (server/store.ts). */
+export const partsSchema = z
+  .record(
+    z.string().regex(PART_KEY, 'a part\'s key is its statement, a class (".openui-dashboard-card-title"), or both ("sales.openui-dashboard-card-title")'),
+    z
+      .object({
+        width: between(LIMITS.width).optional(),
+        height: between(LIMITS.height).optional(),
+        font: font.optional(),
+        size: between(LIMITS.size).optional(),
+        weight: z.number().int().min(100).max(900).multipleOf(100).optional(),
+        align: z.enum(ALIGNS).optional(),
+        color: z.string().regex(/^#[0-9a-f]{6}$/i, "a colour like #1f6f43").optional(),
+      })
+      .strict(),
+  )
+  .refine((parts) => Object.keys(parts).length <= MAX_PARTS, `at most ${MAX_PARTS} parts`);
 const names = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
 export const themeSchema = z
@@ -58,6 +77,7 @@ export const themeSchema = z
       .superRefine((css, ctx) => cssProblems(css).forEach((message) => ctx.addIssue({ code: "custom", message })))
       .optional()
       .describe("The dashboard's own CSS, scoped to its content: style rules, @media, @container, @supports and @keyframes; nothing that loads"),
+    parts: partsSchema.optional().describe("The sizes and text styles of single parts, set by the user in Edit mode; they go over css"),
   })
   .strict();
 

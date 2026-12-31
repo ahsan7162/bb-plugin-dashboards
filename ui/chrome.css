@@ -1,0 +1,694 @@
+/* The plugin's own interface: what is around a dashboard (its header, popups, bars, the Dashboards page), never
+   what is in one. Every class starts with bbd-ui-, so nothing here meets a dashboard's own parts (styles.css) or
+   the text styles saved by class name (ui/restyle.tsx).
+
+   Colours are bb's. A header wears its dashboard's look, so its controls take the --bbd-ui-* colours set on it
+   below, and what opens over a dashboard (a popup, a list, a tip, a note) goes back to bb's: words and what is
+   behind them always come from the same one.
+
+   Motion: transform and opacity, but for the mark behind a choice, which also takes the choice's width. All that
+   moves is under prefers-reduced-motion: no-preference. */
+:root {
+  --bbd-ui-fast: 120ms;
+  --bbd-ui-normal: 180ms;
+  --bbd-ui-slide: 300ms;
+  --bbd-ui-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --bbd-ui-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --bbd-ui-settle: cubic-bezier(0.3, 1.25, 0.5, 1); /* a little past its place, and back */
+}
+.bbd-own > header {
+  --bbd-ui-ink: var(--openui-dashboard-ink);
+  --bbd-ui-soft: var(--openui-dashboard-ink-secondary);
+  --bbd-ui-line: var(--openui-dashboard-border-strong);
+  --bbd-ui-fill: color-mix(in srgb, var(--openui-dashboard-ink) 10%, transparent);
+  --bbd-ui-on: color-mix(in srgb, var(--openui-dashboard-ink) 18%, transparent);
+  --bbd-ui-on-ink: var(--openui-dashboard-ink);
+}
+.bbd-ui-pop {
+  --bbd-ui-ink: initial;
+  --bbd-ui-soft: initial;
+  --bbd-ui-line: initial;
+  --bbd-ui-fill: initial;
+  --bbd-ui-on: initial;
+  --bbd-ui-on-ink: initial;
+}
+
+@keyframes bbd-ui-open {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+@keyframes bbd-ui-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bbd-ui-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes bbd-ui-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -30deg;
+  }
+}
+@keyframes bbd-ui-shine {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* ---- Buttons: a picture, words or both. Bare in a bar; lined, main or danger where they stand alone. */
+.bbd-ui-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bbd-ui-soft, var(--muted-foreground));
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--bbd-ui-fast), border-color var(--bbd-ui-fast), color var(--bbd-ui-fast), scale var(--bbd-ui-fast) var(--bbd-ui-ease);
+}
+.bbd-ui-btn > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.bbd-ui-square {
+  width: 28px;
+  padding: 0;
+}
+.bbd-ui-lined {
+  border-color: var(--bbd-ui-line, var(--border));
+  color: var(--bbd-ui-ink, var(--foreground));
+}
+.bbd-ui-btn:is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) {
+  background: var(--bbd-ui-fill, var(--state-hover, var(--muted)));
+  color: var(--bbd-ui-ink, var(--foreground));
+}
+.bbd-ui-btn[aria-pressed="true"]:not(:disabled) {
+  background: var(--bbd-ui-on, color-mix(in srgb, var(--primary) 16%, transparent));
+  color: var(--bbd-ui-on-ink, color-mix(in srgb, var(--primary) 70%, var(--foreground)));
+}
+.bbd-ui-main {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.bbd-ui-main:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  color: var(--primary-foreground);
+}
+.bbd-ui-danger:not(:disabled, [aria-disabled="true"]):is(:hover, [data-sure]) {
+  background: color-mix(in srgb, var(--destructive-text, var(--destructive)) 14%, transparent);
+  color: var(--destructive-text, var(--destructive));
+}
+.bbd-ui-btn:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.4;
+  cursor: default;
+}
+.bbd-ui-big {
+  height: 34px;
+  padding: 0 13px;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.bbd-ui-link {
+  border-radius: 4px;
+  color: var(--bbd-ui-soft, var(--muted-foreground));
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color var(--bbd-ui-fast);
+}
+.bbd-ui-link:hover {
+  color: var(--bbd-ui-ink, var(--foreground));
+}
+:is(.bbd-ui-btn, .bbd-ui-link, .bbd-ui-tabs > button, .bbd-ui-picker, .bbd-ui-check, .bbd-ui-card):focus-visible,
+:is(.bbd-ui-track > label, .bbd-ui-choice):has(:focus-visible) {
+  outline: 2px solid var(--bbd-ui-ink, var(--ring, var(--foreground)));
+  outline-offset: 1px;
+}
+.bbd-ui-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--bbd-ui-line, var(--border));
+}
+
+/* ---- What is typed */
+.bbd-ui-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12.5px;
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--bbd-ui-fast), box-shadow var(--bbd-ui-fast);
+}
+.bbd-ui-field::placeholder {
+  color: var(--muted-foreground);
+}
+.bbd-ui-field:hover {
+  border-color: color-mix(in srgb, var(--foreground) 25%, var(--border));
+}
+.bbd-ui-field:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+textarea.bbd-ui-field {
+  display: block;
+  resize: vertical;
+}
+/* A search field: the magnifier before it, and the key that jumps to it after. */
+.bbd-ui-find {
+  position: relative;
+  display: block;
+  color: var(--muted-foreground);
+}
+.bbd-ui-find > svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.bbd-ui-find > input {
+  height: 40px;
+  padding: 0 40px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+.bbd-ui-find > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.bbd-ui-find > kbd {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.bbd-ui-find:focus-within > kbd {
+  opacity: 0;
+}
+.bbd-ui-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font: 500 11px var(--font-sans);
+}
+/* A number: less, the number itself, more. */
+.bbd-ui-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+}
+.bbd-ui-number > .bbd-ui-btn {
+  min-width: 22px;
+  width: 22px;
+}
+.bbd-ui-number > .bbd-ui-btn > svg {
+  width: 12px;
+  height: 12px;
+}
+.bbd-ui-number > input {
+  width: 36px;
+  min-height: 0;
+  height: 26px;
+  padding: 0;
+  text-align: center;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.bbd-ui-number > input::-webkit-inner-spin-button {
+  display: none;
+}
+.bbd-ui-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  border-radius: 4px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* ---- A choice from a list: the browser's own <select>, with our look where the browser lets us (bb's app does);
+   elsewhere the system's own list opens. */
+.bbd-ui-picker {
+  box-sizing: border-box;
+  height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--bbd-ui-line, var(--border));
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--bbd-ui-fast), border-color var(--bbd-ui-fast);
+}
+@supports (appearance: base-select) {
+  .bbd-ui-picker,
+  .bbd-ui-picker::picker(select) {
+    appearance: base-select;
+  }
+  .bbd-ui-picker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 0;
+    overflow: hidden;
+    background: transparent;
+    color: var(--bbd-ui-ink, var(--foreground));
+    white-space: nowrap;
+  }
+  .bbd-ui-picker:is(:hover, :open) {
+    background: var(--bbd-ui-fill, var(--state-hover, var(--muted)));
+  }
+  .bbd-ui-picker::picker-icon {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--bbd-ui-soft, var(--muted-foreground));
+    mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  }
+  .bbd-ui-picker::picker(select) {
+    box-sizing: border-box;
+    min-width: max(anchor-size(width), 150px);
+    max-width: min(360px, calc(100vw - 16px));
+    max-height: 340px;
+    margin: 6px 0;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--popover, var(--card));
+    color: var(--popover-foreground, var(--foreground));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.2);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    letter-spacing: normal;
+    text-transform: none;
+    opacity: 0;
+    transform-origin: 50% 0;
+    transition: opacity var(--bbd-ui-fast), scale var(--bbd-ui-normal) var(--bbd-ui-ease), display var(--bbd-ui-fast), overlay var(--bbd-ui-fast);
+    transition-behavior: allow-discrete;
+  }
+  .bbd-ui-picker:open::picker(select) {
+    opacity: 1;
+  }
+  @starting-style {
+    .bbd-ui-picker:open::picker(select) {
+      opacity: 0;
+    }
+  }
+  .bbd-ui-picker option {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 30px;
+    padding: 3px 10px;
+    border-radius: 7px;
+    outline: none;
+    cursor: pointer;
+  }
+  .bbd-ui-picker option:is(:hover, :focus-visible) {
+    background: var(--state-hover, var(--muted));
+  }
+  .bbd-ui-picker option:checked {
+    font-weight: 600;
+    color: color-mix(in srgb, var(--primary) 70%, var(--foreground));
+  }
+  .bbd-ui-picker option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}
+
+/* ---- One of a few: a track with a mark that slides behind the chosen one. Radio inputs (kit.tsx, Track) or a page's sections. */
+.bbd-ui-track,
+.bbd-ui-tabs {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+.bbd-ui-mark {
+  position: absolute;
+  z-index: -1;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 8px;
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgb(0 0 0 / 0.12);
+  opacity: 0;
+}
+.bbd-ui-track > label,
+.bbd-ui-tabs > button {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--bbd-ui-fast);
+}
+.bbd-ui-track > label {
+  position: relative; /* its hidden input stays here, so focusing it scrolls nothing */
+}
+.bbd-ui-track svg {
+  width: 14px;
+  height: 14px;
+}
+.bbd-ui-track > label:is(:hover, :has(:checked)),
+.bbd-ui-tabs > button:is(:hover, [aria-current]) {
+  color: var(--foreground);
+}
+.bbd-ui-tabs {
+  padding: 4px;
+  border-radius: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bbd-ui-tabs > .bbd-ui-mark {
+  top: 4px;
+  bottom: 4px;
+}
+.bbd-ui-tabs > button {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+.bbd-ui-tabs svg {
+  width: 14px;
+  height: 14px;
+}
+.bbd-ui-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* One of several with longer names: rows, the chosen one with a tick. */
+.bbd-ui-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0 -7px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color var(--bbd-ui-fast);
+}
+.bbd-ui-choice:hover {
+  background: var(--state-hover, var(--muted));
+}
+.bbd-ui-choice > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: color-mix(in srgb, var(--primary) 75%, var(--foreground));
+}
+.bbd-ui-choice:not(:has(:checked)) > svg {
+  visibility: hidden;
+}
+
+/* ---- What opens over the page: popups, bars, tips, notes. */
+.bbd-ui-pop,
+.bbd-ui-bar {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--popover, var(--card));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.2);
+  font-family: var(--font-sans); /* over a dashboard that may have another */
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+.bbd-ui-pop h3,
+.bbd-ui-pop legend {
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.bbd-ui-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: 5px 5px 5px 12px;
+}
+.bbd-ui-tip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  margin: 0;
+  max-width: 260px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--popover, var(--card));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  font: 12px/1.45 var(--font-sans);
+  text-wrap: balance;
+  pointer-events: none;
+}
+.bbd-ui-note {
+  --tone: var(--muted-foreground);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 9%, var(--background));
+  color: var(--foreground);
+  font: 12.5px/1.5 var(--font-sans);
+}
+.bbd-ui-note > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--tone);
+}
+.bbd-ui-note > :is(span, p):first-of-type {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+:is(.bbd-ui-note, .bbd-ui-pill)[data-tone="bad"] {
+  --tone: var(--destructive-text, var(--destructive));
+}
+:is(.bbd-ui-note, .bbd-ui-pill)[data-tone="warn"] {
+  --tone: var(--warning-text);
+}
+:is(.bbd-ui-note, .bbd-ui-pill)[data-tone="good"] {
+  --tone: var(--success);
+}
+.bbd-ui-pill {
+  --tone: var(--muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: color-mix(in srgb, var(--tone) 65%, var(--foreground));
+  font-size: 12px;
+  font-weight: 500;
+}
+.bbd-ui-pill > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- What holds things on a page */
+.bbd-ui-panel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.bbd-ui-card {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  text-align: left;
+  transition: border-color var(--bbd-ui-fast), translate var(--bbd-ui-normal) var(--bbd-ui-ease), scale var(--bbd-ui-fast) var(--bbd-ui-ease);
+}
+button.bbd-ui-card {
+  display: flex; /* or a button centres what is in it when it is taller */
+  flex-direction: column;
+  cursor: pointer;
+}
+button.bbd-ui-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+/* Nothing here yet: a dashed ring with a picture, then what to do. */
+.bbd-ui-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  color: var(--muted-foreground);
+  text-align: center;
+  text-wrap: balance;
+}
+.bbd-ui-none > svg {
+  box-sizing: content-box;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 8px;
+  padding: 15px;
+  border: 2px dashed color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 999px;
+}
+.bbd-ui-none > strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* On its way: a band of light, three times at most (the runs end within 5 s). */
+.bbd-ui-wait {
+  position: relative;
+  overflow: hidden;
+}
+.bbd-ui-wait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--foreground) 9%, transparent) 50%, transparent 70%);
+  translate: -100% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bbd-ui-btn:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.96;
+  }
+  :is(.bbd-ui-btn, .bbd-ui-tabs > button) > svg {
+    transition: scale var(--bbd-ui-normal) var(--bbd-ui-spring), rotate var(--bbd-ui-normal) var(--bbd-ui-spring);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :is(.bbd-ui-btn:not(:disabled, [aria-disabled="true"]), .bbd-ui-tabs > button):hover > svg {
+      scale: 1.12;
+      rotate: -8deg;
+    }
+    button.bbd-ui-card:hover {
+      translate: 0 -2px;
+    }
+  }
+  button.bbd-ui-card:active {
+    scale: 0.99;
+  }
+  .bbd-ui-picker::picker-icon {
+    transition: rotate var(--bbd-ui-normal) var(--bbd-ui-ease);
+  }
+  .bbd-ui-picker:open::picker-icon {
+    rotate: 180deg;
+  }
+  .bbd-ui-picker::picker(select) {
+    scale: 0.96;
+  }
+  .bbd-ui-picker:open::picker(select) {
+    scale: 1;
+  }
+  @starting-style {
+    .bbd-ui-picker:open::picker(select) {
+      scale: 0.96;
+    }
+  }
+  .bbd-ui-mark {
+    transition: translate var(--bbd-ui-slide) var(--bbd-ui-settle), width var(--bbd-ui-slide) var(--bbd-ui-settle);
+  }
+  .bbd-ui-pop {
+    animation: bbd-ui-open var(--bbd-ui-normal) var(--bbd-ui-ease);
+  }
+  .bbd-ui-tip:popover-open {
+    animation: bbd-ui-open var(--bbd-ui-fast) var(--bbd-ui-ease);
+  }
+  .bbd-ui-veil {
+    animation: bbd-ui-show var(--bbd-ui-normal) var(--bbd-ui-ease);
+  }
+  .bbd-ui-bar,
+  .bbd-ui-note {
+    animation: bbd-ui-rise var(--bbd-ui-normal) var(--bbd-ui-ease);
+  }
+  /* One after another: --i, its place, 40 ms apart and at most seven steps. */
+  .bbd-ui-rise {
+    animation: bbd-ui-rise 380ms var(--bbd-ui-ease) calc(min(var(--i, 0), 7) * 40ms) backwards;
+  }
+  .bbd-ui-none > svg {
+    animation: bbd-ui-pop-in 420ms var(--bbd-ui-spring);
+  }
+  .bbd-ui-wait::after {
+    animation: bbd-ui-shine 1600ms linear 3;
+  }
+}

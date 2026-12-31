@@ -1,10 +1,8 @@
 # Changing a dashboard: prompts, versions and Edit mode
 
-A dashboard is changed by asking for the change, the same way it was made: "add a chart by region", "make it dark green", "mark the third task Done". The agent sends only the statements that change, the plugin checks the whole result and saves it as a new version, and any open panel redraws. The newest 100 versions stay available to view and to restore. Edit mode lets you point at the part you mean instead of describing it. You click a chart or card, then either change it yourself (its title, place and width, or taking it out), which needs no agent, or type what should change, and the plugin sends the agent a message that names the part and quotes the piece of the program it comes from. This page covers all of it.
+A dashboard is changed by asking for the change, the same way it was made: "add a chart by region", "make it dark green", "mark the third task Done". The agent sends only the statements that change, the plugin checks the whole result and saves it as a new version, and any open panel redraws. The newest 100 versions stay available to view and to restore. Edit mode lets you point at the part you mean instead of describing it. You click a chart or card, then either change it yourself (its size, the look of its text, its title and place, or taking it out), which needs no agent, or type what should change, and the plugin sends the agent a message that names the part and quotes the piece of the program it comes from. This page covers all of it.
 
-<!-- SCREENSHOT edit-mode-dark.png (the picture is ready at screenshots/edit-mode-dark.png): Edit mode on, dark mode: the revenue chart outlined and selected, and the popover with breadcrumbs (Section › Card › TimeSeries), a typed request, and Cancel and Send. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![Edit mode in dark mode: the revenue chart selected and the change popover with breadcrumbs and a typed request](screenshots/edit-mode-dark.png) and, if you want it, this caption on its own line: *Edit mode: the selected chart, where it sits, and the request to send.* -->
-
-<!-- SCREENSHOT edit-mode-light.png (the picture is ready at screenshots/edit-mode-light.png): the same scene as edit-mode-dark.png in bb's light mode. Rules for a replacement: about 1,580 px wide (at least 1,200), PNG under 2 MiB, stock bb theme, invented data only, no thread list or project name. To show it, add this line here: ![Edit mode in light mode, the same chart selected](screenshots/edit-mode-light.png) and, if you want it, this caption on its own line: *The same in light mode.* -->
+<img width="3200" height="2000" alt="Edit mode: a picked card with its title, order, width and text controls, and a box to ask an agent" src="../screenshots/edit-by-hand.webp" />
 
 ## Changing by prompt
 
@@ -22,6 +20,8 @@ The agent finds a dashboard by its id. The id is in the card block in the reply,
 A save that only stores data for agent sources (`id` and `data`) adds no version.
 
 ## Versions
+
+<img width="3200" height="2000" alt="Version 3 of a dashboard with the parts it added and changed since version 2, and a button to restore it" src="screenshots/versions.webp" />
 
 - Every successful save that changes the program, title, theme or sources adds a version, numbered from 1. The newest 100 are kept: a save past that deletes the oldest, for good. Numbers go on from the highest and are never reused.
 - The header's version list shows "Latest: version N" and every earlier kept version with the time it was saved.
@@ -70,15 +70,17 @@ What is selectable: sections, cards, the filter bar and each filter, KPI strips 
 These changes need no agent and no thread, and they show at once:
 
 - **Title, Label, Text, Subtitle, Description**: the words written in the program for that part. Enter or leaving the field applies them.
-- **Earlier** and **Later** move the part among its neighbours: a section on the page, a number in its strip, a card in its row. A card at the end of its row goes into a row of its own, from there into the next row (up to 4 cards), and from the last row into the next section. The cards of a row it joins or leaves share the row evenly.
-- **Width** sets a card's share of its row. The other cards of the row take the rest, so the row stays full.
-- **Remove** takes the part out, with the row it was alone in and any data only it read. The last section cannot be removed.
+- **Earlier** and **Later** (the two arrows) move the part among its neighbours: a section on the page, a number in its strip, a card in its row. A card at the end of its row goes into a row of its own, from there into the next row (up to 4 cards), and from the last row into the next section. The cards of a row it joins or leaves share the row evenly.
+- **Size**: drag an edge or the corner of the outline. In a row, the card beside that edge gives or takes the room, and the last card may leave some free; a height is the height of the cards beside it too. A chart, table, box or KPI strip can be sized on its own, inside the place it stands in. What no longer fits scrolls inside the part; a chart redraws to fit. The size shows while you drag, and Escape puts it back. With the keyboard, Tab to an edge and use the arrow keys: 1% or 8 pixels a step. On a panel too narrow for cards side by side, only the height can be dragged; widths come back when there is room.
+- **Width** sets a card's share of its row to one of the usual ones. The other cards of the row take the rest, so the row stays full. It takes the place of a dragged width, and **Reset size** takes back both.
+- **Text**: pick one of the texts in the part (the one you clicked is picked already) and set its font, its size in pixels, bold, its alignment and its colour. "Only here" changes it in this part; "Everywhere like it" changes every text of that kind in the dashboard. A text made from data changes with the others of its part. "Reset text" (the turning arrow) takes the style off. Every button without a word says what it does when you point at it or Tab to it.
+- **Remove** (the bin) takes the part out, with the row it was alone in and any data only it read. The last section cannot be removed.
 
 A bar at the bottom counts the changes that are not saved yet and offers Undo (also Cmd or Ctrl with Z in Edit mode), Discard and Save. Save makes one version of all of them, through the same save check as any save. The version list marks it "by hand". Until then only you see them: they stay when you leave Edit mode, view an old version or close the tab, and are lost when bb is closed or reloaded. If another version was saved meanwhile, the bar says so: saving yours puts it on top, and the other one stays in the version list.
 
-Everything else in the program stays as it was written, character for character. A part the program makes from data, chooses by a condition or uses in several places cannot be changed by hand: the popover says so, and you can ask the agent.
+Sizes and text styles are kept with the version, beside the theme. A part that has none of its own in the program gets a name there, so its size stays with it when it moves; everything else stays as it was written, character for character. A part the program makes from data, chooses by a condition or uses in several places cannot be changed by hand: the popover says so, and you can ask the agent.
 
-Sending a request to the agent saves your changes by hand first, so the agent works on what you see. An agent cannot undo them by accident: a save that would change what you changed is refused until that thread has read the dashboard as it is now.
+Sending a request to the agent saves your changes by hand first, so the agent works on what you see. Your sizes and text styles stay when the agent changes the dashboard or gives it another theme, unless you ask it to change them. An agent cannot undo the rest by accident: a save that would change what you changed is refused until that thread has read the dashboard as it is now.
 
 ### What is sent
 

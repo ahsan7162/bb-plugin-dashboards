@@ -495,8 +495,8 @@ describe("Dashboards page", () => {
     const rows = within(await slot.findByRole("list", { name: "Your dashboards" })).getAllByRole("listitem");
     expect(rows.map((row) => row.querySelector(".bbd-tile-open")!.textContent)).toEqual(["Support queue", "Corner shop sales"]);
     expect(rows[1]!.textContent).toBe("Corner shop salesjust now·Shop numbers");
-    expect(within(rows[1]!).getByText("just now").title).toMatch(/^Changed .+, 2 versions kept$/);
-    expect(within(rows[0]!).getByText("just now").title).toContain("1 version kept");
+    expect(within(rows[1]!).getByText("just now").dataset.tip).toMatch(/^Changed .+, 2 versions kept$/);
+    expect(within(rows[0]!).getByText("just now").dataset.tip).toContain("1 version kept");
     expect(slot.inspection.sdkCalls).toEqual([{ method: "threads.list", args: [{ threadIds: ["thread-1"], includeHidden: true }] }]);
 
     fireEvent.click(within(rows[1]!).getByRole("button", { name: "Shop numbers" }));
@@ -543,14 +543,13 @@ describe("Dashboards page", () => {
     localStorage.setItem(`test-plugin:remembered:${id}`, JSON.stringify({ $range: "30d" }));
     const slot = renderSlot(page, { subPath: "" }, { rpc, sdk: threads() });
     fireEvent.click(await slot.findByRole("button", { name: "Delete Corner shop sales" }));
-    expect((await slot.findByRole("status")).textContent).toContain('Deleted "Corner shop sales". It can be restored for 30 days.');
+    expect(await slot.findByText('Deleted "Corner shop sales". It can be restored for 30 days.')).toBeTruthy();
     expect(slot.queryByRole("button", { name: "Corner shop sales" })).toBeNull();
     const card = renderSlot(app.codeFenceRenderers[0]!, fence(id!), { rpc });
     expect(await card.findByText(/This dashboard was deleted/)).toBeTruthy();
 
     fireEvent.click(slot.getByRole("button", { name: "Undo" }));
     expect(await slot.findByRole("button", { name: "Corner shop sales" })).toBeTruthy();
-    expect(slot.queryByRole("status")).toBeNull();
     expect(localStorage.getItem(`test-plugin:remembered:${id}`)).not.toBeNull(); // as it was left
 
     fireEvent.click(slot.getByRole("button", { name: "Delete Corner shop sales" }));

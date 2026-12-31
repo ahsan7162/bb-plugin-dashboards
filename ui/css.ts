@@ -3,7 +3,8 @@
 // "}" cannot end anything), only style rules, @media, @container, @supports and @keyframes survive, keyframes
 // are renamed per dashboard, and every rule goes inside @scope of the dashboard's content element, which the
 // panel contains (contain: paint) so nothing paints over bb. Under reduced motion it animates nothing.
-import { useEffect } from "react";
+import { useCallback, useEffect, useInsertionEffect, useRef } from "react";
+import { partsCss, type PartStyles } from "../parts";
 
 const scopeOf = (id: string) => `@scope ([data-bbd-css="${id}"])`;
 const has = (name: string) => typeof (globalThis as Record<string, unknown>)[name] === "function";
@@ -68,4 +69,22 @@ export function useDashboardCss(id: string, css: string | undefined) {
     document.head.append(style);
     return () => style.remove();
   }, [id, css]);
+}
+
+/**
+ * The style sheet of theme.parts, for the content that carries data-bbd-parts={scope}. Gives what shows other styles at
+ * once, without drawing the dashboard again: a part follows the pointer while it is dragged (ui/restyle.tsx).
+ */
+export function usePartsCss(scope: string, parts: PartStyles | undefined): (parts: PartStyles | undefined) => void {
+  const style = useRef<HTMLStyleElement>(null);
+  const show = useCallback((next: PartStyles | undefined) => void (style.current!.textContent = next && Object.keys(next).length > 0 ? partsCss(next, scope) : ""), [scope]);
+  // Insertion effects: the sheet is there before Edit mode measures the parts.
+  useInsertionEffect(() => {
+    const el = document.createElement("style");
+    el.dataset.bbdPartsFor = scope;
+    style.current = document.head.appendChild(el);
+    return () => el.remove();
+  }, [scope]);
+  useInsertionEffect(() => show(parts), [show, parts]);
+  return show;
 }
