@@ -4,7 +4,7 @@
 // the caller gate on every RPC, script secrets, and secrets never leaving. Every script is invented and harmless: it prints JSON, sleeps or starts a sleeping
 // child, and writes only inside its own temporary folder, which is removed afterwards.
 import childProcess, { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
@@ -27,11 +27,18 @@ const folder = () => {
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+    // In a container, PID 1 may not have reaped an exited grandchild yet.
+    return process.platform !== "linux" || !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, "utf8"));
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code;
+    return code !== "ESRCH" && code !== "ENOENT";
   }
 };
+test.runIf(process.platform === "linux")("an unreaped zombie is dead even when its pid still exists", () => {
+  vi.spyOn(fs, "readFileSync").mockReturnValueOnce("Name:\tsh\nState:\tZ (zombie)\n");
+  expect(alive(process.pid)).toBe(false);
+});
+
 const until = async (check: () => boolean, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) if (check()) return true;
   return check();
