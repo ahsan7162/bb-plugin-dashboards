@@ -45,7 +45,7 @@ This was tested in a real browser: a test dashboard whose frame tries to leave m
 - Secret fields on the page are write-only: they empty after saving and show only "set" or "not set".
 - At run time the server reads the secret and passes it to that one call: as a request header to a web connection, or as an environment variable to a local server or a script.
 - A web connection's address must use `https`; plain `http` is accepted only for this machine (`localhost`, `127.0.0.0/8`, `[::1]`). This is checked when a connection is added, when one is imported and again before each use, before its secrets are read, so a token never travels unencrypted to another machine.
-- Each secret is at most 2,048 bytes. When the machine has no working secure store, connections that need a secret cannot be added. There is no fallback to a file.
+- Each secret is at most 2,048 bytes. When the machine has no working secure store, connections that need a secret cannot be added, unless the owner of a Linux server has set up the [encrypted store](#headless-linux). The plugin never switches to it by itself.
 - Removing a connection deletes its secrets. Deleting a dashboard deletes its script secrets and approvals at once, and from then on nothing of it runs or can be read. The rest of it stays in the plugin's database for 30 days so that it can be restored, or until you choose "Remove for good". A script secret is deleted by the save that stops naming it.
 
 ### Headless Linux
@@ -55,6 +55,8 @@ Only the bb server owner can opt in. On Linux, set `BB_DASHBOARDS_KEY_FILE` in t
 New connection and script secrets then go into SQLite. Each secret has one AES-256-GCM row with a fresh 12-byte nonce per write. The service and account name are authenticated. The row and its “set” marker change in one transaction. The plugin never stores plaintext secret values in SQLite.
 
 Existing secrets stay where they were saved, even when you update them. To move one, clear it and enter it again with the destination store enabled. Clearing a keyring entry requires access to the original keyring. If it is unavailable, restore access or add the connection under a new name and update its dashboards. Unsetting the variable makes the OS store the default again. It leaves encrypted rows in place until you remove them.
+
+Remove every encrypted secret before going back to version 0.5.1 or older. Those versions can neither read nor remove encrypted secrets.
 
 If the key is missing or wrong, restore the original file and reopen Connections. You can still remove individual encrypted secrets without the key. A single damaged row can block all encrypted writes. If you know which value is damaged, remove it individually and enter it again. If the key is lost, choose **Reset encrypted secrets…** and confirm to clear **all** encrypted connection and script secrets. Keyring entries stay intact. Supply a valid key before entering new encrypted values.
 
