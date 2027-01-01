@@ -157,9 +157,13 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
   });
 
   /** A shown dashboard with a file source and no refresh interval, and the host's signal for the watch it started first. */
-  async function watchedPanel() {
+  async function watchedPanel(starting = () => false) {
     const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc: () => ({ ok: true }) });
-    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, (input: unknown) => host.rpc(m, input)])) as never;
+    const call = (m: string) => async (input: unknown) => {
+      if (starting()) throw new Error('plugin "dashboards" is not running (status: starting)');
+      return host.rpc(m, input);
+    };
+    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, call(m)])) as never;
     const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
     const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
     await slot.findByText("Corner Bakery");
@@ -192,6 +196,21 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     expect(watched()).toHaveLength(2);
     await settle();
     expect(runs(slot)).toHaveLength(2);
+  });
+
+  test("after a server restart it waits for the plugin to start before it watches and reads the files again", async () => {
+    let starting = false;
+    const { files, slot, watched } = await watchedPanel(() => starting);
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    files[ORDERS] = orders("Blue Kettle Cafe");
+    starting = true; // bb's connection is back before its plugins are
+    await slot.behavior.setRealtimeConnectionState("connected");
+    expect(await slot.findByText(/^Could not refresh: /)).toBeTruthy();
+    expect(watched()).toHaveLength(1);
+    starting = false;
+    expect(await slot.findByText("Blue Kettle Cafe", {}, { timeout: 3_000 })).toBeTruthy();
+    expect(slot.queryByText(/^Could not refresh: /)).toBeNull();
+    expect(watched()).toHaveLength(2);
   });
 
   test("mounted hidden, it fetches nothing until shown, then once", async () => {

@@ -54,6 +54,9 @@ const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
+/** After a reconnect, how often and how many times a view tries to reload: after a restart bb is back before its plugins are. */
+const RECONNECT_RETRY_MS = 1_000;
+const RECONNECT_TRIES = 30;
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); // randomUUID needs a secure context
 
 type Values = Record<string, unknown>;
@@ -178,22 +181,25 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const content = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
 
+  /** False when the server did not answer. */
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
       const result = await rpc.current.call("read", pinnedVersion === undefined ? { id } : { id, version: pinnedVersion });
-      if (request !== latest.current) return;
+      if (request !== latest.current) return true;
       if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
         // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
         setPinned(null);
         setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
-        return;
+        return true;
       }
       setDashboard(result.dashboard);
       setVersions(result.versions);
       setError(null);
+      return true;
     } catch (cause) {
       if (request === latest.current) setError(cause instanceof Error ? cause.message : String(cause));
+      return false;
     }
   }, [id, pinnedVersion]);
 
@@ -287,11 +293,28 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const connection = useRealtimeConnectionState();
   const lastConnection = useRef(connection);
   useEffect(() => {
-    if (connection === "connected" && lastConnection.current !== "connected") {
-      void load();
-      setRestarts((n) => n + 1);
+    if (connection !== "connected") {
+      lastConnection.current = connection;
+      return;
     }
-    lastConnection.current = connection;
+    if (lastConnection.current === "connected") return;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let current = true;
+    const reload = async (tries: number) => {
+      const answered = await load();
+      if (!current) return;
+      if (!answered && tries > 1) {
+        retry = setTimeout(() => void reload(tries - 1), RECONNECT_RETRY_MS);
+        return;
+      }
+      lastConnection.current = "connected";
+      setRestarts((n) => n + 1);
+    };
+    void reload(RECONNECT_TRIES);
+    return () => {
+      current = false;
+      clearTimeout(retry);
+    };
   }, [connection, load]);
   useRealtime(DASHBOARD_SAVED, (payload) => {
     if (dashboardIdFrom(payload) !== id) return;
