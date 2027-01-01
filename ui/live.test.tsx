@@ -31,8 +31,8 @@ orders = Query("orders", {}, {rows: []}${interval})
 first = @First(orders.rows)
 main = Section("Orders", [Row([Card("Latest order", [KeyValues([KeyValue("Customer", first.customer)])])]), Freshness("orders"), RefreshButton()${extra}])`;
 
-async function setup(files: FakeFiles = { [ORDERS]: orders("Corner Bakery") }) {
-  const host = await startHost(async () => (await import("../server")).default, files);
+async function setup(files: FakeFiles = { [ORDERS]: orders("Corner Bakery") }, where?: Parameters<typeof startHost>[2]) {
+  const host = await startHost(async () => (await import("../server")).default, files, where);
   const rpc = {
     read: (input: unknown) => host.harness.behavior.callRpc("read", input),
     list: (input: unknown) => host.harness.behavior.callRpc("list", input),
@@ -243,6 +243,29 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     held[1]!({ ok: false, error: "host-1 is not connected" });
     await later();
     expect(held).toHaveLength(2); // nothing is watched for a closed view
+  });
+
+  test("a renewal that never answers is given up, then tried again with the files read afresh", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const host = await setup(undefined, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const asked: unknown[] = [];
+    const files_watch = (input: unknown) => (asked.push(input), asked.length === 2 ? new Promise(() => {}) : host.harness.behavior.callRpc("files_watch", input));
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(host.rpc as object), files_watch, files_unwatch: async () => ({ ok: true }) } as never });
+    await pass(1_000);
+    expect(slot.getByText("Corner Bakery")).toBeTruthy();
+    await pass(4 * 60_000);
+    expect(asked).toHaveLength(2);
+    host.files[ORDERS] = orders("Blue Kettle Cafe");
+    await pass(33_000);
+    expect(asked.length).toBeGreaterThan(2);
+    expect(asked[2]).toEqual({ ...(asked[0] as object), again: true });
+    expect(slot.getByText("Blue Kettle Cafe")).toBeTruthy();
+    slot.lifecycle.unmount();
+    const before = asked.length;
+    await pass(10 * 60_000);
+    expect(asked).toHaveLength(before);
   });
 
   test("a reload overtaken by one that fails does not count as the server's answer", async () => {

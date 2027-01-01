@@ -348,6 +348,7 @@ export function createPlugin(options: PluginOptions = {}) {
       }
       return found;
     }
+    const cancelWatch = (id: string, view: string) => cancel(id, (target) => "view" in target && target.view === view);
     async function whileActive<T>(target: Target, work: (cancelled: () => boolean) => Promise<T>) {
       const request = { ...target, cancelled: false };
       pending.add(request);
@@ -477,13 +478,16 @@ export function createPlugin(options: PluginOptions = {}) {
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
-      files_watch: ({ id, version, view, again }) => whileActive({ id, view }, async (cancelled) => {
-        const result = await watches.watch(id, version, view, cancelled);
-        if (again && !cancelled()) sourceRun.invalidate(id); // now, so the view's next read sees what changed before the watch
-        return result;
-      }),
+      async files_watch({ id, version, view, again }) {
+        cancelWatch(id, view); // one that stalled must not finish late and restart this one
+        return whileActive({ id, view }, async (cancelled) => {
+          const result = await watches.watch(id, version, view, cancelled);
+          if (again && !cancelled()) sourceRun.invalidate(id); // now, so the view's next read sees what changed before the watch
+          return result;
+        });
+      },
       async files_unwatch({ id, view }) {
-        cancel(id, (target) => "view" in target && target.view === view);
+        cancelWatch(id, view);
         await watches.unwatch(id, view);
         return succeeded;
       },

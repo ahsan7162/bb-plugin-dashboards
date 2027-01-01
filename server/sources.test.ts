@@ -390,6 +390,23 @@ describe("file watching", () => {
     expect(host.harness.realtimeSignals).toHaveLength(signals); // a late signal for a stopped watch does nothing
   });
 
+  test("a newer request for a view replaces one still under way, which then leaves the new watch alone", async () => {
+    const gate = deferred<{ ok: true }>();
+    const calls: string[] = [];
+    const host = await startHost(load, {}, { callHostRpc: ({ method }) => (calls.push(method), calls.length === 1 ? gate.promise : { ok: true }) });
+    const sources = [{ name: "orders", kind: "file", path: "orders.json" }, { name: "notes", kind: "file", path: "notes.csv", root: "storage" }];
+    const { id } = await host.save({ title: "Shop", program: reading("orders", "notes"), sources });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "panel" });
+    const stalled = watch();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(await watch()).toEqual({ ok: true, watching: 2 });
+    gate.resolve({ ok: true });
+    expect((await stalled).ok).toBe(false);
+    expect(calls).toEqual(["watch", "watch", "watch"]); // the stalled one starts and stops nothing more
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:panel:environment` });
+    expect(host.harness.realtimeSignals.at(-1)).toMatchObject({ channel: "dashboard-data" });
+  });
+
   test("one view leaving keeps the cached answer other views share; a view that missed changes drops it", async () => {
     const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON }, { callHostRpc: () => ({ ok: true }) });
     const { id } = await host.save({ title: "Corner shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "data/orders.json" }] });

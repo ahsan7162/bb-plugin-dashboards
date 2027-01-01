@@ -56,6 +56,8 @@ const PARTS = new Set(Object.keys(library.components));
 const WATCH_RENEW_MS = 4 * 60_000;
 /** How soon a file watch that failed is tried again; each further try waits twice as long, up to the next renewal. */
 const WATCH_RETRY_MS = 2_000;
+/** When an attempt without an answer counts as failed: past the host's own limits, and early enough to try again within the lease. */
+const WATCH_TIMEOUT_MS = 30_000;
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); // randomUUID needs a secure context
 
 type Values = Record<string, unknown>;
@@ -306,12 +308,15 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     let unseen = restarted; // files may have changed with no watch on them, so they are read again
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let limit: ReturnType<typeof setTimeout> | undefined;
     let busy = false; // one attempt at a time, so there is never more than one retry waiting
     const watch = async () => {
       if (busy) return;
       busy = true;
       clearTimeout(retry);
-      const result = await rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey, ...(unseen && { again: true as const }) }).catch(() => null);
+      const answer = rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey, ...(unseen && { again: true as const }) }).catch(() => null);
+      const result = await Promise.race([answer, new Promise<null>((resolve) => (limit = setTimeout(() => resolve(null), WATCH_TIMEOUT_MS)))]);
+      clearTimeout(limit);
       busy = false;
       if (!current) return;
       const ok = result?.ok === true;
@@ -326,6 +331,7 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     return () => {
       current = false;
       clearTimeout(retry);
+      clearTimeout(limit);
       clearInterval(renew);
       void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
     };
