@@ -2,11 +2,12 @@
 // The Connections section of the plugin's page, and an mcp source in the panel, in bb's frontend harness.
 // Their RPC is answered by the real plugin server in bb's fake host, with the invented stdio fixture
 // server, a secure store in memory and a fixture Claude Code config file.
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fireEvent, waitFor, within } from "@testing-library/react";
-import { afterAll, afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { createPlugin } from "../server";
 import { FIXTURE, TEST_PATH, memorySecrets, startHost } from "../test/host";
@@ -32,6 +33,34 @@ async function setup(claudeConfig?: string) {
   return { ...host, secrets, rpc };
 }
 const connectionsPage = (rpc: never) => renderSlot(page, { subPath: "connections" }, { rpc, sdk: { threads: { list: async () => [] as never } } });
+
+test("a locked store offers recovery and requires confirmation before reset", async () => {
+  const file = join(dir, "key");
+  writeFileSync(file, randomBytes(32));
+  const dataDir = mkdtempSync(join(dir, "bb-"));
+  vi.stubEnv("BB_DASHBOARDS_KEY_FILE", file);
+  try {
+    const host = await startHost(async () => createPlugin({ secrets: memorySecrets(), platform: "linux" }), {}, { dataDir });
+    hosts.push(host);
+    const config = { kind: "api", url: "https://example.com", secretHeaders: [] };
+    expect((await host.rpc("connection_add", { name: "shop", config, secrets: { token: TOKEN } })).ok).toBe(true);
+    writeFileSync(file, randomBytes(32));
+    const rpc = Object.fromEntries([...METHODS, "encrypted_secrets_reset"].map((m) => [m, (input: unknown) => host.rpc(m, input)])) as never;
+    const slot = connectionsPage(rpc);
+    await slot.findByText(/Can’t unlock saved secrets/);
+    expect(document.body.textContent).not.toContain("never in the plugin's database");
+    const start = () => fireEvent.click(slot.getByRole("button", { name: "Reset encrypted secrets…" }));
+    start();
+    fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
+    expect(slot.inspection.rpcCalls.some((c) => c.method === "encrypted_secrets_reset")).toBe(false);
+    start();
+    fireEvent.click(slot.getByRole("button", { name: "Reset encrypted secrets" }));
+    await waitFor(() => expect(slot.queryByText(/Can’t unlock saved secrets/)).toBeNull());
+    expect((await host.rpc("connections_list")).connections[0].secrets[0].set).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 test("add a web API: no tools to list or confirm, its token is stored write-only, and it is ready", async () => {
   const { rpc, secrets } = await setup();

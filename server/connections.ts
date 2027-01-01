@@ -1,6 +1,6 @@
 // The plugin's own MCP connections (PLAN sections 7 to 9), and its web API connections: an address the
 // user added, under which an api source makes GET requests with the connection's token and headers (get). Records live in its database and never hold
-// a secret, only which secrets are set; secrets live in the OS secure store (server/secrets.ts) under
+// a secret, only which secrets are set; secrets live in the selected store (server/stored-secrets.ts) under
 // "<connection id>.<slot>". Clients open on first use, are reused, close after an idle period or on
 // dispose, and are dropped after any failure. A tool is sent only when the user confirmed it and the
 // server still marks it read-only at that moment; anything else is refused before it reaches the server.
@@ -132,9 +132,8 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
   const byId = db.prepare(`SELECT * FROM connections WHERE id = ?`);
   const byNameRow = db.prepare(`SELECT * FROM connections WHERE name = ?`);
   const insert = db.prepare(`INSERT INTO connections (id, name, config, secrets, tools, created_at, updated_at) VALUES (?, ?, ?, '[]', NULL, ?, ?)`);
-  const updateSecrets = db.prepare(`UPDATE connections SET secrets = ?, updated_at = ? WHERE id = ?`);
   const updateTools = db.prepare(`UPDATE connections SET tools = ?, updated_at = ? WHERE id = ?`);
-  const updateConfig = db.prepare(`UPDATE connections SET config = ?, secrets = ?, tools = ?, updated_at = ? WHERE id = ?`);
+  const updateConfig = db.prepare(`UPDATE connections SET config = ?, tools = ?, updated_at = ? WHERE id = ?`);
   const deleteRow = db.prepare(`DELETE FROM connections WHERE id = ?`);
 
   const toConnection = (r: Row): Connection => ({
@@ -178,7 +177,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       const value = await secrets.get(`${c.id}.${slot}`).catch((cause: unknown) => {
         throw new Refused(message(cause));
       });
-      if (value === null) throw new Refused(`${label} of "${c.name}" is no longer in ${secrets.label}. Set it again on the Connections page.`);
+      if (value === null) throw new Refused(`${label} of "${c.name}" is no longer in its secret store. Set it again on the Connections page.`);
       values[slot] = value;
     }
     return values;
@@ -250,10 +249,6 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     } catch (cause) {
       return fail(message(cause)); // fixed sentences from secrets.ts
     }
-    const set = new Set(c.secretsSet);
-    if (value === null) set.delete(slot);
-    else set.add(slot);
-    updateSecrets.run(JSON.stringify([...set]), Date.now(), id);
     await close(id); // the next use starts with the new value
     return { ok: true };
   }
@@ -262,13 +257,10 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
     const c = get(id);
     if (c === null) return fail("There is no such connection.");
     await close(id);
-    const slots = slotsOf(c.config);
-    if (c.secretsSet.length > 0 || (slots.length > 0 && (await secrets.unavailable()) === null)) {
-      try {
-        for (const { slot } of slots) await secrets.delete(`${id}.${slot}`);
-      } catch (cause) {
-        return fail(`${message(cause)} The connection is kept so that its secrets can be removed later.`);
-      }
+    try {
+      for (const { slot } of slotsOf(c.config)) await secrets.delete(`${id}.${slot}`);
+    } catch (cause) {
+      return fail(`${message(cause)} The connection is kept so that its secrets can be removed later.`);
     }
     deleteRow.run(id);
     return { ok: true };
@@ -330,12 +322,13 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       try {
         for (const slot of dropped) await secrets.delete(`${id}.${slot}`);
       } catch (cause) {
-        return fail(`${message(cause)} Nothing was changed.`);
+        await close(id);
+        return fail(`${message(cause)} The settings were kept. Some secrets may already have been removed.`);
       }
       const target = (x: Config) => JSON.stringify(x.kind === "stdio" ? [x.command, x.args, x.env] : [x.url]);
       const reconfirm = target(config) !== target(c.config);
       const tools = reconfirm ? null : c.tools === null ? null : JSON.stringify(c.tools);
-      updateConfig.run(JSON.stringify(config), JSON.stringify(c.secretsSet.filter((slot) => kept.includes(slot))), tools, Date.now(), id);
+      updateConfig.run(JSON.stringify(config), tools, Date.now(), id);
       await close(id); // the next use starts with the new settings
       return { ok: true, reconfirm };
     },
@@ -432,6 +425,7 @@ export function createConnections(options: { db: Db; secrets: SecretStore; toolP
       }
     },
 
+    close,
     /** Closes every open client; for plugin dispose. */
     closeAll: () => Promise.all([...open.keys()].map(close)).then(() => {}),
   };

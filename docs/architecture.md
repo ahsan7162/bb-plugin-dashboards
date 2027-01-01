@@ -39,13 +39,14 @@ flowchart LR
 | `server/mcp.ts` | The MCP client side: starting a local server with an exact environment, reaching a web server, listing tools, reading results. |
 | `server/discover.ts` | "Find existing servers" and importing one. |
 | `server/secrets.ts` | The secure store through each system's own tool. |
+| `server/stored-secrets.ts` | Routes each secret to its original store and commits encrypted values and markers together. |
 | `server/scripts.ts` | Script approvals, script secrets and the script runner. |
 | `server/generated.ts` | Generated: the parser schema, the guide, topics, signatures and theme token names. |
 | `shared.ts` | Constants used by both halves: realtime channel names, the card's block language, the script refresh floor, the id check and the font choices. It imports nothing. |
 
 The server imports only `server/generated.ts`, `ast.ts`, `format.ts` and OpenUI's `@openuidev/lang-core` from the component side, so it never loads React.
 
-RPC functions (35): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `look_add`, `delete`, `undelete`, `delete_forever`, `restore`, `save_by_hand`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
+RPC functions (36): `read`, `card`, `home`, `source_last`, `watching`, `background_set`, `alert_add`, `alert_remove`, `alerts_firing`, `list`, `rename`, `favourite`, `duplicate`, `look_add`, `delete`, `undelete`, `delete_forever`, `restore`, `save_by_hand`, `source_run`, `files_watch`, `files_unwatch`, `scripts`, `script_approve`, `script_withdraw`, `script_secret`, `connections_list`, `encrypted_secrets_reset`, `connection_add`, `connection_edit`, `connection_secret`, `connection_check`, `connection_confirm`, `connection_remove`, `discover`, `discover_import`. Each checks its input with a strict schema. Who may call which is in [security-and-privacy.md](security-and-privacy.md#who-can-call-the-plugins-functions).
 
 ## Browser
 
@@ -80,10 +81,10 @@ RPC functions (35): `read`, `card`, `home`, `source_last`, `watching`, `backgrou
 
 ## Storage
 
-- The plugin's database is bb's per-plugin SQLite database. Its tables hold dashboards, versions, agent data, sources' last answers, limits, connections, script approvals and script secret names; never a secret value. Migrations are append-only.
+- The plugin's database is bb's per-plugin SQLite database. Its tables hold dashboards, versions, agent data, sources' last answers, limits, connections, script approvals and script secret names. Only the [Linux encrypted store](security-and-privacy.md#headless-linux) adds encrypted values. Migrations are append-only.
 - Sizes and text styles set by hand are `theme.parts`, stored in a column of their own beside the theme: 0.4.0 refuses a theme with a key it does not know, and so still reads the rest.
 - The browser's local storage holds remembered `$variable` values and Colours choices, per dashboard.
-- The operating system's secure store holds secret values, under the service `bb-dashboards`.
+- By default the operating system's secure store holds secret values, under the service `bb-dashboards`.
 
 Details in [security-and-privacy.md](security-and-privacy.md#what-is-stored-where).
 

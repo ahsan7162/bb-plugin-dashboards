@@ -11,8 +11,8 @@ This page takes you from installing bb Dashboards to a dashboard you keep: you a
 Optional, only for the features that use them:
 
 - Git and pull request sources use bb's built-in Git and GitHub pull request status plugins.
-- Connections with a token need the operating system's secure store (tested on macOS only).
-- Script sources need macOS (Linux is supported by the code but untested; Windows is not supported), the thread's environment on the machine bb's server runs on, and the runner (`sh`, `bash`, `python3` or `node`) on bb's tool path.
+- Connections with a token need the operating system's secure store (tested on macOS only) or the optional [Linux encrypted store](security-and-privacy.md#headless-linux).
+- Script sources need macOS or Linux (scripts on Linux are covered by automated tests only), the thread's environment on the machine bb's server runs on, and the runner (`sh`, `bash`, `python3` or `node`) on bb's tool path.
 
 ## Install
 

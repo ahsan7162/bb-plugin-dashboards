@@ -16,13 +16,13 @@
 - Every save is checked: a program cannot contain `Mutation`, links open only http and https, and free HTML runs in a sandboxed frame with no network.
 - Only MCP tools that the server marks read-only and that you confirm can be called.
 - A script runs on your computer only after you read and approve its exact text. An approved script is not sandboxed, and an agent you allow to run shell commands could approve one through bb's command line.
-- Tokens stay in the operating system's secure store, never in the plugin's database, the page or the agent's view.
+- Tokens stay in the OS secure store by default, never in the database. Linux owners can opt into encrypted SQLite storage with an external key.
 
 ## Requirements and costs
 
 - bb 0.49 or later. No account and no outside service of the plugin's own: the plugin itself contacts only the web MCP servers and web APIs you add. Pull request data comes through bb's built-in GitHub pull request plugin, and an approved script reaches whatever its text reaches.
 - Viewing, filtering and refreshing cost no model call. Each change, Edit request, AskAgent click or agent-source refresh is one agent turn.
-- Tested on macOS only. Scripts are not supported on Windows. Connections with a token need the system's secure store; the Windows and Linux stores are untested, and Linux needs `secret-tool` with a keyring.
+- Scripts need macOS or Linux. Only the macOS keyring has been tested on a real system. Windows and Linux keyrings are untested. See [headless Linux](docs/security-and-privacy.md#headless-linux).
 - No telemetry of its own. OpenUI's runtime usage report stays off unless `OPENUI_RUNTIME_TELEMETRY_ENABLED` is set.
 
 Built on OpenUI Lang and OpenUI's dashboard component library: [openui.com](https://www.openui.com).

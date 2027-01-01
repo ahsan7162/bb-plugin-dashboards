@@ -51,7 +51,7 @@ It is also in the [bb marketplace](https://getbb.app/marketplace/dashboards). [M
 
 ## Good to know
 
-- It was tested on macOS with the Claude Code provider only. Scripts don't run on Windows. [All limits](docs/limits.md)
+- Desktop testing used macOS with the Claude Code provider. The optional encrypted store was tested on a Linux bb server. Scripts don't run on Windows. [All limits](docs/limits.md)
 - An approved script is not sandboxed. Read it before you approve it. [Scripts](docs/scripts.md)
 - Viewing and refreshing cost no model call. A change you ask for is one agent turn.
 - The plugin has no telemetry of its own. [OpenUI's is off](docs/security-and-privacy.md#openuis-telemetry)
