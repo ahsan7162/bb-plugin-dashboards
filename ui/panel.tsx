@@ -198,13 +198,8 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   }, [id, pinnedVersion]);
 
   useEffect(() => void load(), [load]);
-  const connection = useRealtimeConnectionState();
-  const lastConnection = useRef(connection);
-  useEffect(() => {
-    if (connection === "connected" && lastConnection.current !== "connected") void load();
-    lastConnection.current = connection;
-  }, [connection, load]);
   const viewRoot = useRef<HTMLDivElement>(null);
+  const [viewKey] = useState(randomKey);
   const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
 
   // On the latest version, what was changed by hand and is not in it yet.
@@ -232,23 +227,6 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     }
   }, [id, hasScripts, shownVersion]);
   useEffect(() => void loadScripts(), [loadScripts, dashboard]);
-  // While shown, the server watches the shown version's files for this view and pings it on a change
-  // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
-  const hasFiles = (dashboard?.sources ?? []).some((s) => s.kind === "file");
-  const [viewKey] = useState(randomKey);
-  // A quick undo can reload the same version without ever rendering the deleted state.
-  // Give each registration its own key so a late unwatch cannot stop its replacement.
-  useEffect(() => {
-    if (!visible || !hasFiles || shownVersion === undefined) return;
-    const watchKey = randomKey();
-    const watch = () => void rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey }).catch(() => {}); // the timer still refreshes
-    watch();
-    const renew = setInterval(watch, WATCH_RENEW_MS);
-    return () => {
-      clearInterval(renew);
-      void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
-    };
-  }, [id, visible, hasFiles, shownVersion, dashboard]);
   const view = scripts !== null && scripts.version === shownVersion ? scripts.view : null;
   // Until its approval is known, a script source counts as waiting: nothing runs that the user has not approved.
   const sources = useMemo<SourceInfo[]>(
@@ -280,13 +258,46 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     const waiting = waitingQueries(queries, sources, live.states);
     return waiting && { root, waiting };
   }, [queries, sources, live.states, root]);
+  // While shown, the server watches the shown version's files for this view and pings it on a change
+  // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
+  const files = sources.filter((s) => s.kind === "file").map((s) => s.name);
+  const hasFiles = files.length > 0;
+  // An undo or a reconnect counts restarts up: the server may have lost the watch while the same version stayed
+  // on screen. Nothing else that reloads the version may restart it, because a change the host has not
+  // signalled yet belongs to the old key and would be lost.
+  const [restarts, setRestarts] = useState(0);
+  const lastRestart = useRef(restarts);
+  useEffect(() => {
+    const restarted = lastRestart.current !== restarts;
+    lastRestart.current = restarts;
+    if (!visible || !hasFiles || shownVersion === undefined) return;
+    const watchKey = randomKey(); // one for each start, so a late unwatch cannot stop its replacement
+    const watch = () => rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey }).catch(() => {}); // the timer still refreshes
+    let current = true;
+    void watch().then(() => {
+      if (restarted && current) dataStored(files); // a watch sees only later changes
+    });
+    const renew = setInterval(() => void watch(), WATCH_RENEW_MS);
+    return () => {
+      current = false;
+      clearInterval(renew);
+      void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
+    };
+  }, [id, visible, hasFiles, shownVersion, restarts]);
+  const connection = useRealtimeConnectionState();
+  const lastConnection = useRef(connection);
+  useEffect(() => {
+    if (connection === "connected" && lastConnection.current !== "connected") {
+      void load();
+      setRestarts((n) => n + 1);
+    }
+    lastConnection.current = connection;
+  }, [connection, load]);
   useRealtime(DASHBOARD_SAVED, (payload) => {
     if (dashboardIdFrom(payload) !== id) return;
     void load();
-    // Undo can restore the same version without rendering Trash. A renewed watch only sees future changes.
-    if (typeof payload === "object" && payload !== null && "restored" in payload && payload.restored === true) {
-      dataStored(sources.filter((s) => s.kind === "file").map((s) => s.name));
-    }
+    // An undo can restore the same version without the panel ever showing it as deleted.
+    if (typeof payload === "object" && payload !== null && "restored" in payload && payload.restored === true) setRestarts((n) => n + 1);
   });
   useRealtime(DASHBOARD_DATA, (payload) => {
     const stored = typeof payload === "object" && payload !== null && "sources" in payload && Array.isArray(payload.sources) ? payload.sources.filter((s) => typeof s === "string") : [];

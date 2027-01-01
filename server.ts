@@ -480,6 +480,7 @@ export function createPlugin(options: PluginOptions = {}) {
       files_watch: ({ id, version, view }) => whileActive({ id, view }, (cancelled) => watches.watch(id, version, view, cancelled)),
       async files_unwatch({ id, view }) {
         cancel(id, (target) => "view" in target && target.view === view);
+        sourceRun.invalidate(id); // a change the host had not signalled yet is lost with the watch
         await watches.unwatch(id, view);
         return succeeded;
       },

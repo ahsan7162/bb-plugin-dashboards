@@ -156,6 +156,44 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
   });
 
+  /** A shown dashboard with a file source and no refresh interval, and the host's signal for the watch it started first. */
+  async function watchedPanel() {
+    const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc: () => ({ ok: true }) });
+    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, (input: unknown) => host.rpc(m, input)])) as never;
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
+    await waitFor(() => expect(watched()).toHaveLength(1));
+    const { view } = watched()[0]!.input as { view: string };
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:${view}:environment` });
+    const lastPing = () => slot.behavior.emitRealtime(host.harness.realtimeSignals.at(-1)!.channel, host.harness.realtimeSignals.at(-1)!.payload);
+    return { ...host, id: id!, slot, watched, signal, lastPing };
+  }
+
+  test.each([["rename", { title: "Shop orders" }], ["favourite", { on: true }]])("a %s keeps the file watch, so a change just before it still shows", async (method, input) => {
+    const { id, files, rpc, slot, watched, signal, lastPing } = await watchedPanel();
+    files[ORDERS] = orders("Blue Kettle Cafe");
+    await rpc(method, { id, ...input }); // before the host's signal, which waits for the file to settle
+    await lastPing();
+    await settle();
+    await signal();
+    await lastPing();
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+    expect(watched()).toHaveLength(1);
+  });
+
+  test("a reconnect starts the file watch again and reads what changed meanwhile, even within the refresh floor", async () => {
+    const { files, slot, watched } = await watchedPanel();
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    files[ORDERS] = orders("Blue Kettle Cafe"); // its signal and ping are lost
+    await slot.behavior.setRealtimeConnectionState("connected");
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+    expect(watched()).toHaveLength(2);
+    await settle();
+    expect(runs(slot)).toHaveLength(2);
+  });
+
   test("mounted hidden, it fetches nothing until shown, then once", async () => {
     const { save, rpc } = await setup();
     const { id } = await save({ title: "Orders", program: program(", 30"), sources: FILE });
