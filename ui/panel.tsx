@@ -306,9 +306,13 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     let unseen = restarted; // files may have changed with no watch on them, so they are read again
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let busy = false; // one attempt at a time, so there is never more than one retry waiting
     const watch = async () => {
+      if (busy) return;
+      busy = true;
       clearTimeout(retry);
       const result = await rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey, ...(unseen && { again: true as const }) }).catch(() => null);
+      busy = false;
       if (!current) return;
       const ok = result?.ok === true;
       if (unseen && (ok || failures === 0)) dataStored(files); // without a watch too, once: it may not be possible here

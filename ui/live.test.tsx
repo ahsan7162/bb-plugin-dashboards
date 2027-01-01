@@ -226,6 +226,25 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     expect(watched()).toHaveLength(3);
   });
 
+  test("a renewal never overlaps a watch attempt under way, so no retry outlives the one that works", async () => {
+    const host = await setup();
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const held: ((answer: unknown) => void)[] = [];
+    const files_watch = () => new Promise((resolve) => held.push(resolve));
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(host.rpc as object), files_watch, files_unwatch: async () => ({ ok: true }) } as never });
+    await waitFor(() => expect(held).toHaveLength(1));
+    await advance(4 * 60_000); // the renewal comes due while the first attempt still waits
+    expect(held).toHaveLength(1);
+    await act(async () => held[0]!({ ok: false, error: "host-1 is not connected" }));
+    const later = () => act(() => new Promise((resolve) => setTimeout(resolve, 2_300))); // past the first retry; waitFor polls on the faked interval
+    await later();
+    expect(held).toHaveLength(2);
+    slot.lifecycle.unmount();
+    held[1]!({ ok: false, error: "host-1 is not connected" });
+    await later();
+    expect(held).toHaveLength(2); // nothing is watched for a closed view
+  });
+
   test("a reload overtaken by one that fails does not count as the server's answer", async () => {
     const host = await setup();
     const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
