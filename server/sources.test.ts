@@ -390,6 +390,19 @@ describe("file watching", () => {
     expect(host.harness.realtimeSignals).toHaveLength(signals); // a late signal for a stopped watch does nothing
   });
 
+  test("one view leaving keeps the cached answer other views share; a view that missed changes drops it", async () => {
+    const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON }, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Corner shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "data/orders.json" }] });
+    const rows = async () => ((await host.run({ id, version: 1, source: "orders", args: {} })) as { data: { rows: unknown[] } }).data.rows.length;
+    expect(await rows()).toBe(1);
+    host.files[`${FOLDER}/data/orders.json`] = JSON.stringify({ rows: [{ id: 1 }, { id: 2 }] });
+    await host.rpc("files_watch", { id, version: 1, view: "other" });
+    await host.rpc("files_unwatch", { id, view: "other" });
+    expect(await rows()).toBe(1); // within the cache floor
+    await host.rpc("files_watch", { id, version: 1, view: "other", again: true });
+    expect(await rows()).toBe(2);
+  });
+
   test("a file rewritten every second pings its views once per refresh floor, with a trailing ping for the last change, never near the rate limit", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(new Date("2026-01-01T09:00:00Z"));

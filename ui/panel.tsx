@@ -54,9 +54,8 @@ const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
-/** After a reconnect, how often and how many times a view tries to reload: after a restart bb is back before its plugins are. */
-const RECONNECT_RETRY_MS = 1_000;
-const RECONNECT_TRIES = 30;
+/** How soon a file watch that failed is tried again; each further try waits twice as long, up to the next renewal. */
+const WATCH_RETRY_MS = 2_000;
 const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); // randomUUID needs a secure context
 
 type Values = Record<string, unknown>;
@@ -116,6 +115,26 @@ const isWebUrl = (url: unknown) => {
 };
 
 export const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * Asks until the server answers, then calls `answered`: after a restart bb is back before its plugins are.
+ * Every second at first, then every 30. Returns what stops it.
+ */
+export function untilAnswered(ask: () => Promise<boolean>, answered = () => {}) {
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const attempt = async (tries: number) => {
+    const ok = await ask();
+    if (stopped) return;
+    if (ok) answered();
+    else retry = setTimeout(() => void attempt(tries + 1), tries < 30 ? 1_000 : 30_000);
+  };
+  void attempt(1);
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+  };
+}
 
 /** The dashboard's side-panel tab. A continue-conversation action goes to the tab's thread. */
 export function DashboardTab({ threadId, params }: ExperimentalThreadTabProps & { params: JsonValue | null }) {
@@ -181,29 +200,34 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const content = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
 
-  /** False when the server did not answer. */
-  const load = useCallback(async () => {
+  const newestLoad = useRef<Promise<boolean> | null>(null);
+  /** Whether the server answered. A request overtaken by a newer one says how the newest went. */
+  const load = useCallback(() => {
     const request = ++latest.current;
-    try {
-      const result = await rpc.current.call("read", pinnedVersion === undefined ? { id } : { id, version: pinnedVersion });
-      if (request !== latest.current) return true;
-      if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
-        // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
-        setPinned(null);
-        setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
+    const work = async () => {
+      try {
+        const result = await rpc.current.call("read", pinnedVersion === undefined ? { id } : { id, version: pinnedVersion });
+        if (request !== latest.current) return newestLoad.current!;
+        if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
+          // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
+          setPinned(null);
+          setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
+          return true;
+        }
+        setDashboard(result.dashboard);
+        setVersions(result.versions);
+        setError(null);
         return true;
+      } catch (cause) {
+        if (request !== latest.current) return newestLoad.current!;
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return false;
       }
-      setDashboard(result.dashboard);
-      setVersions(result.versions);
-      setError(null);
-      return true;
-    } catch (cause) {
-      if (request === latest.current) setError(cause instanceof Error ? cause.message : String(cause));
-      return false;
-    }
+    };
+    return (newestLoad.current = work());
   }, [id, pinnedVersion]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => untilAnswered(load), [load]);
   const viewRoot = useRef<HTMLDivElement>(null);
   const [viewKey] = useState(randomKey);
   const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
@@ -278,44 +302,40 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     lastRestart.current = restarts;
     if (!visible || !hasFiles || shownVersion === undefined) return;
     const watchKey = randomKey(); // one for each start, so a late unwatch cannot stop its replacement
-    const watch = () => rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey }).catch(() => {}); // the timer still refreshes
     let current = true;
-    void watch().then(() => {
-      if (restarted && current) dataStored(files); // a watch sees only later changes
-    });
+    let unseen = restarted; // files may have changed with no watch on them, so they are read again
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const watch = async () => {
+      clearTimeout(retry);
+      const result = await rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey, ...(unseen && { again: true as const }) }).catch(() => null);
+      if (!current) return;
+      const ok = result?.ok === true;
+      if (unseen && (ok || failures === 0)) dataStored(files); // without a watch too, once: it may not be possible here
+      unseen = !ok;
+      failures = ok ? 0 : failures + 1;
+      const wait = WATCH_RETRY_MS * 2 ** (failures - 1);
+      if (!ok && wait < WATCH_RENEW_MS) retry = setTimeout(() => void watch(), wait);
+    };
+    void watch();
     const renew = setInterval(() => void watch(), WATCH_RENEW_MS);
     return () => {
       current = false;
+      clearTimeout(retry);
       clearInterval(renew);
       void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
     };
   }, [id, visible, hasFiles, shownVersion, restarts]);
-  const connection = useRealtimeConnectionState();
-  const lastConnection = useRef(connection);
+  const connected = useRealtimeConnectionState() === "connected";
+  const lost = useRef(false); // from a lost connection until the server has answered again
   useEffect(() => {
-    if (connection !== "connected") {
-      lastConnection.current = connection;
-      return;
-    }
-    if (lastConnection.current === "connected") return;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let current = true;
-    const reload = async (tries: number) => {
-      const answered = await load();
-      if (!current) return;
-      if (!answered && tries > 1) {
-        retry = setTimeout(() => void reload(tries - 1), RECONNECT_RETRY_MS);
-        return;
-      }
-      lastConnection.current = "connected";
+    if (!connected) lost.current = true;
+    if (!connected || !lost.current) return;
+    return untilAnswered(load, () => {
+      lost.current = false;
       setRestarts((n) => n + 1);
-    };
-    void reload(RECONNECT_TRIES);
-    return () => {
-      current = false;
-      clearTimeout(retry);
-    };
-  }, [connection, load]);
+    });
+  }, [connected, load]);
   useRealtime(DASHBOARD_SAVED, (payload) => {
     if (dashboardIdFrom(payload) !== id) return;
     void load();

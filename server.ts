@@ -203,9 +203,9 @@ export const rpcContract = defineRpcContract({
       .strict(),
     output: z.union([z.object({ ok: z.literal(true), data: z.unknown(), fetchedAt: z.number() }), z.object({ ok: z.literal(false), error: z.string() })]),
   },
-  /** Watches the file sources of a shown version for one open view (view: its own id), and pings it when one changes; renew within 10 minutes. */
+  /** Watches the file sources of a shown version for one open view (view: its own id), and pings it when one changes; renew within 10 minutes. again: changes may have gone unseen, so answers from before are dropped. */
   files_watch: {
-    input: z.object({ id: idSchema, version: z.number().int().positive(), view: viewId }).strict(),
+    input: z.object({ id: idSchema, version: z.number().int().positive(), view: viewId, again: z.literal(true).optional() }).strict(),
     output: z.union([z.object({ ok: z.literal(true), watching: z.number() }), failure]),
   },
   /** Stops one open view's file watches. */
@@ -477,10 +477,13 @@ export function createPlugin(options: PluginOptions = {}) {
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
-      files_watch: ({ id, version, view }) => whileActive({ id, view }, (cancelled) => watches.watch(id, version, view, cancelled)),
+      files_watch: ({ id, version, view, again }) => whileActive({ id, view }, async (cancelled) => {
+        const result = await watches.watch(id, version, view, cancelled);
+        if (again && !cancelled()) sourceRun.invalidate(id); // now, so the view's next read sees what changed before the watch
+        return result;
+      }),
       async files_unwatch({ id, view }) {
         cancel(id, (target) => "view" in target && target.view === view);
-        sourceRun.invalidate(id); // a change the host had not signalled yet is lost with the watch
         await watches.unwatch(id, view);
         return succeeded;
       },
