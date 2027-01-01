@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { FOLDER, PROGRAM, startHost, type FakeFiles } from "../test/host";
 import { DashboardsPage } from "./gallery";
-import { DashboardTab, DashboardView } from "./panel";
+import { DashboardTab, DashboardView, untilAnswered } from "./panel";
 import { updatedAgo, refreshMessage, shapeOf } from "./components/live";
 import { ASK_GUARD_MS, useAskGuard } from "./live";
 
@@ -31,8 +31,8 @@ orders = Query("orders", {}, {rows: []}${interval})
 first = @First(orders.rows)
 main = Section("Orders", [Row([Card("Latest order", [KeyValues([KeyValue("Customer", first.customer)])])]), Freshness("orders"), RefreshButton()${extra}])`;
 
-async function setup(files: FakeFiles = { [ORDERS]: orders("Corner Bakery") }) {
-  const host = await startHost(async () => (await import("../server")).default, files);
+async function setup(files: FakeFiles = { [ORDERS]: orders("Corner Bakery") }, where?: Parameters<typeof startHost>[2]) {
+  const host = await startHost(async () => (await import("../server")).default, files, where);
   const rpc = {
     read: (input: unknown) => host.harness.behavior.callRpc("read", input),
     list: (input: unknown) => host.harness.behavior.callRpc("list", input),
@@ -129,6 +129,197 @@ main = Section("Orders", [Row([Card("All", [Table([Column("Id", orders.rows.id, 
     await waitFor(() => expect(slot.inspection.rpcCalls.filter((c) => c.method === "files_unwatch")).toEqual([{ method: "files_unwatch", input: { id, view } }]));
     await advance(8 * 60_000);
     expect(watched()).toHaveLength(2); // hidden: no renewal
+  });
+
+  test("undo renews a file watch even if the panel never saw Trash", async () => {
+    const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc: () => ({ ok: true }) });
+    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, (input: unknown) => host.rpc(m, input)])) as never;
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
+    expect(watched()).toHaveLength(1);
+    const { view } = watched()[0]!.input as { view: string };
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:${view}:environment` });
+    await signal();
+    const ping = host.harness.realtimeSignals.at(-1)!;
+    await slot.behavior.emitRealtime(ping.channel, ping.payload);
+    await waitFor(() => expect(runs(slot)).toHaveLength(2));
+    await settle();
+    host.files[ORDERS] = orders("Blue Kettle Cafe");
+    await signal(); // queued behind the refresh floor, then cancelled by Trash
+    await host.rpc("delete", { id });
+    await host.rpc("undelete", { id });
+    const undo = host.harness.realtimeSignals.at(-1)!;
+    await slot.behavior.emitRealtime(undo.channel, undo.payload);
+    await waitFor(() => expect(watched()).toHaveLength(2));
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+  });
+
+  /** A shown dashboard with a file source and no refresh interval, and the host's signal for the watch it started first. */
+  async function watchedPanel(starting = () => false, callHostRpc: () => unknown = () => ({ ok: true })) {
+    const host = await startHost(async () => (await import("../server")).default, { [ORDERS]: orders("Corner Bakery") }, { callHostRpc });
+    const call = (m: string) => async (input: unknown) => {
+      if (starting()) throw new Error('plugin "dashboards" is not running (status: starting)');
+      return host.rpc(m, input);
+    };
+    const rpc = Object.fromEntries(["read", "source_run", "files_watch", "files_unwatch"].map((m) => [m, call(m)])) as never;
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc });
+    await slot.findByText("Corner Bakery");
+    const watched = () => slot.inspection.rpcCalls.filter((c) => c.method === "files_watch");
+    await waitFor(() => expect(watched()).toHaveLength(1));
+    const { view } = watched()[0]!.input as { view: string };
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:${view}:environment` });
+    const lastPing = () => slot.behavior.emitRealtime(host.harness.realtimeSignals.at(-1)!.channel, host.harness.realtimeSignals.at(-1)!.payload);
+    return { ...host, id: id!, slot, watched, signal, lastPing };
+  }
+
+  test.each([["rename", { title: "Shop orders" }], ["favourite", { on: true }]])("a %s keeps the file watch, so a change just before it still shows", async (method, input) => {
+    const { id, files, rpc, slot, watched, signal, lastPing } = await watchedPanel();
+    files[ORDERS] = orders("Blue Kettle Cafe");
+    await rpc(method, { id, ...input }); // before the host's signal, which waits for the file to settle
+    await lastPing();
+    await settle();
+    await signal();
+    await lastPing();
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+    expect(watched()).toHaveLength(1);
+  });
+
+  test("a reconnect starts the file watch again and reads what changed meanwhile, even within the refresh floor", async () => {
+    const { files, slot, watched } = await watchedPanel();
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    files[ORDERS] = orders("Blue Kettle Cafe"); // its signal and ping are lost
+    await slot.behavior.setRealtimeConnectionState("connected");
+    expect(await slot.findByText("Blue Kettle Cafe")).toBeTruthy();
+    expect(watched()).toHaveLength(2);
+    await settle();
+    expect(runs(slot)).toHaveLength(2);
+  });
+
+  test("after a server restart it waits for the plugin to start before it watches and reads the files again", async () => {
+    let starting = false;
+    const { files, slot, watched } = await watchedPanel(() => starting);
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    files[ORDERS] = orders("Blue Kettle Cafe");
+    starting = true; // bb's connection is back before its plugins are
+    await slot.behavior.setRealtimeConnectionState("connected");
+    expect(await slot.findByText(/^Could not refresh: /)).toBeTruthy();
+    expect(watched()).toHaveLength(1);
+    starting = false;
+    expect(await slot.findByText("Blue Kettle Cafe", {}, { timeout: 3_000 })).toBeTruthy();
+    expect(slot.queryByText(/^Could not refresh: /)).toBeNull();
+    expect(watched()).toHaveLength(2);
+  });
+
+  test("a file watch that fails after a reconnect is tried again, and the files are read once it works", async () => {
+    let away = false;
+    const { files, slot, watched } = await watchedPanel(undefined, () => (away ? Promise.reject(new Error("host-1 is not connected")) : { ok: true }));
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    away = true; // the machine with the files comes back after bb
+    await slot.behavior.setRealtimeConnectionState("connected");
+    await waitFor(() => expect(runs(slot)).toHaveLength(2));
+    files[ORDERS] = orders("Blue Kettle Cafe"); // nothing watches it
+    away = false;
+    expect(await slot.findByText("Blue Kettle Cafe", {}, { timeout: 4_000 })).toBeTruthy();
+    expect(watched()).toHaveLength(3);
+  });
+
+  test("a renewal never overlaps a watch attempt under way, so no retry outlives the one that works", async () => {
+    const host = await setup();
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const held: ((answer: unknown) => void)[] = [];
+    const files_watch = () => new Promise((resolve) => held.push(resolve));
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(host.rpc as object), files_watch, files_unwatch: async () => ({ ok: true }) } as never });
+    await waitFor(() => expect(held).toHaveLength(1));
+    await advance(4 * 60_000); // the renewal comes due while the first attempt still waits
+    expect(held).toHaveLength(1);
+    await act(async () => held[0]!({ ok: false, error: "host-1 is not connected" }));
+    const later = () => act(() => new Promise((resolve) => setTimeout(resolve, 2_300))); // past the first retry; waitFor polls on the faked interval
+    await later();
+    expect(held).toHaveLength(2);
+    slot.lifecycle.unmount();
+    held[1]!({ ok: false, error: "host-1 is not connected" });
+    await later();
+    expect(held).toHaveLength(2); // nothing is watched for a closed view
+  });
+
+  test("a renewal that never answers is given up, then tried again with the files read afresh", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const host = await setup(undefined, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const asked: unknown[] = [];
+    const files_watch = (input: unknown) => (asked.push(input), asked.length === 2 ? new Promise(() => {}) : host.harness.behavior.callRpc("files_watch", input));
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(host.rpc as object), files_watch, files_unwatch: async () => ({ ok: true }) } as never });
+    await pass(1_000);
+    expect(slot.getByText("Corner Bakery")).toBeTruthy();
+    await pass(4 * 60_000);
+    expect(asked).toHaveLength(2);
+    host.files[ORDERS] = orders("Blue Kettle Cafe");
+    await pass(33_000);
+    expect(asked.length).toBeGreaterThan(2);
+    expect(asked[2]).toEqual({ ...(asked[0] as object), again: true });
+    expect(slot.getByText("Blue Kettle Cafe")).toBeTruthy();
+    slot.lifecycle.unmount();
+    const before = asked.length;
+    await pass(10 * 60_000);
+    expect(asked).toHaveLength(before);
+  });
+
+  test("a reload overtaken by one that fails does not count as the server's answer", async () => {
+    const host = await setup();
+    const { id } = await host.save({ title: "Orders", program: program(), sources: FILE });
+    const held: { resolve(): void; reject(): void }[] = [];
+    let hold = false;
+    const read = async (input: unknown) => {
+      if (hold) await new Promise<void>((resolve, reject) => held.push({ resolve, reject: () => reject(new Error("not running")) }));
+      return host.harness.behavior.callRpc("read", input);
+    };
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(host.rpc as object), read } as never });
+    await slot.findByText("Corner Bakery");
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    hold = true;
+    await slot.behavior.setRealtimeConnectionState("connected");
+    await slot.behavior.emitRealtime("dashboard-saved", { dashboardId: id, version: 1 });
+    await waitFor(() => expect(held).toHaveLength(2));
+    hold = false;
+    await act(async () => held[1]!.reject());
+    await act(async () => held[0]!.resolve());
+    expect(slot.getByText(/^Could not refresh: /)).toBeTruthy();
+    await waitFor(() => expect(slot.queryByText(/^Could not refresh: /)).toBeNull(), { timeout: 3_000 });
+  });
+
+  test("opened while the plugin is still starting, it loads once the plugin runs", async () => {
+    const { save, rpc } = await setup();
+    const { id } = await save({ title: "Orders", program: program(), sources: FILE });
+    let starting = true;
+    const { read } = rpc as unknown as { read(input: unknown): Promise<unknown> };
+    const slot = renderSlot({ component: DashboardView }, { id: id!, threadId: "thread-1", visible: true }, { rpc: { ...(rpc as object), read: async (input: unknown) => (starting ? Promise.reject(new Error("not running")) : read(input)) } as never });
+    expect(await slot.findByText(/^Could not load the dashboard: /)).toBeTruthy();
+    starting = false;
+    expect(await slot.findByText("Corner Bakery", {}, { timeout: 3_000 })).toBeTruthy();
+  });
+
+  test("it keeps asking a server that stays away, less often after the first tries, until stopped", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let up = false;
+    const ask = vi.fn(async () => up);
+    const answered = vi.fn();
+    untilAnswered(ask, answered);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask.mock.calls.length).toBe(31);
+    up = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(answered).toHaveBeenCalledTimes(1);
+    const asked = ask.mock.calls.length;
+    up = false;
+    const stop = untilAnswered(ask);
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(asked + 1);
   });
 
   test("mounted hidden, it fetches nothing until shown, then once", async () => {

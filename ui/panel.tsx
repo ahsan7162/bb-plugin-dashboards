@@ -54,6 +54,11 @@ const PARTS = new Set(Object.keys(library.components));
 
 /** How often an open view renews its file watch: well inside the host's 10-minute lease. */
 const WATCH_RENEW_MS = 4 * 60_000;
+/** How soon a file watch that failed is tried again; each further try waits twice as long, up to the next renewal. */
+const WATCH_RETRY_MS = 2_000;
+/** When an attempt without an answer counts as failed: past the host's own limits, and early enough to try again within the lease. */
+const WATCH_TIMEOUT_MS = 30_000;
+const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); // randomUUID needs a secure context
 
 type Values = Record<string, unknown>;
 type Version = { version: number; createdAt: number; byHand?: true };
@@ -112,6 +117,26 @@ const isWebUrl = (url: unknown) => {
 };
 
 export const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * Asks until the server answers, then calls `answered`: after a restart bb is back before its plugins are.
+ * Every second at first, then every 30. Returns what stops it.
+ */
+export function untilAnswered(ask: () => Promise<boolean>, answered = () => {}) {
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const attempt = async (tries: number) => {
+    const ok = await ask();
+    if (stopped) return;
+    if (ok) answered();
+    else retry = setTimeout(() => void attempt(tries + 1), tries < 30 ? 1_000 : 30_000);
+  };
+  void attempt(1);
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+  };
+}
 
 /** The dashboard's side-panel tab. A continue-conversation action goes to the tab's thread. */
 export function DashboardTab({ threadId, params }: ExperimentalThreadTabProps & { params: JsonValue | null }) {
@@ -177,37 +202,36 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
   const content = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
 
-  const load = useCallback(async () => {
+  const newestLoad = useRef<Promise<boolean> | null>(null);
+  /** Whether the server answered. A request overtaken by a newer one says how the newest went. */
+  const load = useCallback(() => {
     const request = ++latest.current;
-    try {
-      const result = await rpc.current.call("read", pinnedVersion === undefined ? { id } : { id, version: pinnedVersion });
-      if (request !== latest.current) return;
-      if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
-        // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
-        setPinned(null);
-        setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
-        return;
+    const work = async () => {
+      try {
+        const result = await rpc.current.call("read", pinnedVersion === undefined ? { id } : { id, version: pinnedVersion });
+        if (request !== latest.current) return newestLoad.current!;
+        if (result.dashboard === null && pinnedVersion !== undefined && result.versions.length > 0) {
+          // The pinned version was deleted by a save (only the newest are kept): show the latest instead.
+          setPinned(null);
+          setNotice({ text: `Version ${pinnedVersion} is no longer kept, so the latest version is shown.` });
+          return true;
+        }
+        setDashboard(result.dashboard);
+        setVersions(result.versions);
+        setError(null);
+        return true;
+      } catch (cause) {
+        if (request !== latest.current) return newestLoad.current!;
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return false;
       }
-      setDashboard(result.dashboard);
-      setVersions(result.versions);
-      setError(null);
-    } catch (cause) {
-      if (request === latest.current) setError(cause instanceof Error ? cause.message : String(cause));
-    }
+    };
+    return (newestLoad.current = work());
   }, [id, pinnedVersion]);
 
-  useEffect(() => void load(), [load]);
-  // A new version moves a view on the latest forward; a pinned view only learns the newer number.
-  useRealtime(DASHBOARD_SAVED, (payload) => {
-    if (dashboardIdFrom(payload) === id) void load();
-  });
-  const connection = useRealtimeConnectionState();
-  const lastConnection = useRef(connection);
-  useEffect(() => {
-    if (connection === "connected" && lastConnection.current !== "connected") void load();
-    lastConnection.current = connection;
-  }, [connection, load]);
+  useEffect(() => untilAnswered(load), [load]);
   const viewRoot = useRef<HTMLDivElement>(null);
+  const [viewKey] = useState(randomKey);
   const bb = useBbSeries(viewRoot, dashboard !== null && dashboard !== undefined);
 
   // On the latest version, what was changed by hand and is not in it yet.
@@ -235,20 +259,6 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     }
   }, [id, hasScripts, shownVersion]);
   useEffect(() => void loadScripts(), [loadScripts, dashboard]);
-  // While shown, the server watches the shown version's files for this view and pings it on a change
-  // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
-  const hasFiles = (dashboard?.sources ?? []).some((s) => s.kind === "file");
-  const [viewKey] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("")); // randomUUID needs a secure context
-  useEffect(() => {
-    if (!visible || !hasFiles || shownVersion === undefined) return;
-    const watch = () => void rpc.current.call("files_watch", { id, version: shownVersion, view: viewKey }).catch(() => {}); // the timer still refreshes
-    watch();
-    const renew = setInterval(watch, WATCH_RENEW_MS);
-    return () => {
-      clearInterval(renew);
-      void rpc.current.call("files_unwatch", { id, view: viewKey }).catch(() => {});
-    };
-  }, [id, visible, hasFiles, shownVersion, viewKey]);
   const view = scripts !== null && scripts.version === shownVersion ? scripts.view : null;
   // Until its approval is known, a script source counts as waiting: nothing runs that the user has not approved.
   const sources = useMemo<SourceInfo[]>(
@@ -280,6 +290,68 @@ export function DashboardView({ id, threadId, visible, onFullPage }: { id: strin
     const waiting = waitingQueries(queries, sources, live.states);
     return waiting && { root, waiting };
   }, [queries, sources, live.states, root]);
+  // While shown, the server watches the shown version's files for this view and pings it on a change
+  // (DASHBOARD_DATA, below). Renewed well inside the host's lease; stopped when hidden or closed.
+  const files = sources.filter((s) => s.kind === "file").map((s) => s.name);
+  const hasFiles = files.length > 0;
+  // An undo or a reconnect counts restarts up: the server may have lost the watch while the same version stayed
+  // on screen. Nothing else that reloads the version may restart it, because a change the host has not
+  // signalled yet belongs to the old key and would be lost.
+  const [restarts, setRestarts] = useState(0);
+  const lastRestart = useRef(restarts);
+  useEffect(() => {
+    const restarted = lastRestart.current !== restarts;
+    lastRestart.current = restarts;
+    if (!visible || !hasFiles || shownVersion === undefined) return;
+    const watchKey = randomKey(); // one for each start, so a late unwatch cannot stop its replacement
+    let current = true;
+    let unseen = restarted; // files may have changed with no watch on them, so they are read again
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    let busy = false; // one attempt at a time, so there is never more than one retry waiting
+    const watch = async () => {
+      if (busy) return;
+      busy = true;
+      clearTimeout(retry);
+      const answer = rpc.current.call("files_watch", { id, version: shownVersion, view: watchKey, ...(unseen && { again: true as const }) }).catch(() => null);
+      const result = await Promise.race([answer, new Promise<null>((resolve) => (limit = setTimeout(() => resolve(null), WATCH_TIMEOUT_MS)))]);
+      clearTimeout(limit);
+      busy = false;
+      if (!current) return;
+      const ok = result?.ok === true;
+      if (unseen && (ok || failures === 0)) dataStored(files); // without a watch too, once: it may not be possible here
+      unseen = !ok;
+      failures = ok ? 0 : failures + 1;
+      const wait = WATCH_RETRY_MS * 2 ** (failures - 1);
+      if (!ok && wait < WATCH_RENEW_MS) retry = setTimeout(() => void watch(), wait);
+    };
+    void watch();
+    const renew = setInterval(() => void watch(), WATCH_RENEW_MS);
+    return () => {
+      current = false;
+      clearTimeout(retry);
+      clearTimeout(limit);
+      clearInterval(renew);
+      void rpc.current.call("files_unwatch", { id, view: watchKey }).catch(() => {});
+    };
+  }, [id, visible, hasFiles, shownVersion, restarts]);
+  const connected = useRealtimeConnectionState() === "connected";
+  const lost = useRef(false); // from a lost connection until the server has answered again
+  useEffect(() => {
+    if (!connected) lost.current = true;
+    if (!connected || !lost.current) return;
+    return untilAnswered(load, () => {
+      lost.current = false;
+      setRestarts((n) => n + 1);
+    });
+  }, [connected, load]);
+  useRealtime(DASHBOARD_SAVED, (payload) => {
+    if (dashboardIdFrom(payload) !== id) return;
+    void load();
+    // An undo can restore the same version without the panel ever showing it as deleted.
+    if (typeof payload === "object" && payload !== null && "restored" in payload && payload.restored === true) setRestarts((n) => n + 1);
+  });
   useRealtime(DASHBOARD_DATA, (payload) => {
     const stored = typeof payload === "object" && payload !== null && "sources" in payload && Array.isArray(payload.sources) ? payload.sources.filter((s) => typeof s === "string") : [];
     if (dashboardIdFrom(payload) === id) dataStored(stored);

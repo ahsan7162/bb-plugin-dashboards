@@ -203,9 +203,9 @@ export const rpcContract = defineRpcContract({
       .strict(),
     output: z.union([z.object({ ok: z.literal(true), data: z.unknown(), fetchedAt: z.number() }), z.object({ ok: z.literal(false), error: z.string() })]),
   },
-  /** Watches the file sources of a shown version for one open view (view: its own id), and pings it when one changes; renew within 10 minutes. */
+  /** Watches the file sources of a shown version for one open view (view: its own id), and pings it when one changes; renew within 10 minutes. again: changes may have gone unseen, so answers from before are dropped. */
   files_watch: {
-    input: z.object({ id: idSchema, version: z.number().int().positive(), view: viewId }).strict(),
+    input: z.object({ id: idSchema, version: z.number().int().positive(), view: viewId, again: z.literal(true).optional() }).strict(),
     output: z.union([z.object({ ok: z.literal(true), watching: z.number() }), failure]),
   },
   /** Stops one open view's file watches. */
@@ -332,18 +332,50 @@ export function createPlugin(options: PluginOptions = {}) {
     const watches = createWatches(bb, store, sourceRun.invalidate);
     bb.onDispose(() => watches.dispose());
     /** Tells open views and the page that a dashboard's title, place or presence changed. */
-    const changed = (id: string) => {
-      bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0 });
+    const changed = (id: string, restored = false) => {
+      bb.realtime.publish(DASHBOARD_SAVED, { dashboardId: id, version: store.get(id)?.version ?? 0, ...(restored && { restored }) });
       return succeeded;
     };
+    // An immediate restore makes the dashboard visible again, but cannot revive an old request.
+    type Target = { id: string; view: string } | { id: string; source: string };
+    const pending = new Set<Target & { cancelled: boolean }>();
+    function cancel(id: string, matches: (target: Target) => boolean = () => true) {
+      let found = false;
+      for (const request of pending) {
+        if (request.id !== id || request.cancelled || !matches(request)) continue;
+        request.cancelled = true;
+        found = true;
+      }
+      return found;
+    }
+    const cancelWatch = (id: string, view: string) => cancel(id, (target) => "view" in target && target.view === view);
+    async function whileActive<T>(target: Target, work: (cancelled: () => boolean) => Promise<T>) {
+      const request = { ...target, cancelled: false };
+      pending.add(request);
+      try {
+        return await work(() => request.cancelled);
+      } finally {
+        pending.delete(request);
+      }
+    }
     const emptyTrash = () => {
       for (const d of store.trashed()) if (d.deletedAt < Date.now() - TRASH_DAYS * 86_400_000) store.delete(d.id);
     };
     /** The answers kept from a connection's data go when it, its secrets or its confirmed tools change: they may be what it no longer gives. */
     const forgetConnection = (id: string) => {
-      const found = connections.list().find((c) => c.id === id);
-      if (found) store.dropConnectionAnswers(found.name);
+      const name = connections.get(id)?.name;
+      if (name) sourceRun.forgetConnection(name);
+      return name;
     };
+    async function changeConnection<T>(id: string, change: () => Promise<T>) {
+      const name = forgetConnection(id);
+      try {
+        return await change();
+      } finally {
+        // An old request could have finished while the change was queued. Removal also loses the name.
+        if (name) sourceRun.forgetConnection(name);
+      }
+    }
     emptyTrash(); // on every start too, so the page need not be opened for it
     const userConfig = options.claudeConfig ?? path.join(homedir(), ".claude.json");
     const projectConfig = (dir: string | null) => (dir === null ? null : path.join(dir, ".mcp.json"));
@@ -425,24 +457,40 @@ export function createPlugin(options: PluginOptions = {}) {
         changed(id);
         return { ok: true as const, id };
       },
-      async delete({ id }) {
+      delete: ({ id }) => scripts.withSecrets(id, async () => {
         const removed = await scripts.prune(id, []); // its script secrets' values first, while their names are still known
         if (!removed.ok) throw refuse("conflict", `${removed.error} The dashboard is kept so that its script secrets can be removed later.`);
         const deleted = store.trash(id, Date.now());
         scripts.stopRuns(id); // a run in progress; no new one starts, because nothing finds the dashboard now
         scripts.keepApprovals(id, []); // a restored one asks again
         store.dropAnswers(id);
-        if (deleted) changed(id);
+        if (deleted) {
+          cancel(id);
+          watches.forget(id);
+          sourceRun.invalidate(id); // files may change while unwatched, including those of a pinned version
+          changed(id);
+        }
         return { deleted };
-      },
-      undelete: ({ id }) => (store.untrash(id) ? changed(id) : gone),
+      }),
+      undelete: ({ id }) => (store.untrash(id) ? changed(id, true) : gone),
       // Only one that was deleted before: what is still in use goes through delete, which can be undone.
       delete_forever: ({ id }) => (store.trashed().some((d) => d.id === id) && store.delete(id) ? succeeded : gone),
       restore: ({ id, version }) => restoreVersion(bb, store, connections, scripts, id, version),
       save_by_hand: (input) => saveByHand(bb, store, scripts, input),
       source_run: (input) => sourceRun(input),
-      files_watch: ({ id, version, view }) => watches.watch(id, version, view),
-      files_unwatch: async ({ id, view }) => (await watches.unwatch(id, view), { ok: true as const }),
+      async files_watch({ id, version, view, again }) {
+        cancelWatch(id, view); // one that stalled must not finish late and restart this one
+        return whileActive({ id, view }, async (cancelled) => {
+          const result = await watches.watch(id, version, view, cancelled);
+          if (again && !cancelled()) sourceRun.invalidate(id); // now, so the view's next read sees what changed before the watch
+          return result;
+        });
+      },
+      async files_unwatch({ id, view }) {
+        cancelWatch(id, view);
+        await watches.unwatch(id, view);
+        return succeeded;
+      },
       async scripts({ id, version }) {
         const dashboard = store.get(id, version);
         const latest = store.get(id);
@@ -466,44 +514,46 @@ export function createPlugin(options: PluginOptions = {}) {
           approved: approvals.map((a) => ({ source: a.source, runner: a.runner, code: a.code, secrets: states(a.secrets), approvedAt: a.approvedAt })),
         };
       },
-      async script_approve({ id, source, hash }) {
+      script_approve: ({ id, source, hash }) => whileActive({ id, source }, async (cancelled) => {
         const found = latestScript(id, source);
         if (found === null) return failed(`"${source}" is not a script source of this dashboard's latest version.`);
         if (scriptHash(found.script) !== hash) return failed("The script changed since you opened it. Review it again.");
         const where = await scripts.folder(found.dashboard.origin);
         if (!where.ok) return failed(where.error);
-        scripts.approve(id, found.script);
+        const latest = latestScript(id, source);
+        if (cancelled()) return failed("This approval was cancelled.");
+        if (!latest || scriptHash(latest.script) !== hash) return failed("The script changed since you opened it. Review it again.");
+        scripts.approve(id, latest.script);
         return succeeded;
-      },
+      }),
       script_withdraw({ id, source }) {
         store.dropAnswers(id, source);
-        return scripts.withdraw(id, source) ? succeeded : failed(`"${source}" has no approval to withdraw.`);
+        const cancelled = cancel(id, (target) => "source" in target && target.source === source);
+        return scripts.withdraw(id, source) || cancelled ? succeeded : failed(`"${source}" has no approval to withdraw.`);
       },
-      async script_secret({ id, name, value }) {
-        const dashboard = store.get(id);
-        if (dashboard === null) return failed("There is no such dashboard.");
-        const declared = dashboard.sources.filter(isScript).some((s) => s.secrets?.includes(name));
-        if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
-        return scripts.setSecret(id, name, value);
+      script_secret({ id, name, value }) {
+        return scripts.withSecrets(id, async () => {
+          const dashboard = store.get(id);
+          if (dashboard === null) return failed("There is no such dashboard.");
+          const declared = dashboard.sources.filter(isScript).some((s) => s.secrets?.includes(name));
+          if (value !== null && !declared) return failed(`No script of this dashboard's latest version takes ${name}.`);
+          return scripts.setSecret(id, name, value);
+        });
       },
       connections_list: async () => ({ store: { label: secrets.label, unavailable: await secrets.unavailable() }, connections: connections.list().map(view) }),
       connection_add: (input) => connections.add(input),
       connection_edit({ id, config }) {
-        forgetConnection(id);
-        return connections.edit(id, config);
+        return changeConnection(id, () => connections.edit(id, config));
       },
       connection_secret({ id, slot, value }) {
-        forgetConnection(id);
-        return connections.setSecret(id, slot, value);
+        return changeConnection(id, () => connections.setSecret(id, slot, value));
       },
       connection_check: ({ id }) => connections.check(id),
       connection_confirm({ id, tools }) {
-        forgetConnection(id);
-        return connections.confirm(id, tools);
+        return changeConnection(id, () => connections.confirm(id, tools));
       },
       connection_remove({ id }) {
-        forgetConnection(id);
-        return connections.remove(id);
+        return changeConnection(id, () => connections.remove(id));
       },
       discover: ({ folder }) => discover({ user: userConfig, project: projectConfig(folder) }, (name) => connections.byName(name) !== null),
       async discover_import({ source, folder, name }) {

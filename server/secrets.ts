@@ -178,3 +178,19 @@ export function createSecretStore({ service = SERVICE, platform = process.platfo
     },
   };
 }
+
+/** Keep writes, their markers and cleanup in order for one dashboard or connection at a time. */
+export function secretQueue() {
+  const writes = new Map<string, Promise<void>>();
+  return async function withSecrets<T>(id: string, work: () => Promise<T>): Promise<T> {
+    const previous = writes.get(id) ?? Promise.resolve();
+    const result = previous.then(work);
+    const done = result.then(() => {}, () => {});
+    writes.set(id, done);
+    try {
+      return await result;
+    } finally {
+      if (writes.get(id) === done) writes.delete(id);
+    }
+  };
+}

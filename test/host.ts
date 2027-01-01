@@ -98,3 +98,14 @@ export async function startHost(load: () => Promise<Factory>, files: FakeFiles =
   const db = () => bb.storage.database();
   return { bb, harness, call, save, run, rpc, db, files };
 }
+
+/** Let a test hold one operation open while another runs. */
+export function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}

@@ -4,7 +4,7 @@
 // from bb's built-in plugins, shaped like theirs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
+import { deferred, FOLDER, STORAGE, startHost, type FakeFiles } from "../test/host";
 import { RATE_LIMIT } from "./run";
 import { MAX_AGENT_BYTES, MAX_FILE_BYTES, MIN_REFRESH_SECONDS, SOURCES_HELP, inside, parseCsv } from "./sources";
 import { MAX_OUTPUT_CHARS, resultText } from "./tools";
@@ -297,6 +297,69 @@ describe("agent source", () => {
 });
 
 describe("file watching", () => {
+  test.each(["late", "rejected", "renewed", "overlapping", "unwatch"])("cancellation during watch registration (%s)", async (outcome) => {
+    const gate = deferred<{ ok: true }>();
+    const started = deferred<void>();
+    const calls: string[] = [];
+    const next = deferred<{ ok: true }>();
+    const host = await startHost(load, {}, { callHostRpc: ({ method }) => {
+      calls.push(method);
+      if (calls.length === 2 && outcome === "overlapping") return next.promise;
+      if (calls.length > 1) return { ok: true };
+      started.resolve();
+      return gate.promise;
+    } });
+    const sources = [{ name: "orders", kind: "file", path: "orders.json" }, { name: "notes", kind: "file", path: "notes.csv", root: "storage" }];
+    const { id } = await host.save({ title: "Shop", program: reading("orders", "notes"), sources });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "panel" });
+    const registering = watch();
+    await started.promise;
+    if (outcome === "unwatch") await host.rpc("files_unwatch", { id, view: "panel" });
+    else await host.rpc("delete", { id });
+    const restored = outcome === "renewed" || outcome === "overlapping";
+    let renewed;
+    if (restored) {
+      await host.rpc("undelete", { id });
+      renewed = watch();
+      if (outcome === "overlapping") await vi.waitFor(() => expect(calls).toHaveLength(2));
+      else await renewed;
+    }
+    if (outcome === "rejected") gate.reject(new Error("timeout"));
+    else gate.resolve({ ok: true });
+    expect((await registering).ok).toBe(false);
+    next.resolve({ ok: true });
+    if (restored) expect((await renewed).watching).toBe(2);
+    expect(calls).toEqual(restored ? ["watch", "watch", "watch"] : ["watch", "unwatch"]);
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:panel:environment` });
+    expect(host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data")).toHaveLength(restored ? 1 : 0);
+  });
+
+  test("trash cancels a trailing ping and restore respects the previous ping's floor", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const host = await startHost(load, {}, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "orders.json" }] });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "v" });
+    const signal = () => host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:v:environment` });
+    const count = () => host.harness.realtimeSignals.filter((s) => s.channel === "dashboard-data").length;
+    await watch();
+    await signal();
+    await signal();
+    await host.rpc("delete", { id });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count()).toBe(1);
+    await host.rpc("undelete", { id });
+    await watch();
+    await signal();
+    await signal();
+    await host.rpc("delete", { id });
+    await host.rpc("undelete", { id });
+    await watch();
+    await signal();
+    expect(count()).toBe(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count()).toBe(3);
+  });
+
   test("an open view's watch reaches the host entry; a change drops the cached answer and pings the views; unwatch stops it", async () => {
     const calls: { method: string; input: unknown; hostId: string }[] = [];
     const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON, [`${STORAGE}/notes.csv`]: "id\n1\n" };
@@ -325,6 +388,36 @@ describe("file watching", () => {
     const signals = host.harness.realtimeSignals.length;
     await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:view-1:environment` });
     expect(host.harness.realtimeSignals).toHaveLength(signals); // a late signal for a stopped watch does nothing
+  });
+
+  test("a newer request for a view replaces one still under way, which then leaves the new watch alone", async () => {
+    const gate = deferred<{ ok: true }>();
+    const calls: string[] = [];
+    const host = await startHost(load, {}, { callHostRpc: ({ method }) => (calls.push(method), calls.length === 1 ? gate.promise : { ok: true }) });
+    const sources = [{ name: "orders", kind: "file", path: "orders.json" }, { name: "notes", kind: "file", path: "notes.csv", root: "storage" }];
+    const { id } = await host.save({ title: "Shop", program: reading("orders", "notes"), sources });
+    const watch = () => host.rpc("files_watch", { id, version: 1, view: "panel" });
+    const stalled = watch();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(await watch()).toEqual({ ok: true, watching: 2 });
+    gate.resolve({ ok: true });
+    expect((await stalled).ok).toBe(false);
+    expect(calls).toEqual(["watch", "watch", "watch"]); // the stalled one starts and stops nothing more
+    await host.harness.behavior.experimental_emitHostSignal("host-1", "changed", { key: `${id}:panel:environment` });
+    expect(host.harness.realtimeSignals.at(-1)).toMatchObject({ channel: "dashboard-data" });
+  });
+
+  test("one view leaving keeps the cached answer other views share; a view that missed changes drops it", async () => {
+    const host = await startHost(load, { [`${FOLDER}/data/orders.json`]: ORDERS_JSON }, { callHostRpc: () => ({ ok: true }) });
+    const { id } = await host.save({ title: "Corner shop", program: reading("orders"), sources: [{ name: "orders", kind: "file", path: "data/orders.json" }] });
+    const rows = async () => ((await host.run({ id, version: 1, source: "orders", args: {} })) as { data: { rows: unknown[] } }).data.rows.length;
+    expect(await rows()).toBe(1);
+    host.files[`${FOLDER}/data/orders.json`] = JSON.stringify({ rows: [{ id: 1 }, { id: 2 }] });
+    await host.rpc("files_watch", { id, version: 1, view: "other" });
+    await host.rpc("files_unwatch", { id, view: "other" });
+    expect(await rows()).toBe(1); // within the cache floor
+    await host.rpc("files_watch", { id, version: 1, view: "other", again: true });
+    expect(await rows()).toBe(2);
   });
 
   test("a file rewritten every second pings its views once per refresh floor, with a trailing ping for the last change, never near the rate limit", async () => {
@@ -365,6 +458,24 @@ describe("history source", () => {
   const files = { [`${FOLDER}/data/orders.json`]: ORDERS_JSON };
   const program = `root = Dashboard([main])\ntrend = Query("trend", {}, {points: []})\nmain = Section("Trend", [Row([Card("Orders over time", [TimeSeries(trend.points.label, [Series("Orders", trend.points.value)])])])])`;
   const sources = [{ name: "orders", kind: "file", path: "data/orders.json" }, { name: "trend", kind: "history", of: "orders", value: "rows", every: 60, keep: 3 }];
+
+  test("a late history read cannot record or return points after trash", async () => {
+    const host = await startHost(load, files);
+    const { id } = await host.save({ title: "Trend", program, sources });
+    const started = deferred<void>();
+    const gate = deferred<void>();
+    host.harness.sdk.stub("files.read", (async () => {
+      started.resolve();
+      await gate.promise;
+      return { content: ORDERS_JSON, contentEncoding: "utf8", path: "orders.json", sha256: "0", sizeBytes: ORDERS_JSON.length };
+    }) as never);
+    const trend = host.run({ id, version: 1, source: "trend", args: {} });
+    await started.promise;
+    await host.rpc("delete", { id });
+    gate.resolve();
+    expect((await trend).ok).toBe(false);
+    expect(host.db().prepare("SELECT * FROM source_history").all()).toEqual([]);
+  });
 
   test("records the number (a list's length) when its source answers, at most one point per every seconds, keeping the newest", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

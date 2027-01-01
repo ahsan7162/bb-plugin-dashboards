@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { createPlugin, type PluginOptions } from "../server";
-import { TEST_PATH, clearTestService, memorySecrets, startHost } from "../test/host";
+import { deferred, TEST_PATH, clearTestService, memorySecrets, startHost } from "../test/host";
 import { runScript, scriptHash } from "./scripts";
 import { createSecretStore } from "./secrets";
 import { SCRIPT_MIN_REFRESH_SECONDS } from "./sources";
@@ -481,7 +481,175 @@ test("a source that is no longer a script loses its approval, so no old version 
   expect(await h.run({ id, version: 1, source: "jobs", args: {} })).toMatchObject({ ok: false, error: expect.stringContaining("waiting for your approval") });
 });
 
+test("trash revokes approval even while unwatch hangs, without evicting a fresh script answer", async () => {
+  const calls = watchRunners();
+  const unwatch = vi.fn(() => new Promise(() => {}));
+  const h = await startHost(async () => createPlugin({ secrets: memorySecrets(), toolPath: async () => TEST_PATH }), {}, {
+    folder: folder(), callHostRpc: ({ method }) => method === "watch" ? { ok: true } : unwatch(),
+  });
+  hosts.push(h);
+  const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED), { kind: "file", name: "notes", path: "notes.json" }] });
+  const approval = { id, source: "jobs", hash: (await h.rpc("scripts", { id })).sources[0].hash };
+  const input = { id, source: "jobs", args: {}, version: 1 };
+  await h.rpc("script_approve", approval);
+  expect((await h.run(input)).ok).toBe(true);
+  expect(await h.rpc("files_watch", { id, version: 1, view: "panel" })).toEqual({ ok: true, watching: 1 });
+  expect(await h.rpc("delete", { id })).toEqual({ deleted: true });
+  expect(unwatch).toHaveBeenCalledOnce();
+  expect((await h.run({ ...input, args: { fresh: true } })).ok).toBe(false);
+  await h.rpc("undelete", { id });
+  expect((await h.run(input)).error).toContain("waiting for your approval");
+  await h.rpc("script_approve", approval);
+  expect((await h.run(input)).ok).toBe(true);
+  expect(calls).toHaveLength(1);
+});
+
+test("approval rechecks the script after a save during the folder lookup", async () => {
+  const h = await host();
+  const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED)] });
+  const hash = (await h.rpc("scripts", { id })).sources[0].hash;
+  const gate = deferred<void>();
+  const started = deferred<void>();
+  h.harness.sdk.stub("system.config", (async () => {
+    started.resolve();
+    await gate.promise;
+    return { primaryHostId: "host-1" };
+  }) as never);
+  const approval = h.rpc("script_approve", { id, source: "jobs", hash });
+  await started.promise;
+  const saved = h.save({ id, sources: [script("echo 42")] });
+  await vi.waitFor(async () => expect((await h.rpc("read", { id })).dashboard.version).toBe(2));
+  gate.resolve();
+  await saved;
+  expect((await approval).ok).toBe(false);
+  expect((await h.rpc("scripts", { id })).approved).toEqual([]);
+});
+
+test.each(["restored", "kept", "cancelled"])("a pending approval and watch respect withdrawal, unwatch and deletion (%s)", async (outcome) => {
+  const secrets = memorySecrets();
+  const watching = deferred<void>();
+  const registered = deferred<{ ok: true }>();
+  const h = await startHost(async () => createPlugin({ secrets }), {}, {
+    callHostRpc: ({ method }) => {
+      if (method === "unwatch") return { ok: true };
+      watching.resolve();
+      return registered.promise;
+    },
+  });
+  hosts.push(h);
+  const sources = [script(MARKED, { secrets: ["QUEUE_NAME"] }), { kind: "file", name: "notes", path: "notes.json" }];
+  const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources });
+  await h.rpc("script_secret", { id, name: "QUEUE_NAME", value: "invented" });
+  const watch = h.rpc("files_watch", { id, version: 1, view: "panel" });
+  await watching.promise;
+  const hash = (await h.rpc("scripts", { id })).sources[0].hash;
+  const gate = deferred<void>();
+  const started = deferred<void>();
+  h.harness.sdk.stub("system.config", (async () => {
+    started.resolve();
+    await gate.promise;
+    return { primaryHostId: "host-1" };
+  }) as never);
+  const approval = h.rpc("script_approve", { id, source: "jobs", hash });
+  await started.promise;
+  if (outcome === "cancelled") {
+    expect(await h.rpc("files_unwatch", { id, view: "panel" })).toEqual({ ok: true });
+    expect(await h.rpc("script_withdraw", { id, source: "jobs" })).toEqual({ ok: true });
+  } else if (outcome === "kept") {
+    secrets.delete = vi.fn().mockRejectedValue(new Error("locked"));
+    await expect(h.rpc("delete", { id })).rejects.toThrow(/kept/);
+  } else {
+    await h.rpc("delete", { id });
+    await h.rpc("undelete", { id });
+  }
+  gate.resolve();
+  registered.resolve({ ok: true });
+  const result = await approval;
+  expect(result.ok).toBe(outcome === "kept");
+  if (!result.ok) expect(result.error).toMatch(/cancelled/);
+  expect((await watch).ok).toBe(outcome === "kept");
+  expect((await h.rpc("scripts", { id })).approved).toHaveLength(outcome === "kept" ? 1 : 0);
+});
+
 describe("script secrets", () => {
+  test.each(["restore", "save", "panel", "hand"])("%s reports deletion during a save", async (action) => {
+    const secrets = memorySecrets();
+    const h = await host({ secrets });
+    const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_NAME"] })] });
+    await h.rpc("script_secret", { id, name: "QUEUE_NAME", value: "invented" });
+    const started = deferred();
+    const gate = deferred();
+    secrets.delete = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    const deleting = h.rpc("delete", { id });
+    await started.promise;
+    const saving = action === "panel" ? h.rpc("restore", { id, version: 1 })
+      : action === "hand" ? h.rpc("save_by_hand", { id, base: 1, program: program(["jobs"]) })
+      : h.save(action === "restore" ? { id, restore: 1 } : { id, title: "Renamed" });
+    await vi.waitFor(async () => expect((await h.rpc("read", { id })).dashboard.version).toBe(2));
+    gate.resolve();
+    await deleting;
+    if (action === "hand" || action === "panel") expect(await saving).toMatchObject({ ok: false, error: expect.stringContaining("There is no dashboard") });
+    else expect(await saving).toMatchObject({ error: true, text: expect.stringContaining("There is no dashboard") });
+  });
+
+  test.each(["delete", "save", "redeclared"])("%s waits for a pending secret write before pruning", async (action) => {
+    const secrets = memorySecrets();
+    const h = await host({ secrets });
+    const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_REGION"] })] });
+    const gate = deferred<void>();
+    const started = deferred<void>();
+    const set = secrets.set;
+    secrets.set = async (...args) => {
+      started.resolve();
+      await gate.promise;
+      await set(...args);
+    };
+    const write = h.rpc("script_secret", { id, name: "QUEUE_REGION", value: "invented" });
+    await started.promise;
+    const prune = action === "delete" ? h.rpc("delete", { id }) : h.save({ id, sources: [script(MARKED)] });
+    const version = async () => (await h.rpc("read", { id })).dashboard.version;
+    const redeclared = action === "redeclared";
+    let latest;
+    if (redeclared) {
+      await vi.waitFor(async () => expect(await version()).toBe(2));
+      latest = h.save({ id, sources: [script(MARKED, { secrets: ["QUEUE_REGION"] })] });
+      await vi.waitFor(async () => expect(await version()).toBe(3));
+    } else {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    gate.resolve();
+    await Promise.all([write, prune, latest]);
+    expect(secrets.entries.size).toBe(redeclared ? 1 : 0);
+    expect(h.db().prepare("SELECT name FROM script_secrets").all()).toEqual(redeclared ? [{ name: "QUEUE_REGION" }] : []);
+  });
+
+  test("a failed prune leaves the queue usable, and a write during the next delete cannot outlive it", async () => {
+    const secrets = memorySecrets();
+    const h = await host({ secrets });
+    const { id } = await h.save({ title: "Queue", program: program(["jobs"]), sources: [script(MARKED, { secrets: ["QUEUE_REGION", "QUEUE_NAME"] })] });
+    await h.rpc("script_secret", { id, name: "QUEUE_REGION", value: "invented" });
+    const gate = deferred<void>();
+    const started = deferred<void>();
+    const remove = secrets.delete;
+    secrets.delete = vi.fn(remove).mockRejectedValueOnce(new Error("locked")).mockImplementationOnce(async (account) => {
+      started.resolve();
+      await gate.promise;
+      await remove(account);
+    });
+    await expect(h.rpc("delete", { id })).rejects.toThrow(/kept/);
+    expect((await h.approve(id!)).ok).toBe(true);
+    const deleted = h.rpc("delete", { id });
+    await started.promise;
+    const write = h.rpc("script_secret", { id, name: "QUEUE_NAME", value: "invented" });
+    gate.resolve();
+    expect(await deleted).toEqual({ deleted: true });
+    expect((await write).ok).toBe(false);
+    expect(secrets.entries.size).toBe(0);
+  });
+
   test("set only for a declared name, write-only; removed when no longer declared, and with the dashboard", async () => {
     const secrets = memorySecrets();
     const h = await host({ secrets });

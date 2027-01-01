@@ -11,7 +11,7 @@
 import childProcess, { type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import type { SecretStore } from "./secrets";
+import { secretQueue, type SecretStore } from "./secrets";
 import { MAX_SCRIPT_OUTPUT, SCRIPT_TIMEOUT_MS, type Source } from "./sources";
 import type { Origin } from "./store";
 
@@ -165,7 +165,9 @@ export function createScripts(o: { db: Db; sdk: BbPluginApi["sdk"]; secrets: Sec
     }
   }
 
+  // A write and its marker must finish together before pruning, including a prune on save.
   return {
+    withSecrets: secretQueue(),
     /** Stops every running script and what it started; for the plugin's dispose. */
     stopAll: () => unload.abort(),
     folder,
